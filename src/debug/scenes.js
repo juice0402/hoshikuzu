@@ -1,0 +1,66 @@
+// 場面のセーブ：見た目の確かめ（tools/shot.mjs）とデバッグの「場面へジャンプ」（src/debug/panel.js）で同じ物を使う
+// 場面はしくみ（src/sim）を進めて作るだけ。ゲームのコードは変えない
+// tap・wait・wait0・card・away は tools/shot.mjs だけが使う（撮る前におす文字・待つ時間・シェア画像も保存・留守の長さ）
+import { createUniverse, act, step, runFor } from '../sim/world.js';
+
+// すぐ終わる下ごしらえ（集める・引き寄せる・材料）。のこりの ticks は呼ぶ側が進める（デバッグでは少しずつ）
+export function prepare(seed, { gather = 0, collectors = 0, form = null, pick = null, first = null, ticks = 0 } = {}) {
+  const s = createUniverse(seed);
+  for (let i = 0; i < gather; i++) act(s, 'gather');
+  step(s);
+  for (let i = 0; i < collectors; i++) { s.stardust += 400; act(s, 'collector'); step(s); }
+  if (form) { act(s, 'form', form); step(s); }
+  if (pick) { act(s, 'pick', pick[0]); act(s, 'pick', pick[1]); step(s); } // 材料を2つ（主＋まぜる物）
+  if (first) { act(s, 'pick', first); step(s); } // 1つめだけえらんだところ
+  return { s, left: ticks };
+}
+// 進める（もどり値はのこり）。おわったら星屑を少し足す（ボタンが押せる場面にする）
+export function advanceScene(job, maxTicks = Infinity) {
+  let budget = maxTicks;
+  while (job.left > 0 && budget > 0) { const n = runFor(job.s, Math.min(job.left, budget)); job.left -= n; budget -= n; if (!n) break; }
+  if (job.left <= 0) job.s.stardust = Math.max(job.s.stardust, 30);
+  return job.left;
+}
+export function grow(seed, opts) { const job = prepare(seed, opts); advanceScene(job); return job.s; }
+
+const sc = (name, mode, seed, opts, more = {}) => ({ name, mode, seed, opts, ...more });
+export const SCENES = [
+  sc('宇宙のはじめ', 'space', 'shot-a', { gather: 40 }),
+  sc('惑星', 'space', 'shot-b', { gather: 200, collectors: 3, form: 'rock', ticks: 40 }),
+  sc('地上（命）', 'window', 'shot-c', { gather: 400, collectors: 4, form: 'rock', ticks: 3000 }),
+  sc('地上（町）', 'window', 'land-rock-1', { gather: 300, form: 'rock', ticks: 10000 }),
+  sc('宇宙（育った星）', 'space', 'shot-c', { gather: 400, collectors: 4, form: 'rock', ticks: 3000 }),
+  sc('宇宙（氷の星）', 'space', 'shot-e', { gather: 300, collectors: 5, form: 'ice', ticks: 2000 }),
+  sc('宇宙（ふしぎな石）', 'space', 'shot-f', { gather: 250, collectors: 2, form: 'mystic', ticks: 1500 }),
+  // 地上（7〜）：time は時間帯（0 日の出・0.33 昼・0.66 日の入り・0.83 夜）
+  sc('若い星・朝', 'window', 'land-rock-0', { gather: 300, form: 'rock', ticks: 30 }, { time: 0.12 }),
+  sc('緑の星・昼', 'window', 'land-rock-0', { gather: 300, form: 'rock', ticks: 2000 }, { time: 0.33 }),
+  sc('町・夕方', 'window', 'land-rock-1', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.635 }),
+  sc('水べの町・夜', 'window', 'land-rock-8', { gather: 300, form: 'rock', ticks: 20000 }, { time: 0.8 }),
+  sc('海の星（氷）・朝', 'window', 'land-ice-2', { gather: 300, form: 'ice', ticks: 16000 }, { time: 0.22 }),
+  sc('ふしぎな石・夜', 'window', 'land-mystic-2', { gather: 300, form: 'mystic', ticks: 26000 }, { time: 0.78 }),
+  // 13〜：天気とボタンの手ごたえ（wx：rain 雨・cool 冷やす・warm 温める）
+  sc('雨をふらせた', 'window', 'land-rock-0', { gather: 300, form: 'rock', ticks: 2000 }, { time: 0.3, wx: 'rain' }),
+  sc('冷やした', 'window', 'land-rock-2', { gather: 300, form: 'rock', ticks: 8000 }, { time: 0.2, wx: 'cool' }),
+  sc('温めた', 'window', 'land-mystic-1', { gather: 300, form: 'mystic', ticks: 8000 }, { time: 0.4, wx: 'warm' }),
+  sc('遺跡と浮く島', 'window', 'land-mystic-5', { gather: 300, form: 'mystic', ticks: 16000 }, { time: 0.45 }),
+  sc('町（大きい）・朝', 'window', 'land-ice-6', { gather: 300, form: 'ice', ticks: 28000 }, { time: 0.1 }),
+  // （ルール版2の seed で町ができる場面にした）
+  // 18〜：はじめて降りるまでは窓の外いっぱいに寄る → 降りると、すっと引いて部屋が現れる
+  sc('寄った宇宙', 'space', 'shot-a', { gather: 40 }, { revealed: false }),
+  sc('寄った惑星', 'space', 'shot-b', { gather: 200, collectors: 3, form: 'rock', ticks: 600 }, { revealed: false }),
+  sc('降りて引くとちゅう', 'space', 'shot-b', { gather: 200, collectors: 3, form: 'rock', ticks: 600 }, { revealed: false, tap: '降りる', wait: 1500 }),
+  sc('引きおわり', 'space', 'shot-b', { gather: 200, collectors: 3, form: 'rock', ticks: 600 }, { revealed: false, tap: '降りる', wait: 3800 }),
+  // 22〜：材料を2つ・ゆらぎ
+  sc('1つめ（氷）をえらんだ', 'space', 'shot-a', { gather: 200, first: 'ice' }),
+  sc('岩＋氷', 'space', 'mix-1', { gather: 300, pick: ['rock', 'ice'], ticks: 1500 }),
+  sc('氷＋ふしぎな石', 'space', 'mix-2', { gather: 300, pick: ['ice', 'mystic'], ticks: 1500 }),
+  sc('ふしぎな石×2', 'space', 'mix-3', { gather: 300, pick: ['mystic', 'mystic'], ticks: 1500 }),
+  sc('岩＋ふしぎな石・昼', 'window', 'mix-4', { gather: 300, pick: ['rock', 'mystic'], ticks: 2500 }, { time: 0.3 }),
+  sc('ゆらぎ・夜', 'window', 'land-rock-0', { gather: 300, form: 'rock', ticks: 2000 }, { time: 0.8, wx: 'mutate' }),
+  sc('空にくらす町', 'window', 'land-mystic-11', { gather: 300, form: 'mystic', ticks: 22000 }, { time: 0.4 }),
+  // 29〜：写す（シェア画像）。card はシェア画像そのものを 出す-card.png にも保存
+  sc('写す（町）', 'window', 'land-rock-1', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.635, tap: '写す', wait: 4500, card: true }),
+  sc('8時間の留守（早回し）', 'window', 'land-rock-0', { gather: 300, form: 'rock', ticks: 2000 }, { time: 0.3, away: 8 * 3600e3, wait0: 8000 }),
+  sc('写す（宇宙から）', 'space', 'mix-2', { gather: 300, pick: ['ice', 'mystic'], ticks: 1500 }, { tap: '写す', wait: 4500, card: true }),
+];

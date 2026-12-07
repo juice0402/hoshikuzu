@@ -15,11 +15,13 @@ import { makeShareCard } from '../src/view/share.js';
 const SAVE_KEY = 'hoshikuzu.v1';
 // 見た目の確かめ用：?time=0.3 で地上の時間帯を止める（0 日の出・0.33 昼・0.66 日の入り・0.83 夜）
 const QS = new URLSearchParams(location.search);
-const DEBUG_TIME = QS.get('time') == null ? undefined : Number(QS.get('time'));
+let debugTime = QS.get('time') == null ? undefined : Number(QS.get('time'));
+// デバッグ（上の壁を5回さわると開く・src/debug/panel.js）。scene：場面へジャンプした（セーブしない）・fps60：いつも60こま
+const dbg = { scene: false, fps60: false, panel: null };
 // ボタンを押した時刻（窓の外がすぐ反応する：雨・雪と霜・強い日ざし）。?wx=rain なども確かめ用
 const pressed = {};
 if (QS.get('wx')) pressed[QS.get('wx')] = Date.now() - 1500;
-const cv = document.getElementById('sky'), ctx = cv.getContext('2d');
+const cv = document.getElementById('sky'), ctx = cv.getContext('2d', { alpha: false }); // 画面ぜんぶをおおうので不透明（重ねる手間がへる）
 const $ = (id) => document.getElementById(id);
 
 // ---- セーブ・ロード ----
@@ -41,6 +43,7 @@ function load() {
   }
 }
 function persist() {
+  if (dbg.scene) return; // デバッグで場面へジャンプした間は、もとのセーブを守る
   try { localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, universe: s, mode, last, revealed })); } catch { /* 容量がいっぱいでも遊びは止めない */ }
 }
 function save() { if (!document.hidden) last = Date.now() - jobTicksLeft(job) * 1000; persist(); }
@@ -145,7 +148,13 @@ function camera(now) {
 let cam = { z: 1, tx: 0, ty: 0 };
 
 // 宇宙では、画面のどこをさわっても星屑を集められる（さわった所から光が窓の中へ集まる）
+// デバッグ：画面のいちばん上（上の壁）を2秒半のうちに5回さわると開く
+let wallTaps = [];
 cv.addEventListener('pointerdown', (e) => {
+  if (e.clientY < innerHeight * 0.1) {
+    wallTaps = wallTaps.filter((t) => e.timeStamp - t < 2500); wallTaps.push(e.timeStamp);
+    if (wallTaps.length >= 5) { wallTaps = []; openDebug(); }
+  }
   if (mode === 'window' && s.planet) return;
   const dpr = devicePixelRatio || 1, [CX, CY] = center();
   const px = (e.clientX * dpr - cam.tx) / cam.z, py = (e.clientY * dpr - cam.ty) / cam.z; // カメラをもどして部屋の座標に
@@ -212,11 +221,25 @@ function drawSpace(v, t, st) {
 
 // ---- くり返し：シミュレーションは固定の tick、描画は毎こま ----
 let acc = 0, prev = performance.now();
-// 重い端末では自動で1段かるく（光の筋・光の粒・光る物のにじみをへらす）。こまの時間の平均が 34ms をこえたら
-let ema = 0.016, lite = false, slowFor = 0;
+// 重い端末では自動で1段かるく（光の筋・光の粒・光る物のにじみをへらす）。描いたこまの間の平均が 45ms をこえて3秒つづいたら
+let ema = 0.033, lite = false, slowFor = 0;
+// 電池と熱：静かな時は1秒に30こま、動きのある時（さわった光・引いて部屋が現れる・惑星が生まれる）だけ60こま。
+// シェア画像を見ている間と横持ちの間は、うしろの窓を1秒に2こまだけ（時間は進める）
+const turnMq = matchMedia('(orientation: landscape) and (max-height: 520px)');
+let lastDraw = -1e9;
+const perf = { t0: 0, raf: 0, drawn: 0, work: 0, max: 0, out: { raf: 0, drawn: 0, work: 0, max: 0 } };
 function frame(now) {
+  requestAnimationFrame(frame);
+  perf.raf++;
+  if (now - perf.t0 >= 1000) { perf.out = { raf: perf.raf, drawn: perf.drawn, work: perf.drawn ? perf.work / perf.drawn : 0, max: perf.max }; Object.assign(perf, { t0: now, raf: 0, drawn: 0, work: 0, max: 0 }); }
+  const hidden = $('shot').classList.contains('on') || turnMq.matches;
+  const busy = dbg.fps60 || parts.length || (revealAt && now - revealAt < REVEAL_MS + 200) || (formAt && now - formAt < 2700);
+  const gap = hidden ? 500 : busy ? 0 : 1000 / 30;
+  if (now - lastDraw < gap - 3) return;
+  lastDraw = now;
+  const w0 = performance.now();
   const dt = Math.min(0.25, (now - prev) / 1000); prev = now;
-  ema += (dt - ema) * 0.05; slowFor = ema > 0.034 ? slowFor + dt : 0; if (slowFor > 3) lite = true;
+  if (!hidden) { ema += (dt - ema) * 0.08; slowFor = ema > 0.045 ? slowFor + dt : 0; if (slowFor > 3) lite = true; }
   const young = s.planet && s.tick - s.planet.formedAt < 600; // 生まれたての星は5倍速（最初の5分で命まで）
   acc += dt * (young ? 5 : 1);
   let n = 0;
@@ -231,7 +254,7 @@ function frame(now) {
   const v = view(s), t = now / 1000;
   if (v.planet) firstPick = null;
   const inSpace = !(mode === 'window' && v.planet), st = inSpace ? spaceState(v) : null;
-  const info = inSpace ? drawSpace(v, t, st) : drawWindow(scene, v, t, s.seed, { phase: DEBUG_TIME, fx: pressed });
+  const info = inSpace ? drawSpace(v, t, st) : drawWindow(scene, v, t, s.seed, { phase: debugTime, fx: pressed });
   // 重ねる：部屋のうしろ → 窓の外 → 窓わく・つる（ドット絵は低い解像度で重ねてから整数倍）→ 光を足す → まわりを暗く
   scene.ctx.putImageData(scene.img, 0, 0);
   const p = pix.ctx;
@@ -254,7 +277,7 @@ function frame(now) {
   ctx.globalCompositeOperation = 'source-over'; ctx.drawImage(shade.c, 0, 0, cv.width, cv.height);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   buttons(v); news(v);
-  requestAnimationFrame(frame);
+  const w = performance.now() - w0; perf.drawn++; perf.work += w; if (w > perf.max) perf.max = w;
 }
 
 // 起動：保存した景色を先に出し、留守のあいだの時間はそのあとで進める（上限あり・時計の逆行は無視）
@@ -270,3 +293,28 @@ function resume() {
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) { last = Date.now() - jobTicksLeft(job) * 1000; persist(); } else resume(); });
 addEventListener('pageshow', (e) => { if (e.persisted) resume(); });
+
+// ---- デバッグ（src/debug/panel.js は開いた時にはじめて読む＝ふだんの起動は重くならない）----
+// 場面へジャンプしたあとは、セーブしない（もとのセーブにもどるときは読みなおす）
+const debugApi = {
+  get s() { return s; },
+  get mode() { return mode; },
+  view: () => view(s),
+  get inScene() { return dbg.scene; },
+  get fps60() { return dbg.fps60; },
+  set fps60(on) { dbg.fps60 = on; },
+  perf: () => ({ ...perf.out, lite, dpr: devicePixelRatio || 1, cv: [cv.width, cv.height], low: [L.W, L.H, L.scale], job: Boolean(job) }),
+  jumpTo(next, sc) {
+    dbg.scene = true;
+    s = next; mode = sc.mode; revealed = sc.revealed ?? true; revealAt = 0; job = null; formAt = 0; sp = null;
+    firstPick = s.firstPick || null; seenHistory = s.history.length; parts.length = 0;
+    debugTime = sc.time; for (const k of Object.keys(pressed)) delete pressed[k];
+    if (sc.wx) pressed[sc.wx] = Date.now() - 1500;
+    last = Date.now() - (sc.away || 0); prev = performance.now();
+    if (sc.away) resume();
+  },
+};
+function openDebug() {
+  if (dbg.panel) { dbg.panel.toggle(); return; }
+  import('../src/debug/panel.js').then((m) => { dbg.panel = m.makePanel(debugApi); }).catch(() => { /* 読めない時は何もしない */ });
+}
