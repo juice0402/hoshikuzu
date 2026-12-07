@@ -1,5 +1,5 @@
 // 最初の5分（05 の Phase C）と観測の窓（Phase D の入口）
-// 暗い宇宙 → 集める → 引き寄せる（自動）→ 材料をえらぶ → 惑星の誕生 → 降りる → 窓から観測（温める・冷やす・雨）
+// 暗い宇宙 → 集める → 引力（自動で集まる）→ 材料をえらぶ → 生まれかけ（スパイス）→ 惑星の誕生 → 降りる → 窓から観測（温める・冷やす・雨）
 // 説明の画面は出さない。数字も出さない（年数・星屑の数・かかる量）。ボタンは絵＋短いことば（src/view/ui.js）
 // セーブのキーは hoshikuzu.v1（前の形 {dust, auto} から移しかえる）
 import { makeRng } from '../src/core/rng.js';
@@ -87,7 +87,9 @@ const pick = (choice) => {
 };
 const ACTIONS = {
   gather: { label: '集める', icon: 'gather', run: () => { act(s, 'gather'); burst(8); } },
-  collector: { label: '引き寄せる', icon: 'collector', run: () => act(s, 'collector') },
+  // 引力：はじめの1回は「引力を生む」、そのあとは「引力を強める」（12/8 しょーくん：引き寄せるより分かりやすく）
+  gravity: { label: '引力を生む', icon: 'collector', run: () => act(s, 'collector') },
+  collector: { label: '引力を強める', icon: 'collector', run: () => act(s, 'collector') },
   down: { label: '降りる', icon: 'down', run: () => { mode = 'window'; if (!revealed) { revealed = true; revealAt = performance.now(); } save(); } },
   rock: { label: '岩', icon: 'rock', kind: 'gold', run: () => pick('rock') },
   ice: { label: '氷', icon: 'ice', kind: 'gold', run: () => pick('ice') },
@@ -130,8 +132,8 @@ function buttons(v) {
     let i = 0;
     if (v.planet) want.push(['down', i++, 1]);
     want.push(['gather', i++, 1]);
-    // 引き寄せるは、はじめて手がとどいた時から出す（それまでは出さない）
-    if (s.collectors > 0 || canAct(s, 'collector')) want.push(['collector', i++, canAct(s, 'collector') ? 1 : charge('collector')]);
+    // 引力は、はじめて手がとどいた時から出す（それまでは出さない）
+    if (s.collectors > 0 || canAct(s, 'collector')) want.push([s.collectors ? 'collector' : 'gravity', i++, canAct(s, 'collector') ? 1 : charge('collector')]);
   }
   // 写す（シェア画像）：惑星があって、部屋が見えている間（左上）。留守のあいだを進めている間は出さない
   if (v.planet && v.planet.forming == null && cam.z === 1 && !job) want.push(['share', 0, 1]);

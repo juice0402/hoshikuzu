@@ -12,7 +12,7 @@ from fontTools import subset
 from fontTools.merge import Merger
 
 KANA = ''.join(chr(c) for c in range(0x3041, 0x3097)) + ''.join(chr(c) for c in range(0x30A1, 0x30FB)) + 'ー、。・「」！？'
-KANJI = '集引寄降岩氷石温冷雨宇宙星屑写送彗衝突火山'
+KANJI = '集引寄降岩氷石温冷雨宇宙星屑写送彗衝突火山力生強'
 # シェア画像（src/view/share.js）の文とバイオームの名前（src/view/land/biome.js）の漢字・数字
 SHARE = '万下億冷原命地多寄寒島年待族晶械森機殻水海消湿満溶漠生町砂種空素結草荒菌跡遺酸野浮月雲前大' + '0123456789. '
 

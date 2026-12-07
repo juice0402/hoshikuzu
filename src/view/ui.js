@@ -17,11 +17,13 @@ export function makeDock(root, defs, onPress) {
     b.tabIndex = -1;
     b.addEventListener('click', () => {
       if (!b.classList.contains('in') || !b.classList.contains('ready')) return;
+      // 出てきたばかり・場所が変わったばかりのボタンは、少しのあいだ押せない（連打していた指で、入れかわったボタンを押してしまわないように）
+      if (performance.now() - els[k].since < (d.kind === 'gold' ? 1000 : 650)) return;
       b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop');
       onPress(k);
     });
     root.appendChild(b);
-    els[k] = { b, icon: d.icon, dim: null, ready: null, shown: false, slot: -1, charge: -1 };
+    els[k] = { b, icon: d.icon, dim: null, ready: null, shown: false, slot: -1, charge: -1, since: 0 };
   }
   // want：[[key, slot, charge 0〜1], ...]。入っていないボタンは右へ帰る
   // 光の筋を1回走らせる（d＝待つ時間）
@@ -35,7 +37,7 @@ export function makeDock(root, defs, onPress) {
         continue;
       }
       const [slot, c] = w, ready = c >= 1;
-      if (slot !== e.slot) { e.slot = slot; e.b.style.setProperty('--slot', slot); }
+      if (slot !== e.slot) { e.slot = slot; e.since = performance.now(); e.b.style.setProperty('--slot', slot); }
       const q = Math.round(Math.min(1, c) * 20) / 20;
       if (q !== e.charge) { e.charge = q; e.b.style.setProperty('--c', q); }
       if (ready !== e.ready) {
@@ -44,7 +46,7 @@ export function makeDock(root, defs, onPress) {
         drawIcon(e.b.querySelector('canvas'), e.icon, !ready);
       }
       if (!e.shown) { // 下の行から順に、右から左へ
-        e.shown = true;
+        e.shown = true; e.since = performance.now();
         const d = 60 + slot * 90;
         requestAnimationFrame(() => { e.b.classList.add('in'); sweep(e.b, d); });
       }
