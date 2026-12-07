@@ -13,8 +13,10 @@ export function px(b, x, y, col) {
   x |= 0; y |= 0;
   if (x < 0 || y < 0 || x >= b.W || y >= b.H || !col) return;
   const i = (y * b.W + x) * 4;
-  b.d[i] = col[0]; b.d[i + 1] = col[1]; b.d[i + 2] = col[2];
+  b.d[i] = col[0]; b.d[i + 1] = col[1]; b.d[i + 2] = col[2]; b.d[i + 3] = 255;
 }
+// すきとおった画面にする（まえの層用。px で置いた所だけ見える）
+export function clearT(b) { b.d.fill(0); }
 export function rectFill(b, x0, y0, w, h, col) {
   for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) px(b, x, y, col);
 }

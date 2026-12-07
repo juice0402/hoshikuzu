@@ -1,0 +1,205 @@
+// 地上に置く物：植物（バイオームの表で形をえらび、設計図ごとに場所を決める）・建物（文明ごと）・生き物（系統ごと・毎こま動く）
+// 遠近：奥（z が小さい）ほど小さく描き（役わりを見て縮める）、ゆっくり動き、空を飛ぶ物は地平に近く見える
+// どれも：光の色をかける → 遠いほどかすむ → 足もとに影（日が低いと長くのびる）→ 日の向きのふちが光る
+// 光る色（生き物・植物の GLOW、建物の窓）は暗くしない。夜は窓あかりがともる。遺跡は草にのまれていく
+// 場所は地形の座標（g・横に広い）。画面の x は cam.x(地形の x, z)（遠い所と近い所がゆっくりずれる）
+import { randomPlant, drawPlant } from '../../art/plant.js';
+import { drawCreature, FRAMES } from '../../art/creature.js';
+import { makeCulture, randomBuilding, drawBuilding, MATERIALS, B_ROLE } from '../../art/building.js';
+import { ROLE } from '../../art/palette.js';
+import { makeRng } from '../../core/rng.js';
+import { mix } from '../pixels.js';
+import { K } from './terrain.js';
+import { pickForms } from './biome.js';
+
+const cache = new Map();
+const memo = (k, f) => { if (!cache.has(k)) { if (cache.size > 1400) cache.clear(); cache.set(k, f()); } return cache.get(k); };
+const MOSS = 31; // 遺跡にしげる草の色（役わりの番号）
+
+// 奥行き z（0 地平・1 手前）→ 大きさの倍率（遠近法）
+export const scaleAt = (z) => Math.max(0.14, Math.min(1, 0.06 + 0.94 * z));
+// 役わりの絵を m×m に縮める：かたまりの多い色をえらぶ。目・光る所・窓は小さくても残す
+function shrinkGrid(px, m, keep) {
+  const n = px.length, f = n / m, out = Array.from({ length: m }, () => new Array(m).fill(0));
+  for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) {
+    const x0 = Math.floor(i * f), x1 = Math.max(x0 + 1, Math.floor((i + 1) * f)), y0 = Math.floor(j * f), y1 = Math.max(y0 + 1, Math.floor((j + 1) * f));
+    const cnt = new Map(); let tot = 0, area = 0;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { area++; const v = px[y][x]; if (v) { tot++; cnt.set(v, (cnt.get(v) || 0) + 1); } }
+    if (tot / area < 0.38) continue;
+    let best = 0, bc = -1;
+    for (const [v, c0] of cnt) { const c = keep.includes(v) ? c0 * 2.4 : v === ROLE.OUTLINE ? c0 * 0.7 : c0; if (c > bc) { bc = c; best = v; } }
+    out[j][i] = best;
+  }
+  return out;
+}
+function sized(key, img, m, keep) {
+  const n = img.pixels.length;
+  if (m >= n) return img;
+  return memo(`sz:${key}:${m}`, () => ({ pixels: shrinkGrid(img.pixels, m, keep), palette: img.palette }));
+}
+
+// ---- 場所 ----
+function span(g, y, kinds) {
+  return memo(`sp:${g.key}:${y}:${kinds}`, () => {
+    let best = null, a = -1;
+    for (let x = 0; x <= g.W; x++) {
+      const ok = x < g.W && kinds.includes(g.mask[y * g.W + x]);
+      if (ok && a < 0) a = x;
+      if (!ok && a >= 0) { if (!best || x - a > best[1] - best[0]) best = [a, x - 1]; a = -1; }
+    }
+    return best;
+  });
+}
+export const rowOf = (g, z) => Math.min(g.H - 1, g.HZ + 2 + Math.round(z * (g.H - g.HZ - 3)));
+
+function floraSlots(g, model) {
+  return memo(`fl:${g.key}`, () => {
+    const G = model.ground, r = makeRng('land-flora', model.fixed.floraSeed), out = [];
+    if (G.vegNear < 0.03 && !G.crystals) return out;
+    const forms = pickForms(model.biome, 6, r);
+    const species = forms.map((form, k) => randomPlant(`${model.fixed.floraSeed}-${k}`, { ...model.flora, form }));
+    const n = Math.round(G.vegNear * 46) + 3 + Math.round(G.crystals * 5);
+    for (let tries = 0; tries < n * 6 && out.length < n; tries++) {
+      const z = 0.2 + 0.8 * r.next() ** 0.55, y = rowOf(g, z), x = r.int(0, g.W - 4); // 手前に多く、奥に少し
+      if (g.mask[y * g.W + x] !== K.GROUND) continue;
+      const k = Math.floor(((Math.sin(x * 0.05 + z * 3) + 1) / 2) * 5.99); // 近い所は似た種類（群生）
+      out.push({ x, y, z, dna: species[k] });
+    }
+    return out;
+  });
+}
+
+function buildingSlots(g, model, civs) {
+  const sig = civs.map((c) => `${c.id}${c.state}${c.buildings}${c.floatTech ? 'f' : ''}${c.material}${Math.round(c.ruin * 5)}`).join(',');
+  return memo(`bd:${g.key}:${sig}`, () => {
+    const out = [], r = makeRng('land-town', model.fixed.terrainSeed);
+    let k = 0;
+    for (const c of civs.slice(-2)) {
+      const material = MATERIALS.includes(c.material) ? c.material : MATERIALS[0];
+      const cul = memo(`cul:${c.cultureSeed}:${material}:${c.floatTech}:${c.hands}`, () => makeCulture(c.cultureSeed, { material, floatTech: c.floatTech, hands: c.hands }));
+      const n = c.state === 'ruin' ? 2 : Math.min(5, 1 + Math.floor(c.buildings / 2)); // 町が大きいほど、奥まで家が広がる
+      for (let i = 0; i < n; i++, k++) {
+        const z = 0.36 + ((k * 0.37 + r.next() * 0.08) % 0.36), y = rowOf(g, z), sp = span(g, y, [K.GROUND]), w = Math.round(64 * scaleAt(z) * 1.3);
+        if (!sp || sp[1] - sp[0] < w) continue;
+        const x = Math.round(sp[0] + ((k * 0.618 + r.next() * 0.2) % 1) * (sp[1] - sp[0] - w));
+        const key = `bd:${c.cultureSeed}:${i}:${material}:${c.floatTech}`;
+        const bd = memo(key, () => { const d = randomBuilding(cul, `w${i}`); return { d, img: drawBuilding(d, cul) }; });
+        out.push({ x, y, z, key, bd, ruin: c.state === 'ruin' ? Math.min(1, 0.5 + c.ruin * 0.5) : 0, float: bd.d.foundation === 'floating', i });
+      }
+    }
+    return out;
+  });
+}
+// 遺跡：建物の下のほうから草とつたがしげる（ruin が進むほど上まで）
+function overgrown(key, img, ruin) {
+  const step = Math.round(ruin * 4);
+  return memo(`ov:${key}:${step}`, () => {
+    const n = img.pixels.length, px = img.pixels.map((row) => row.slice()), level = n * (1 - step / 4 * 0.85);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      if (!px[y][x]) continue;
+      const h = Math.sin(x * 12.9898 + y * 78.233) * 43758.5, f = h - Math.floor(h);
+      if (y > level + f * 10 - 4 || (f < 0.06 * step && (x % 5 === 0))) px[y][x] = MOSS;
+    }
+    const palette = img.palette.slice(); palette[MOSS] = [74, 112, 62];
+    return { pixels: px, palette };
+  });
+}
+
+// ---- 描く ----
+function litPalette(pal, L, hz, glowRoles, ruin = 0) {
+  return pal.map((c, role) => {
+    if (!c) return c;
+    if (glowRoles.includes(role)) return ruin ? mix(c, [60, 60, 70], 0.7) : c;
+    let o = [0, 1, 2].map((j) => c[j] * (L.amb[j] + L.key[j] * 0.78));
+    if (ruin && role !== MOSS) o = mix(o, [96, 98, 104], ruin * 0.8);
+    return mix(o, L.hazeC, hz);
+  });
+}
+let shMark = null, shGen = 0;
+function lastRow(px) { for (let y = px.length - 1; y >= 0; y--) if (px[y].some((v) => v)) return y; return px.length - 1; }
+// 影：足もとから日の反対へのびる。地面・氷・水の上だけ（vm は画面の種類）
+function castShadow(b, vm, img, x, y, L, flip, flat) {
+  const n = img.pixels.length, bottom = img.bottom ?? (img.bottom = lastRow(img.pixels));
+  if (!shMark || shMark.length !== b.W * b.H) shMark = new Uint32Array(b.W * b.H);
+  shGen++;
+  const up = Math.min(1, L.key[1] * 1.3), shx = -L.dir * (0.4 + 1.8 * (1 - up)) * up, shy = flat ? 0 : 0.18 + 0.2 * up, base = y + bottom;
+  const dark = 0.5 + 0.25 * (1 - up) + 0.2 * L.night;
+  for (let yy = 0; yy <= bottom; yy++) for (let xx = 0; xx < n; xx++) {
+    if (!img.pixels[yy][flip ? n - 1 - xx : xx]) continue;
+    const h = bottom - yy, X = Math.round(x + xx + h * shx), Y = Math.round(base - h * shy);
+    if (X < 0 || Y < 0 || X >= b.W || Y >= b.H) continue;
+    const i = Y * b.W + X, m = vm[i];
+    if ((m !== K.GROUND && m !== K.ICE && m !== K.WATER) || shMark[i] === shGen) continue;
+    shMark[i] = shGen;
+    const o = i * 4; b.d[o] *= dark; b.d[o + 1] *= dark; b.d[o + 2] *= dark * 1.05 + 0.02;
+  }
+}
+// 絵を置く（左上 x, y・画面の座標）。rim：日の向きのふちを光らせる。waterY より下は水につかる
+function blit(b, img, pal, x, y, flip, L, rim, waterY = Infinity, wcol = null) {
+  const n = img.pixels.length, d = b.d, side = L.dir > 0.15 ? 1 : L.dir < -0.15 ? -1 : 0, rk = rim ? (0.35 + L.twi * 0.9) * Math.abs(L.dir) : 0;
+  for (let yy = 0; yy < n; yy++) {
+    const Y = y + yy;
+    if (Y < 0 || Y >= b.H) continue;
+    const row = img.pixels[yy];
+    for (let xx = 0; xx < n; xx++) {
+      const v = row[flip ? n - 1 - xx : xx];
+      if (!v || !pal[v]) continue;
+      const X = x + xx;
+      if (X < 0 || X >= b.W) continue;
+      let c = pal[v];
+      if (rk && side) { const nx = xx + side, nv = nx < 0 || nx >= n ? 0 : row[flip ? n - 1 - nx : nx]; if (!nv) c = c.map((q, j) => q + L.key[j] * 90 * rk); } // 日の向きのとなりが空いている＝ふち
+      if (Y > waterY) c = mix(c, wcol, Math.min(0.85, 0.45 + (Y - waterY) * 0.08));
+      const o = (Y * b.W + X) * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2];
+    }
+  }
+}
+
+// vm：画面の種類（地面・水など）。cam.x(gx, z)：地形の x → 画面の x
+export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
+  const list = [], haze = model.sky.haze;
+  const hz = (z) => Math.min(0.8, haze * (1 - z) ** 1.7 * 0.45 * (0.55 + 0.45 * L.day));
+  for (const p of floraSlots(g, model)) {
+    const f = Math.floor(t * 1.2 + p.x * 0.1) % 2, key = `pli:${p.dna.seed}:${f}`, img = memo(key, () => drawPlant(p.dna, f));
+    const m = Math.max(4, Math.round(16 * scaleAt(p.z)));
+    list.push({ y: p.y, img: sized(key, img, m, [ROLE.GLOW]), gx: p.x - (m >> 1), top: p.y - m + 1, z: p.z, glow: p.dna.glow });
+  }
+  for (const s of buildingSlots(g, model, v.civs)) {
+    const sc = scaleAt(s.z), m = Math.max(8, Math.round(64 * sc * 1.3)), lift = s.float ? Math.round((30 + Math.sin(t * 0.7 + s.i) * 2) * sc) : 0;
+    const base = s.ruin ? overgrown(s.key, s.bd.img, s.ruin) : s.bd.img, key = s.ruin ? `ov:${s.key}:${Math.round(s.ruin * 4)}` : s.key;
+    list.push({ y: s.y, kind: 'bd', img: sized(key, base, m, [B_ROLE.WIN, ROLE.GLOW]), gx: s.x, top: s.y - m + 1 - lift, z: s.z, ruin: s.ruin, lift });
+  }
+  // 生き物：多い系統から少しだけ（全部はシミュレートしない）。奥にも小さく散らす
+  const shown = [];
+  v.lineages.slice(0, 3).forEach((l, k) => { const n = Math.max(1, Math.min(3, Math.round(Math.log10(l.pop + 1)))); for (let j = 0; j < n && shown.length < 8; j++) shown.push([l, k * 3 + j]); });
+  for (const [l, j] of shown) {
+    const fly = l.traits.buoyancy > 0.5 || l.dna.bodyPlan === 'floater', swim = !fly && l.traits.aquatic > 0.55 && g.water.length > 40;
+    const z = j % 4 === 3 ? 0.26 + ((j * 0.21) % 0.2) : 0.58 + ((j * 0.371) % 1) * 0.42, sc = scaleAt(z), m = Math.max(6, Math.round(32 * sc)); // ほとんどは手前〜なかほど、ときどき遠くに小さく
+    const ground = rowOf(g, z), y0 = fly ? Math.round(g.HZ - (0.12 + ((j * 0.29) % 0.4)) * g.H * 0.9 * sc) : ground; // 遠い空の物は地平に近く見える
+    const sp = fly ? [0, g.W - 1] : span(g, ground, swim ? [K.WATER] : [K.GROUND, K.ICE]) || span(g, ground, [K.GROUND, K.ICE, K.WATER]);
+    if (!sp) continue;
+    const lo = sp[0], hi = Math.max(lo + 1, sp[1] - m), wspan = hi - lo, speed = (3 + ((j * 7) % 5) * 1.4) * sc;
+    const pos = (((j * 0.618034) % 1) * wspan * 2 + t * speed) % (wspan * 2), dir = pos < wspan;
+    const x = Math.round(lo + (dir ? pos : wspan * 2 - pos)), f = Math.floor(t * 5 + j) % FRAMES;
+    const key = `cr:${l.dna.seed}:${f}`, img = memo(key, () => drawCreature(l.dna, f));
+    const bob = fly ? Math.round(Math.sin(t * 1.3 + j) * 3 * sc) : 0, sink = swim ? Math.round(m * 0.38) : 0;
+    list.push({ y: ground, kind: 'cr', img: sized(key, img, m, [ROLE.EYE, ROLE.GLOW]), gx: x, top: y0 - m + 1 + bob + sink, z, flip: !dir, fly, swim, wy: swim ? y0 - 1 : Infinity });
+  }
+  list.sort((a, c) => a.y - c.y); // 奥から順に
+  const wcol = model.water.col.map((c, j) => c * (L.amb[j] + L.key[j] * 0.6));
+  for (const s of list) {
+    const glowRoles = s.kind === 'bd' ? (L.night + L.twi * 0.5 > 0.35 && !s.ruin ? [B_ROLE.WIN, ROLE.GLOW] : [ROLE.GLOW]) : s.glow || s.kind === 'cr' ? [ROLE.GLOW, ROLE.EYE] : [];
+    const pal = litPalette(s.img.palette, L, hz(s.z), glowRoles, s.ruin), x = cam.x(s.gx, s.z);
+    if (!s.fly && !s.swim) castShadow(b, vm, s.img, x, s.top + (s.lift || 0), L, s.flip, !!s.lift);
+    blit(b, s.img, pal, x, s.top, s.flip, L, !s.ruin, s.wy, wcol);
+    if (glowRoles.length && info.lights.length < 50) collectGlow(s, x, glowRoles, L, info);
+  }
+}
+function collectGlow(s, x0, roles, L, info) {
+  const px = s.img.pixels, n = px.length, pal = s.img.palette, step = Math.max(1, Math.round(n / (s.kind === 'bd' ? 16 : 12)));
+  for (let y = 0; y < n; y += step) for (let x = 0; x < n; x += step) {
+    const v = px[y][s.flip ? n - 1 - x : x];
+    if (!roles.includes(v) || v === ROLE.EYE) continue;
+    const c = pal[v], a = s.kind === 'bd' ? 0.28 * (L.night + L.twi * 0.5) : 0.2 + 0.25 * L.night, r = Math.max(1.5, (s.kind === 'bd' ? 4 : 3) * scaleAt(s.z));
+    if (info.lights.length < 50) info.lights.push([x0 + x, s.top + y, `${c[0]},${c[1]},${c[2]}`, r, a]);
+  }
+}
