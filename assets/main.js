@@ -167,7 +167,11 @@ cv.addEventListener('pointerdown', (e) => {
 
 // ---- 写す（シェア画像・src/view/share.js）：画像をすぐ大きく見せる（長押しで保存）。端末に共有があれば「送る」も出す ----
 // 共有は「送る」を押したその場で呼ぶ（Safari は押した直後でないと共有を開けないため）
-let shareFile = null;
+// 「送る」を出す順（【ios】12/8）：1 App Store のアプリの包み window.APP_SHARE_IMAGE(dataURL, text)
+// → 2 Web の navigator.canShare({ files }) → 3 どちらもなければ出さない。アプリでは navigator.share は使わない
+const SHARE_TEXT = '星屑から、宇宙へ。'; // ひとこと（お店のリンクはアプリが後ろに足す）
+const appShare = () => typeof window.APP_SHARE_IMAGE === 'function';
+let shareFile = null, shareURL = '';
 async function shareNow() {
   const v = view(s);
   if (!v.planet) return;
@@ -176,9 +180,11 @@ async function shareNow() {
   const rect = { x: L.ox + L.win.x0 * L.scale, y: L.oy + L.win.y0 * L.scale, w: L.win.w * L.scale, h: L.win.h * L.scale };
   const card = makeShareCard(cv, rect, v, s.seed);
   const box = $('shot'), send = $('send');
-  box.querySelector('img').src = card.toDataURL('image/png');
+  shareURL = card.toDataURL('image/png');
+  box.querySelector('img').src = shareURL;
   box.classList.add('on');
   shareFile = null; send.hidden = true;
+  if (appShare()) { send.hidden = false; return; }
   card.toBlob((b) => {
     if (!b) return;
     shareFile = new File([b], 'hoshikuzu.png', { type: 'image/png' });
@@ -188,7 +194,11 @@ async function shareNow() {
 $('shot').addEventListener('click', () => $('shot').classList.remove('on'));
 $('send').addEventListener('click', (e) => {
   e.stopPropagation();
-  if (shareFile) navigator.share({ files: [shareFile] }).catch(() => { /* やめた・できない */ });
+  if (appShare()) {
+    try { if (shareURL) window.APP_SHARE_IMAGE(shareURL, SHARE_TEXT); } catch { /* できない */ }
+    return;
+  }
+  try { if (shareFile) navigator.share({ files: [shareFile] }).catch(() => { /* やめた・できない */ }); } catch { /* できない */ }
 });
 drawIcon($('send').querySelector('canvas'), 'send');
 
