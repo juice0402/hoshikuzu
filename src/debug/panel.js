@@ -3,6 +3,7 @@
 // 重さ：画面のこま数・描いたこま数・1こまの JS の時間／裏の数値：しくみと惑星と命と文明／場面へジャンプ：src/debug/scenes.js
 import { SCENES, prepare, advanceScene } from './scenes.js';
 import { RULE_VERSION } from '../sim/params.js';
+import { planetLook } from '../view/look.js';
 
 const css = `
 #dbg { position: fixed; left: 8px; right: 8px; top: calc(env(safe-area-inset-top) + 8px); max-height: 72vh; z-index: 8;
@@ -52,6 +53,9 @@ export function makePanel(api) {
     const vp = v.planet;
     out.push(`\n惑星 ${vp.name}：材料 ${[].concat(vp.choice).join('+')}・年 ${vp.age}`);
     out.push(row(vp, ['temperature', 'gravity', 'light', 'pressure', 'o2ratio', 'co2', 'humidity', 'liquidCover', 'iceCover', 'plant', 'pollution', 'floatMineral', 'heatBias', 'mutagen', 'hue']));
+    const lk = planetLook(vp, `${s.seed}:${vp.name}`), C = lk.colors, M = lk.maps, sp = lk.spot;
+    out.push(`見た目：草 ${f(C.grass)}°・海 ${f(C.sea)}°・岩 ${f(C.rockH)}°・空 ${f(C.air)}°（${f(C.skyK)}）・光 ${f(C.glow)}°／めったに出ない地形 ${lk.rare || 'なし'}${vp.forming != null ? '（生まれかけの間は出さない）' : ''}`);
+    out.push(`窓の場所：高さ ${f(M.elev[sp])}・陸か海か ${f(M.cont[sp])}・平らか山か ${f(M.ero[sp])}・ふしぎさ ${f(M.weird[sp])}・気温のゆらぎ ${f(M.temp[sp])}・湿り気のゆらぎ ${f(M.hum[sp])}`);
     out.push('地域：');
     for (const g of vp.regions) out.push(`  ${g.name}${g.ocean ? '（海）' : ''}：${row(g, ['temperature', 'plant', 'nutrient', 'area'])}`);
     out.push(`\n命：生きている系統 ${v.lineages.length}・絶滅 ${v.extinctCount}`);

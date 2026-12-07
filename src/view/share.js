@@ -3,6 +3,7 @@
 // 文字は Stick（assets/fonts/stick-hoshi.woff2）。ここの文に漢字を足したら tools/font_subset.py でフォントを作りなおす
 import { landModel } from './land/model.js';
 import { BIOMES } from './land/biome.js';
+import { RARE } from './look.js';
 import { skyBodies } from './space.js';
 
 export const CARD_W = 1080, CARD_H = 1350; // 4:5（SNS で切れにくい）
@@ -25,13 +26,14 @@ export function shareFacts(v, seed) {
   out.push(p.accent === p.choice ? `${MATN[p.choice]}だけの星` : p.accent ? `${MATN[p.choice]}と${MATN[p.accent]}の星` : `${MATN[p.choice]}の星`);
   let model = null;
   try { model = landModel(v, seed); } catch { model = null; }
-  if (model && BIOMES[model.biome]) out.push(BIOMES[model.biome].name);
+  if (model?.rare) out.push(RARE[model.rare]); // めったに出ない地形があれば、景色よりそちら
+  else if (model && BIOMES[model.biome]) out.push(BIOMES[model.biome].name);
   // 生まれかけのスパイスで目立つ所（ルール版3）：衝突でふえた月・大きな傾き・湯気の雲
   const nm = skyBodies(`${seed}:${p.name}`, p.moons || []).moons.length;
   if ((p.moons || []).length && nm >= 2) out.push(`月が${nm}つの星`);
   else if ((p.tilt ?? 0) >= 45) out.push('かたむいた星');
   else if ((p.steam || 0) >= 0.1) out.push('雲の多い星');
-  if (model?.terrain.floatIslands) out.push('浮く島');
+  if (model?.terrain.floatIslands && model.rare !== 'floatRocks') out.push('浮く島');
   const alive = v.civs.filter((c) => c.state === 'alive');
   if (alive.some((c) => c.floatTech)) out.push('空に浮く町');
   else if (alive.length) { const c = alive[alive.length - 1]; out.push(`${HABN[c.habitat] || ''}${CIVN[c.material] || ''}の町`); }

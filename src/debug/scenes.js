@@ -72,4 +72,11 @@ export const SCENES = [
   sc('できあがり（月3つ・かたむいた星）', 'space', 'form-3', { gather: 600, pick: ['ice', 'rock'], spices: ['impact', 'tilt', 'impact', 'tilt', 'impact', 'tilt'], ticks: 130 }),
   sc('かたむいた星の地上・昼', 'window', 'form-3', { gather: 600, pick: ['ice', 'rock'], spices: ['impact', 'tilt', 'impact', 'tilt', 'impact', 'tilt'], ticks: 2500 }, { time: 0.3 }),
   sc('写す（彗星→火山の星）', 'window', 'form-1', { gather: 300, pick: ['rock', 'ice'], spices: ['comet', 'volcano', 'impact'], ticks: 3000 }, { time: 0.45, tap: '写す', wait: 4500, card: true }),
+  // 39〜：めったに出ない地形（src/view/look.js・seed は出る物をさがした）
+  sc('結晶の森・夕方', 'window', 'rare-29', { gather: 300, form: 'mystic', ticks: 3000 }, { time: 0.62 }),
+  sc('巨大キノコの谷・夜', 'window', 'rare-114', { gather: 300, form: 'rock', ticks: 4000 }, { time: 0.8 }),
+  sc('浮かぶ岩の島・昼', 'window', 'rare-330', { gather: 300, form: 'rock', ticks: 3000 }, { time: 0.35 }),
+  sc('光る湖・夜', 'window', 'rare-18', { gather: 300, form: 'rock', ticks: 3000 }, { time: 0.82 }),
+  sc('光る湖の星（宇宙）', 'space', 'rare-18', { gather: 300, form: 'rock', ticks: 3000 }),
+  sc('写す（結晶の森）', 'window', 'rare-29', { gather: 300, form: 'mystic', ticks: 3000 }, { time: 0.4, tap: '写す', wait: 4500, card: true }),
 ];
