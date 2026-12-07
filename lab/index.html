@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ドット絵ラボ｜星屑から、宇宙へ。</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #0b0d16; color: #d8dcf0; font: 14px/1.6 system-ui, sans-serif; }
+  header { position: sticky; top: 0; background: #0b0d16ee; padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border-bottom: 1px solid #22263a; }
+  input, select, button { font: inherit; background: #1a1e2e; color: inherit; border: 1px solid #333a55; border-radius: 6px; padding: 4px 8px; }
+  main { padding: 12px 16px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; }
+  .cell { background: #141827; border-radius: 6px; padding: 4px; text-align: center; cursor: pointer; }
+  .cell canvas { image-rendering: pixelated; width: 96px; height: 96px; }
+  .cell small { display: block; color: #8a90ad; font-size: 11px; }
+  .bad { outline: 2px solid #e5484d; }
+  h2 { font-size: 15px; margin: 20px 0 8px; }
+  .row { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; }
+</style>
+</head>
+<body>
+<header>
+  <strong>ドット絵ラボ</strong>
+  <label>seed <input id="seed" value="hoshi" size="8"></label>
+  <label>大きさ <select id="scale"><option value="2">2倍</option><option value="3" selected>3倍</option><option value="4">4倍</option><option value="1">原寸</option></select></label>
+  <button id="go">100体つくる</button>
+  <span id="stat"></span>
+</header>
+<main>
+  <div id="grid" class="grid"></div>
+  <h2>親子の世代（いちばん上の1体を押すと、その子と孫）</h2>
+  <div id="family"></div>
+</main>
+<script type="module" src="./lab.js"></script>
+</body>
+</html>
