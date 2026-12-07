@@ -1,11 +1,13 @@
 // 最初の5分（05 の Phase C）と観測の窓（Phase D の入口）
 // 暗い宇宙 → 集める → 引き寄せる（自動）→ 材料をえらぶ → 惑星の誕生 → 降りる → 窓から観測（温める・冷やす・雨）
-// 説明の画面は出さない。数字は星屑の数だけ。セーブのキーは hoshikuzu.v1（前の形 {dust, auto} から移しかえる）
+// 説明の画面は出さない。数字も出さない（年数・星屑の数・かかる量）。ボタンは絵＋短いことば（src/view/ui.js）
+// セーブのキーは hoshikuzu.v1（前の形 {dust, auto} から移しかえる）
 import { makeRng } from '../src/core/rng.js';
 import { createUniverse, act, step, view, catchUp, canAct } from '../src/sim/world.js';
 import { makeBuffer, clear, px, present, mix } from '../src/view/pixels.js';
 import { drawPlanet, makeNoise } from '../src/view/planet.js';
 import { drawWindow, drawShip } from '../src/view/scene.js';
+import { makeDock, makeToast, eventIcon } from '../src/view/ui.js';
 
 const SAVE_KEY = 'hoshikuzu.v1';
 const W = 180, H = 320;
@@ -34,59 +36,81 @@ load();
 // ---- 画面の大きさ（整数倍・まんなか寄せ）----
 let scale = 1, ox = 0, oy = 0;
 function resize() {
-  cv.width = innerWidth * devicePixelRatio; cv.height = innerHeight * devicePixelRatio;
+  const dpr = devicePixelRatio || 1;
+  cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
   scale = Math.max(1, Math.floor(Math.min(cv.width / W, cv.height / H)));
   ox = Math.floor((cv.width - W * scale) / 2); oy = Math.floor((cv.height - H * scale) / 2);
+  // ボタンの大きさと場所をゲームの画面（180×320）に合わせる。ドット絵の1ピクセルは画面の点の整数倍（にじまない）
+  const u = scale / dpr, ip = Math.max(scale, Math.round(2 * dpr)) / dpr;
+  const right = innerWidth - (ox + W * scale) / dpr, bottom = innerHeight - (oy + H * scale) / dpr;
+  const st = document.documentElement.style;
+  st.setProperty('--ip', `${ip}px`);
+  st.setProperty('--bw', `${Math.round(Math.max(66, 33 * u))}px`);
+  st.setProperty('--gap', `${Math.round(Math.max(8, 4 * u))}px`);
+  st.setProperty('--dock-r', `${Math.round(right + 6 * u)}px`);
+  st.setProperty('--dock-b', `${Math.round(bottom + 8 * u)}px`);
+  st.setProperty('--top', `${Math.round(oy / dpr + 6 * u)}px`);
 }
 addEventListener('resize', resize); resize();
 
-// ---- ボタン（原則3つまで）----
+// ---- ボタン（原則3つまで・右からすっと入る）----
 const parts = [];
+const CX = 90, CY = 140; // 宇宙の景色のまんなか（星屑・惑星）
 function burst(n) {
   const r = makeRng('burst', s.totalGathered, n);
   for (let i = 0; i < n; i++) parts.push({ a: r.range(0, Math.PI * 2), d: r.range(50, 85), t: 0 });
 }
+const pick = (choice) => { if (act(s, 'form', choice)) { formAt = performance.now(); save(); } };
 const ACTIONS = {
-  gather: ['集める', () => { act(s, 'gather'); burst(8); }],
-  collector: ['引き寄せる', () => act(s, 'collector')],
-  down: ['降りる', () => { mode = 'window'; save(); }],
-  warm: ['温める', () => act(s, 'warm')],
-  cool: ['冷やす', () => act(s, 'cool')],
-  rain: ['雨', () => act(s, 'rain')],
+  gather: { label: '集める', icon: 'gather', run: () => { act(s, 'gather'); burst(8); } },
+  collector: { label: '引き寄せる', icon: 'collector', run: () => act(s, 'collector') },
+  down: { label: '降りる', icon: 'down', run: () => { mode = 'window'; save(); } },
+  rock: { label: '岩', icon: 'rock', kind: 'gold', run: () => pick('rock') },
+  ice: { label: '氷', icon: 'ice', kind: 'gold', run: () => pick('ice') },
+  mystic: { label: 'ふしぎな石', icon: 'mystic', kind: 'gold', run: () => pick('mystic') },
+  warm: { label: '温める', icon: 'warm', run: () => act(s, 'warm') },
+  cool: { label: '冷やす', icon: 'cool', run: () => act(s, 'cool') },
+  rain: { label: '雨', icon: 'rain', run: () => act(s, 'rain') },
+  back: { label: '宇宙へ', icon: 'back', kind: 'corner', run: () => { mode = 'space'; save(); } },
 };
-let shownKeys = '';
+const dock = makeDock($('dock'), ACTIONS, (k) => ACTIONS[k].run());
+// いまの場面で出すボタン：[key, 右からの位置, たまり具合 0〜1]。たまり具合は星屑÷かかる量（数字では見せない）
 function buttons(v) {
-  let keys;
-  if (mode === 'window' && v.planet) keys = ['warm', 'cool', 'rain'];
-  else if (!v.planet) keys = v.totalGathered >= 10 ? ['gather', 'collector'] : ['gather'];
-  else keys = ['gather', 'collector', 'down'];
-  const k = keys.join();
-  if (k !== shownKeys) {
-    shownKeys = k;
-    $('buttons').innerHTML = keys.map((a) => `<button data-a="${a}">${ACTIONS[a][0]}<small></small></button>`).join('');
+  const charge = (k) => Math.min(1, v.stardust / (k === 'collector' ? v.collectorCost : v.costs[k]));
+  const want = [];
+  if (mode === 'window' && v.planet) {
+    ['rain', 'cool', 'warm'].forEach((k, i) => want.push([k, i, canAct(s, k) ? 1 : charge(k)]));
+    want.push(['back', 0, 1]);
+  } else if (!v.planet && v.canForm) {
+    ['mystic', 'ice', 'rock'].forEach((k, i) => want.push([k, i, 1]));
+  } else {
+    let i = 0;
+    if (v.planet) want.push(['down', i++, 1]);
+    want.push(['gather', i++, 1]);
+    // 引き寄せるは、はじめて手がとどいた時から出す（それまでは出さない）
+    if (s.collectors > 0 || canAct(s, 'collector')) want.push(['collector', i++, canAct(s, 'collector') ? 1 : charge('collector')]);
   }
-  for (const btn of $('buttons').children) {
-    const a = btn.dataset.a, cost = a === 'collector' ? v.collectorCost : v.costs[a];
-    btn.querySelector('small').textContent = cost ? `星屑 ${cost}` : '';
-    btn.disabled = ['collector', 'warm', 'cool', 'rain'].includes(a) && !canAct(s, a);
-  }
-  $('pick').hidden = !v.canForm || !!v.planet;
-  $('back').hidden = mode !== 'window';
+  dock.update(want);
 }
-$('buttons').onclick = (e) => { const b = e.target.closest('button'); if (b && !b.disabled) ACTIONS[b.dataset.a][1](); };
-$('pick').onclick = (e) => { const b = e.target.closest('button'); if (b && act(s, 'form', b.dataset.pick)) { formAt = performance.now(); save(); } };
-$('back').onclick = () => { mode = 'space'; save(); };
 
-// ---- できごとの一文（歴史に残るものだけ）----
-let seenHistory = s.history.length, newsUntil = 0;
+// 宇宙では、画面のどこをさわっても星屑を集められる（さわった所から光が集まる）
+cv.addEventListener('pointerdown', (e) => {
+  if (mode === 'window' && s.planet) return;
+  const dpr = devicePixelRatio || 1, bx = (e.clientX * dpr - ox) / scale, by = (e.clientY * dpr - oy) / scale;
+  act(s, 'gather');
+  const r = makeRng('tap', s.totalGathered, s.queue.length);
+  const a = Math.atan2(by - CY, bx - CX), d = Math.hypot(bx - CX, by - CY);
+  for (let i = 0; i < 5; i++) parts.push({ a: a + r.range(-0.25, 0.25), d: Math.max(20, d + r.range(-6, 6)), t: 0 });
+});
+
+// ---- できごとの知らせ（歴史に残るものを、絵だけの札で）----
+const toast = makeToast($('toast'));
+let seenHistory = s.history.length;
 function news(v) {
-  if (v.history.length !== seenHistory) {
-    seenHistory = v.history.length;
-    $('news').textContent = v.history[v.history.length - 1].text;
-    newsUntil = performance.now() + 7000;
-  }
-  $('news').style.opacity = performance.now() < newsUntil ? 1 : 0;
-  $('title').textContent = v.planet ? `${v.planet.name}・${v.planet.age.toLocaleString('ja-JP')}万年` : '';
+  if (v.history.length === seenHistory) return;
+  const fresh = v.history.slice(seenHistory);
+  seenHistory = v.history.length;
+  for (const ev of fresh.slice(-2)) { const icon = eventIcon(ev); if (icon) toast(icon); }
 }
 
 // ---- 宇宙の景色 ----
@@ -96,7 +120,7 @@ let noise = null, noiseKey = '', formAt = 0;
 function drawSpace(v, t) {
   clear(buf, [4, 5, 11]);
   for (const [x, y, a, ph] of stars) px(buf, x, y, mix([4, 5, 11], [210, 220, 255], a * (0.7 + 0.3 * Math.sin(t * 1.3 + ph))));
-  const cx = 90, cy = 140;
+  const cx = CX, cy = CY;
   if (!v.planet) {
     const R = Math.min(26, 2 + Math.sqrt(v.totalGathered) * 0.95);
     for (let y = -R * 2; y <= R * 2; y++) for (let x = -R * 2; x <= R * 2; x++) {
@@ -135,7 +159,6 @@ function frame(now) {
   else drawSpace(v, t);
   ctx.fillStyle = '#04050b'; ctx.fillRect(0, 0, cv.width, cv.height);
   present(buf, ctx, scale, ox, oy);
-  $('dust').textContent = (v.stardust + s.queue.filter((q) => q.type === 'gather').length).toLocaleString('ja-JP'); // 押した分はすぐ見せる
   buttons(v); news(v);
   requestAnimationFrame(frame);
 }

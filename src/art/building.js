@@ -4,7 +4,7 @@
 import { makeRng, clamp } from '../core/rng.js';
 import { ROLE, makePalette } from './palette.js';
 import { makeGrid, rect, line, finish, hsl } from './raster.js';
-import { B_ROLE, MATERIAL_SPEC, BODY, TEXTURE, ROOF, SPIRE, shadeSides } from './building-materials.js';
+import { B_ROLE, MATERIAL_SPEC, BODY, TEXTURE, ROOF, SPIRE, shadeSides, crystalTowerTop } from './building-materials.js';
 import { MOTIFS, emblem, door, doorSize, windowRow, lookoutBand, energyDevice, chimney, decorate, foundationBack, mound, ripples } from './building-parts.js';
 
 export const B_SIZE = 64;
@@ -111,6 +111,7 @@ function layout(dna, cu) {
   let w = Math.round(lerp(d.w) + r.int(-1, 2)), h = Math.round(lerp(d.h) + r.int(-1, 1)), roofH = Math.round(lerp(d.roof) + r.int(0, 1));
   w = Math.min(w, 60 - 2 * spec.overhang - 2);
   if (!cu.hands && fn === 'tower') w += 2; // 広い入口のぶん柱を太く
+  if (fn === 'tower' && cu.material === 'crystal') roofH += 7; // 結晶の見張りの塔は、上を高くとがらせる（低いと丸く見える）
   const y1 = { ground: GROUND_Y, underground: GROUND_Y, underwater: 48, floating: 46 }[dna.foundation] ?? GROUND_Y;
   let devR = 8 + dna.scaleTier, look = 10;
   const need = fn === 'workshop' ? h + roofH + 9 : fn === 'power' ? h + 4 + 2 * devR : fn === 'tower' ? h + look + roofH + 2 : h + roofH + 2;
@@ -184,7 +185,8 @@ const FN = {
     const look = { x0: lx0, x1: lx0 + lw - 1, y0: ly0, y1: ly1, w: lw, h: c.look, cx: c.cx, side: Math.max(1, Math.round(lw * 0.12)), roofH: c.roofH };
     c.top = body(c, c.dna.bodyShape);
     look.top = body(c, spec.lookout, look);
-    roof(c, c.dna.roof, look);
+    if (c.cu.material === 'crystal') crystalTowerTop({ g: c.g, x0: look.x0, x1: look.x1, y0: look.y0, cx: look.cx, w: look.w, H: look.roofH }, c.dna.roof);
+    else roof(c, c.dna.roof, look);
     // 張り出した床（手すり）と、柱へ続く持ち送り＝見張り台の形
     // 持ち送りは柱のまん中まで描く（柱が細くくびれる形でも、すき間ができない）
     const T = B_ROLE.TRIM, sx0 = c.x0, sx1 = c.x1;

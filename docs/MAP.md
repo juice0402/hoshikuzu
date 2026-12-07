@@ -4,8 +4,10 @@
 
 | 場所 | 中身 |
 | --- | --- |
-| index.html | 遊ぶ人が開く画面（暗い宇宙・ボタン3つまで・材料のえらび・上に惑星名と一文） |
-| assets/main.js | 最初の5分と観測の窓：セーブ hoshikuzu.v1（前の {dust, auto} から移しかえ）・180×320 の画面を整数倍・tick を1秒に1（生まれたての星は5倍）・放置の追いつき |
+| index.html | 遊ぶ人が開く画面。数字は出さない（年数・星屑の数・かかる量）。ボタンと知らせの見た目（CSS）：右からすっと入る・足りない間は光がたまる・押せる時に光の筋 |
+| assets/main.js | 最初の5分と観測の窓：セーブ hoshikuzu.v1（前の {dust, auto} から移しかえ）・180×320 の画面を整数倍・ボタンの大きさと場所もそれに合わせる（--ip など）・場面ごとに出すボタン（buttons）・宇宙ではどこをさわっても集める・tick を1秒に1（生まれたての星は5倍）・放置の追いつき |
+| src/view/ui.js | makeDock（ボタン：場所・たまり具合・入る／帰る）・makeToast（できごとを絵だけの札で）・eventIcon |
+| src/view/icons.js | ボタンと知らせのドット絵 16×16（集める・磁石・降りる・宇宙へ・太陽・雪・雨・岩・氷・ふしぎな石・惑星・芽・家ほか） |
 | src/core/rng.js | seed つきの乱数 makeRng(...keys)・clamp |
 | src/art/palette.js | 色の役わり ROLE と makePalette |
 | src/art/creature.js | 生き物 32×32：randomDNA・mutate・drawCreature(dna, frame)・FRAMES・motionOf・isGrounded・inspect（島・枠切れ・足もと）。体型6つ・頭の形4つ・ヒレ・角・多腕 |

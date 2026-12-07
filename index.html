@@ -5,37 +5,71 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>星屑から、宇宙へ。</title>
 <style>
-  :root { color-scheme: dark; }
-  html, body { margin: 0; height: 100%; background: #04050b; color: #cfd6ff; font: 15px/1.5 system-ui, sans-serif; overflow: hidden; -webkit-user-select: none; user-select: none; }
-  canvas { position: fixed; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
-  .top { position: fixed; left: 0; right: 0; top: max(12px, env(safe-area-inset-top)); text-align: center; pointer-events: none; padding: 0 16px; }
-  #title { font-size: 13px; letter-spacing: .08em; opacity: .75; min-height: 1.5em; }
-  #news { font-size: 14px; min-height: 1.5em; transition: opacity .8s; }
-  .ui { position: fixed; left: 0; right: 0; bottom: max(20px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 0 16px; }
-  #dust { font-variant-numeric: tabular-nums; letter-spacing: .05em; opacity: .8; font-size: 14px; }
-  .row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
-  button { font: inherit; font-size: 16px; min-width: 96px; padding: 12px 16px; border-radius: 8px; border: 1px solid #5b64b8; background: #121734; color: #e6e9ff; touch-action: manipulation; }
-  button small { display: block; font-size: 11px; opacity: .7; }
-  button:active { transform: translateY(1px); background: #1b2250; }
-  button:disabled { opacity: .35; }
-  .pick button { min-width: 90px; border-color: #b59a5b; background: #201a10; }
-  #back { position: fixed; left: max(12px, env(safe-area-inset-left)); top: max(10px, env(safe-area-inset-top)); min-width: 0; padding: 6px 10px; font-size: 13px; background: #0e1228cc; }
-  [hidden] { display: none !important; }
+  /* 数字は出さない。ボタンは小さなドット絵＋短いことばで、要るときだけ右からすっと入る */
+  :root {
+    color-scheme: dark;
+    --ip: 2px;   /* ドット絵の1ピクセル（JS が画面に合わせて入れる） */
+    --bw: 64px;  /* ボタンのはば */
+    --gap: 8px; --dock-r: 24px; --dock-b: 24px; --top: 16px;
+    --ink: #e6e9ff; --navy: #10142e; --line: #5b64b8; --line-off: #333a6c; --lit: #8f9bff; --gold: #d2ad5e;
+  }
+  html, body { margin: 0; height: 100%; background: #04050b; color: var(--ink); font: 15px/1.3 system-ui, sans-serif; overflow: hidden;
+    -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  #sky { position: fixed; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+  #dock { position: fixed; inset: 0; pointer-events: none; }
+
+  /* ボタン：外がわが「入る・帰る」の動き、中の .face が見た目と押した手ごたえ */
+  .pb { position: absolute; bottom: max(var(--dock-b), calc(env(safe-area-inset-bottom) + 12px)); right: calc(var(--dock-r) + var(--slot, 0) * (var(--bw) + var(--gap)));
+    width: var(--bw); height: calc(var(--bw) * 0.94); padding: 0; border: 0; background: none; font: inherit; color: inherit;
+    pointer-events: none; opacity: 0;
+    transform: translateX(calc(var(--dock-r) + (var(--slot, 0) + 1) * (var(--bw) + var(--gap)) + 24px));
+    transition: transform .34s cubic-bezier(.55, 0, .85, .25), opacity .3s linear, right .4s cubic-bezier(.2, .9, .3, 1); }
+  .pb.in { transform: none; opacity: 1; pointer-events: auto;
+    transition: transform .6s cubic-bezier(.16, 1.32, .38, 1), opacity .18s linear, right .4s cubic-bezier(.2, .9, .3, 1); }
+  .pb.corner { top: max(var(--top), calc(env(safe-area-inset-top) + 8px)); bottom: auto; width: calc(var(--bw) * .86); height: calc(var(--bw) * .86); }
+  .notch { clip-path: polygon(var(--ip) 0, calc(100% - var(--ip)) 0, 100% var(--ip), 100% calc(100% - var(--ip)),
+    calc(100% - var(--ip)) 100%, var(--ip) 100%, 0 calc(100% - var(--ip)), 0 var(--ip)); }
+  .face { position: relative; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--ip) * 1.5);
+    width: 100%; height: 100%; overflow: hidden; background: var(--navy); border: var(--ip) solid var(--line-off);
+    box-shadow: inset var(--ip) var(--ip) 0 #232a5e, inset calc(var(--ip) * -1) calc(var(--ip) * -1) 0 #070a1a;
+    transition: transform .12s, border-color .3s; }
+  .pb.ready .face { border-color: var(--lit); }
+  .pb.gold .face { background: #21180b; border-color: var(--gold); box-shadow: inset var(--ip) var(--ip) 0 #4a3818, inset calc(var(--ip) * -1) calc(var(--ip) * -1) 0 #0e0904; }
+  .face canvas { position: relative; width: calc(16 * var(--ip)); height: calc(16 * var(--ip)); image-rendering: pixelated; }
+  .face b { position: relative; font-size: 11px; font-weight: 700; letter-spacing: .04em; white-space: nowrap; transition: opacity .3s; }
+  .pb:not(.ready) b { opacity: .45; }
+  /* 足りない間：下から光がたまる（数字のかわり） */
+  .fill { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--c, 0) * 100%);
+    background: linear-gradient(to top, #5d6cff55, #5d6cff22); border-top: var(--ip) solid #8f9bff66; transition: height .5s steps(4, end), opacity .3s; }
+  .pb.ready .fill { opacity: 0; }
+  /* 押せるようになった時・入ってきた時に、光がひと筋走る */
+  .face::after { content: ''; position: absolute; top: -30%; bottom: -30%; left: -60%; width: 34%; transform: skewX(-22deg);
+    background: linear-gradient(90deg, transparent, #ffffffa0, transparent); opacity: 0; pointer-events: none; }
+  .pb.in.ready .face::after { animation: glint .7s ease-out calc(.5s + var(--slot, 0) * 70ms) both; }
+  @keyframes glint { 0% { left: -60%; opacity: 1; } 100% { left: 130%; opacity: 1; } }
+  .pb.in:active .face { transform: scale(.93); }
+  .pb.pop .face { animation: pop .24s ease-out; }
+  @keyframes pop { 35% { transform: scale(.86); } 100% { transform: scale(1); } }
+
+  /* できごとの知らせ：絵だけの札が右から流れてきて、左へ抜ける */
+  #toast { position: fixed; top: max(var(--top), calc(env(safe-area-inset-top) + 8px)); left: 50%; width: calc(22 * var(--ip)); height: calc(22 * var(--ip)); margin-left: calc(-11 * var(--ip));
+    box-sizing: border-box; display: grid; place-items: center; background: var(--navy); border: var(--ip) solid var(--lit);
+    opacity: 0; pointer-events: none; }
+  #toast canvas { width: calc(16 * var(--ip)); height: calc(16 * var(--ip)); image-rendering: pixelated; }
+  #toast.go { animation: toast 3.3s both; }
+  @keyframes toast {
+    0% { transform: translateX(60vw); opacity: 0; animation-timing-function: cubic-bezier(.16, 1.3, .4, 1); }
+    16% { transform: none; opacity: 1; }
+    82% { transform: none; opacity: 1; animation-timing-function: cubic-bezier(.6, 0, .9, .3); }
+    100% { transform: translateX(-60vw); opacity: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) { .pb, .pb.in { transition-duration: .01s; } #toast.go { animation-duration: 2s; } }
 </style>
 </head>
 <body>
 <canvas id="sky"></canvas>
-<div class="top"><div id="title"></div><div id="news"></div></div>
-<button id="back" hidden>宇宙へ</button>
-<div class="ui">
-  <div class="row pick" id="pick" hidden>
-    <button data-pick="rock">岩</button>
-    <button data-pick="ice">氷</button>
-    <button data-pick="mystic">ふしぎな石</button>
-  </div>
-  <div id="dust">0</div>
-  <div class="row" id="buttons"></div>
-</div>
+<div id="dock"></div>
+<div id="toast" class="notch"><canvas width="16" height="16"></canvas></div>
 <script type="module" src="./assets/main.js"></script>
 </body>
 </html>

@@ -122,8 +122,23 @@ export const TEXTURE = {
       for (let x = x0 + 2; x < x1 - 2; x += 8) if (get(g, x, y + 1) === M) put(g, x, y + 1, LI);
     }
   },
+  // 殻：上から広がる放射のすじ（影の線＋左に光の線で、波うつ凸凹）・色のちがう波形のふち・つやの光（岩に見えないように）
   shell({ g, y0, y1, w, h, cx }) {
-    for (const k of [-1, 0, 1]) line(g, cx + k * w * 0.28, y1 - 1, cx + k * w * 0.08, y0 + h * 0.3, SH, 1, M);
+    const n = Math.max(1, Math.floor((w / 2 - 3) / 4)), top = y0 + Math.max(2, Math.round(h * 0.28));
+    for (let k = -n; k <= n; k++) {
+      const bx = Math.round(cx + k * 4.2), tx = Math.round(cx + k * 1.2);
+      line(g, bx, y1 - 2, tx, top, SH, 1, M);
+      line(g, bx - 1, y1 - 2, tx - 1, top + 1, LI, 1, M);
+    }
+    for (let x = 0; x < 64; x++) { // ふち：下の2行をアクセント色に、上の行は4つおきに欠けて波形
+      for (const y of [y1, y1 - 1]) {
+        const v = get(g, x, y);
+        if ((v === M || v === LI || v === SH) && (y === y1 || x % 4 !== 1)) put(g, x, y, AC);
+      }
+    }
+    const gx = Math.round(cx - w * 0.22), gy = Math.round(y0 + h * 0.3); // つや
+    line(g, gx, gy + 2, gx + 2, gy, GL, 1, M);
+    line(g, gx, gy + 2, gx + 2, gy, GL, 1, LI);
   },
 };
 
@@ -321,3 +336,19 @@ export const SPIRE = {
     return y0 - H;
   },
 };
+
+// ---- 結晶の見張りの塔の上：細くて高い破片（屋根の形の好みで、横の破片の数と形が変わる）。いちばん上の y を返す ----
+// spike＝まん中の破片と小さな両わき／crown＝両わきも高い王冠／facet＝鉛筆の先のような六角の先
+export function crystalTowerTop({ g, x0, x1, y0, cx, w, H }, style) {
+  const hw = Math.max(3, Math.round(w * (style === 'facet' ? 0.42 : 0.3)));
+  if (style !== 'facet') for (const s of [-1, 1]) {
+    const bx = Math.round(cx + s * (w / 2 - 2)), sh = Math.round(H * (style === 'crown' ? 0.6 : 0.38));
+    poly(g, [[bx - 2, y0], [bx + 2, y0], [bx + s * 2, y0 - sh]], M);
+  }
+  if (style === 'facet') poly(g, [[cx - hw, y0], [cx + hw, y0], [cx + hw, y0 - 2], [cx, y0 - H], [cx - hw, y0 - 2]], M);
+  else poly(g, [[cx - hw, y0], [cx + hw, y0], [cx, y0 - H]], M);
+  recolor(g, M, LI, 0, y0 - H, Math.floor(cx - 0.5), y0 - 1);
+  line(g, cx, y0 - H + 2, cx, y0 - 1, GL);
+  if (style === 'facet') line(g, cx - hw + 1, y0 - 2, cx + hw - 1, y0 - 2, SH, 1, M);
+  return y0 - H;
+}

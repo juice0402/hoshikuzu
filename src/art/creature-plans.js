@@ -55,6 +55,17 @@ export function poly(g, pts, v) {
   pts.forEach((a, i) => { const b = pts[(i + 1) % pts.length]; line(g, a[0], a[1], b[0], b[1], v); });
 }
 
+// 結晶の手足：根もと (bx, by) から向き [dx, dy]（s で左右）へのびるひし形。軸の上がわを up、下がわを down の色で
+function shardLimb(g, bx, by, s, len, [dx, dy], up, down) {
+  const k = Math.hypot(dx, dy), ax = (s * dx) / k, ay = dy / k;
+  const tx = cx(R(bx + ax * len)), ty = Math.min(GROUND - 1, R(by + ay * len));
+  const mx = bx + ax * len * 0.4, my = by + ay * len * 0.4, w = len > 5 ? 1.8 : 1.3;
+  const ux = s * ay, uy = -Math.abs(ax); // 軸に直角で、上を向くほう
+  const top = [mx + ux * w, my + uy * w], bot = [mx - ux * w, my - uy * w];
+  poly(g, [[bx, by], top, [tx, ty]], up);
+  poly(g, [[bx, by], bot, [tx, ty]], down);
+}
+
 // 葉の形：根もと→先の線の両がわを、まん中で w だけふくらませる
 function leaf(g, x0, y0, x1, y1, w, v) {
   const n = Math.hypot(x1 - x0, y1 - y0) || 1, px = (-(y1 - y0) / n) * w, py = ((x1 - x0) / n) * w;
@@ -306,11 +317,11 @@ function crystal({ g, dna, d, p }) {
   }
   if (d.wing) fanWings(g, x, gs + 2, Math.min(d.wing, gs));
   if (d.fin) for (const s of [-1, 1]) poly(g, [[x + s * b, GROUND], [x + s * b, GROUND - 2], [cx(x + s * (b + d.fin + 1)), GROUND - R(d.fin * 0.3)]], A);
-  if (d.arm) for (const s of [-1, 1]) { // ひじで上へ曲がる破片の腕
-    const ex = cx(x + s * (m + R(d.arm * 0.6))), ey = gm - R(d.arm * 0.2);
-    line(g, x + s * (m - 1), gm, ex, ey, M, 2);
-    line(g, ex, ey, cx(ex + s), Math.max(2, ey - R(d.arm * 0.7)), M);
-    if (d.arms4) line(g, x + s * (half(gm + 2) - 1), gm + 2, cx(x + s * (m + d.arm * 0.8)), Math.min(GROUND - 1, gm + 3), M, 2);
+  if (d.arm) for (const s of [-1, 1]) { // 破片の腕：胴の上のほうから外へつき出す、2色の面のひし形の結晶（曲がる管や取っ手に見えないように、まっすぐ）
+    const up = s < 0 ? L : M, down = s < 0 ? M : S; // 光は左上：上の面が明るい
+    const ay = Math.min(gm - 1, gs + 1);
+    shardLimb(g, x + s * Math.max(0, R(half(ay)) - 1), ay, s, 4 + d.arm * 0.9, [1, 0.3], up, down);
+    if (d.arms4) { const ly = Math.min(gm, ay + 4); shardLimb(g, x + s * Math.max(0, R(half(ly)) - 1), ly, s, 3 + d.arm * 0.6, [1, 0.85], up, down); }
   }
   // 胴：左の面は明るく、右の面は影（光は左上）
   const face = (px) => (px < x - R(m * 0.4) ? L : px > x + R(m * 0.4) ? S : M);
