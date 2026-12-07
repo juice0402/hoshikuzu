@@ -11,7 +11,7 @@ export function makeDock(root, defs, onPress) {
   for (const [k, d] of Object.entries(defs)) {
     const b = document.createElement('button');
     b.className = `pb ${d.kind || ''}`;
-    b.innerHTML = '<span class="txt"><canvas width="16" height="16"></canvas><b></b></span><i class="rule"></i><i class="charge"></i>';
+    b.innerHTML = '<span class="txt"><canvas width="16" height="16"></canvas><b></b></span><i class="rule"><i class="spark"></i></i><i class="charge"></i>';
     b.querySelector('b').textContent = d.label;
     b.setAttribute('aria-label', d.label);
     b.tabIndex = -1;
@@ -50,7 +50,14 @@ export function makeDock(root, defs, onPress) {
       }
     }
   }
-  return { update };
+  // 列のはばを、いちばん長いことばに合わせる（どの行も左のはしがそろう）。フォントを読んだあとと画面の大きさが変わった時に
+  function fit() {
+    let w = 0;
+    for (const e of Object.values(els)) w = Math.max(w, e.b.querySelector('.txt').offsetWidth);
+    if (w) root.style.setProperty('--colw', `${Math.ceil(w + 12)}px`);
+  }
+  document.fonts?.load('17px "Stick Hoshi"', '集める').then(fit, fit);
+  return { update, fit };
 }
 
 // 知らせは1つずつ順番に（たまっても新しい2つだけ）

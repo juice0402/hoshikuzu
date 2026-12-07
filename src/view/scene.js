@@ -96,12 +96,16 @@ export function drawWindow(b, v, t, worldSeed) {
 }
 
 // 観測船の窓枠と、窓のまわりの壁（どの惑星でも同じ。04 の 7）
+// 船の壁の色（ゲームの画面の外＝縦長のスマホのふちでも、同じ模様が続くように座標から決める）
+const WALL = [24, 28, 44], WALL2 = [30, 35, 54];
+export const shipWall = (x, y) => ((Math.floor(y / 24) + Math.floor(x / 45)) % 2 ? WALL : WALL2);
+
 export function drawShip(b) {
   const { x0, y0, x1, y1 } = WIN;
-  const wall = [24, 28, 44], wall2 = [30, 35, 54], metal = [86, 94, 122], metalL = [138, 148, 182], metalD = [46, 52, 74];
+  const metal = [86, 94, 122], metalL = [138, 148, 182], metalD = [46, 52, 74];
   for (let y = 0; y < b.H; y++) for (let x = 0; x < b.W; x++) {
     if (x >= x0 && x < x1 && y >= y0 && y < y1) continue;
-    px(b, x, y, (Math.floor(y / 24) + Math.floor(x / 45)) % 2 ? wall : wall2);
+    px(b, x, y, shipWall(x, y));
   }
   for (let i = 1; i <= 4; i++) {
     const c = i === 1 ? metalD : i === 2 ? metal : i === 3 ? metal : metalL;

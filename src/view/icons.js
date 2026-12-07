@@ -55,6 +55,9 @@ export const ICONS = {
   float: ['...wwww...', '...wkkw...', '.nnnnnnnn.', 'eeeeeeeeee', '.eeeeeeee.', '..eeeeee..', '...eeee...', '....ee....', '..........', '..s....s..'],
   ruin: ['..G.......', '.GgG...G..', '.GgG..GgG.', '.GgG..GgG.', '.GgG..GgG.', '.GgG..GgG.', 'GGGGGGGGGG'],
   bubble: ['......bb..', '.....b..b.', '.....b..b.', '......bb..', '.bbb......', 'b...b.....', 'b...b..b..', 'b...b.b.b.', '.bbb...b..'],
+  // 横持ちのとき：縦にしてね（スマホの形）
+  turn: ['.gggggggg.', 'gGGGGGGGGg', 'gGbbbbbbGg', 'gGbbbbbbGg', 'gGbbbbbbGg', 'gGbbbbbbGg', 'gGbbbbbbGg', 'gGbbbbbbGg',
+    'gGbbbbbbGg', 'gGbbbbbbGg', 'gGbbbbbbGg', 'gGGGGGGGGg', 'gGGGwwGGGg', '.gggggggg.'],
 };
 ICONS.spark = ICONS.gather;
 

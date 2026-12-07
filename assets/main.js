@@ -6,8 +6,9 @@ import { makeRng } from '../src/core/rng.js';
 import { createUniverse, act, step, view, catchUp, canAct } from '../src/sim/world.js';
 import { makeBuffer, clear, px, present, mix } from '../src/view/pixels.js';
 import { drawPlanet, makeNoise } from '../src/view/planet.js';
-import { drawWindow, drawShip } from '../src/view/scene.js';
+import { drawWindow, drawShip, shipWall } from '../src/view/scene.js';
 import { makeDock, makeToast, eventIcon } from '../src/view/ui.js';
+import { drawIcon } from '../src/view/icons.js';
 
 const SAVE_KEY = 'hoshikuzu.v1';
 const W = 180, H = 320;
@@ -49,8 +50,35 @@ function resize() {
   st.setProperty('--rowh', `${Math.round(Math.max(28, 14 * u))}px`); // 窓の下の壁に3行がおさまる高さ
   st.setProperty('--gap', `${Math.round(Math.max(2, u))}px`);
   st.setProperty('--dock-r', `${Math.round(right + 8 * u)}px`);
-  st.setProperty('--dock-b', `${Math.round(bottom + 4 * u)}px`);
+  // 縦長のスマホ：ゲームの画面の下にあまる所へ行を下げて、窓や惑星にかぶらないように（親指にも近い）
+  st.setProperty('--dock-b', `${Math.max(16, Math.round(bottom * 0.5 + 4 * u))}px`);
   st.setProperty('--top', `${Math.round(oy / dpr + 6 * u)}px`);
+  makeEdge();
+}
+
+// ---- 画面のふち：縦長のスマホで、ゲームの画面（180×320）の外も宇宙か船の壁でうめる（黒い帯を出さない）----
+// ゲームのピクセルの格子にそろえて、まわりに広げたバッファに描く。座標はゲームの画面の左上が 0
+let edge = null, ekx = 0, eky = 0, edgeMode = '';
+const edgeStars = [];
+function makeEdge() {
+  ekx = Math.ceil(ox / scale); eky = Math.ceil(oy / scale); edgeMode = '';
+  edge = ekx || eky ? makeBuffer(W + 2 * ekx, H + 2 * eky) : null;
+  edgeStars.length = 0;
+  if (!edge) return;
+  const r = makeRng('sky', 'edge', edge.W, edge.H), n = Math.round((edge.W * edge.H) / 640); // ゲームの画面と同じこさ
+  for (let i = 0; i < n; i++) edgeStars.push([r.int(0, edge.W - 1), r.int(0, edge.H - 1), r.range(0.25, 0.9), r.range(0, 6)]);
+}
+function drawEdge(inWindow, t) {
+  if (!edge) return;
+  if (inWindow) {
+    if (edgeMode !== 'w') { clear(edge, [0, 0, 0]); for (let y = 0; y < edge.H; y++) for (let x = 0; x < edge.W; x++) px(edge, x, y, shipWall(x - ekx, y - eky)); edgeMode = 'w'; edge.ctx.putImageData(edge.img, 0, 0); }
+  } else {
+    if (edgeMode !== 's') { clear(edge, [4, 5, 11]); edgeMode = 's'; }
+    for (const [x, y, a, ph] of edgeStars) px(edge, x, y, mix([4, 5, 11], [210, 220, 255], a * (0.7 + 0.3 * Math.sin(t * 1.3 + ph))));
+    edge.ctx.putImageData(edge.img, 0, 0);
+  }
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(edge.c, ox - ekx * scale, oy - eky * scale, edge.W * scale, edge.H * scale);
 }
 addEventListener('resize', resize); resize();
 
@@ -75,6 +103,8 @@ const ACTIONS = {
   back: { label: '宇宙へ', icon: 'back', kind: 'corner', run: () => { mode = 'space'; save(); } },
 };
 const dock = makeDock($('dock'), ACTIONS, (k) => ACTIONS[k].run());
+addEventListener('resize', () => dock.fit());
+drawIcon($('turn').querySelector('canvas'), 'turn'); // 横持ちのときの「縦にしてね」の絵
 // いまの場面で出すボタン：[key, 右からの位置, たまり具合 0〜1]。たまり具合は星屑÷かかる量（数字では見せない）
 function buttons(v) {
   const charge = (k) => Math.min(1, v.stardust / (k === 'collector' ? v.collectorCost : v.costs[k]));
@@ -159,6 +189,7 @@ function frame(now) {
   if (mode === 'window' && v.planet) { clear(buf, [0, 0, 0]); drawWindow(buf, v, t, s.seed); drawShip(buf); }
   else drawSpace(v, t);
   ctx.fillStyle = '#04050b'; ctx.fillRect(0, 0, cv.width, cv.height);
+  drawEdge(mode === 'window' && !!v.planet, t);
   present(buf, ctx, scale, ox, oy);
   buttons(v); news(v);
   requestAnimationFrame(frame);
