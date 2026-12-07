@@ -4,7 +4,7 @@
 import { createUniverse, act, step, runFor } from '../sim/world.js';
 
 // すぐ終わる下ごしらえ（集める・引き寄せる・材料）。のこりの ticks は呼ぶ側が進める（デバッグでは少しずつ）
-export function prepare(seed, { gather = 0, collectors = 0, form = null, pick = null, first = null, ticks = 0 } = {}) {
+export function prepare(seed, { gather = 0, collectors = 0, form = null, pick = null, first = null, spices = [], ticks = 0 } = {}) {
   const s = createUniverse(seed);
   for (let i = 0; i < gather; i++) act(s, 'gather');
   step(s);
@@ -12,6 +12,7 @@ export function prepare(seed, { gather = 0, collectors = 0, form = null, pick = 
   if (form) { act(s, 'form', form); step(s); }
   if (pick) { act(s, 'pick', pick[0]); act(s, 'pick', pick[1]); step(s); } // 材料を2つ（主＋まぜる物）
   if (first) { act(s, 'pick', first); step(s); } // 1つめだけえらんだところ
+  for (const k of spices) { s.stardust += 40; act(s, k); step(s); step(s); } // 生まれかけのスパイス（順に）
   return { s, left: ticks };
 }
 // 進める（もどり値はのこり）。おわったら星屑を少し足す（ボタンが押せる場面にする）
@@ -63,4 +64,12 @@ export const SCENES = [
   sc('写す（町）', 'window', 'land-rock-1', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.635, tap: '写す', wait: 4500, card: true }),
   sc('8時間の留守（早回し）', 'window', 'land-rock-0', { gather: 300, form: 'rock', ticks: 2000 }, { time: 0.3, away: 8 * 3600e3, wait0: 8000 }),
   sc('写す（宇宙から）', 'space', 'mix-2', { gather: 300, pick: ['ice', 'mystic'], ticks: 1500 }, { tap: '写す', wait: 4500, card: true }),
+  // 32〜：生まれかけ（ルール版3）と4つのスパイス
+  sc('生まれかけ（はじめ）', 'space', 'form-1', { gather: 300, pick: ['rock', 'ice'], ticks: 4 }, { revealed: false }),
+  sc('生まれかけ（彗星→火山→衝突）', 'space', 'form-1', { gather: 300, pick: ['rock', 'ice'], spices: ['comet', 'volcano', 'impact'], ticks: 30 }, { revealed: false }),
+  sc('衝突の瞬間', 'space', 'form-2', { gather: 300, pick: ['rock', 'rock'], ticks: 15 }, { revealed: false, tap: '衝突', wait: 1250 }),
+  sc('火山の瞬間', 'space', 'form-2', { gather: 300, pick: ['rock', 'rock'], ticks: 15 }, { revealed: false, tap: '火山', wait: 900 }),
+  sc('できあがり（月3つ・かたむいた星）', 'space', 'form-3', { gather: 600, pick: ['ice', 'rock'], spices: ['impact', 'tilt', 'impact', 'tilt', 'impact', 'tilt'], ticks: 130 }),
+  sc('かたむいた星の地上・昼', 'window', 'form-3', { gather: 600, pick: ['ice', 'rock'], spices: ['impact', 'tilt', 'impact', 'tilt', 'impact', 'tilt'], ticks: 2500 }, { time: 0.3 }),
+  sc('写す（彗星→火山の星）', 'window', 'form-1', { gather: 300, pick: ['rock', 'ice'], spices: ['comet', 'volcano', 'impact'], ticks: 3000 }, { time: 0.45, tap: '写す', wait: 4500, card: true }),
 ];

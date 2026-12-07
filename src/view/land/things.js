@@ -210,10 +210,16 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
   for (const [l, id] of shown) {
     const j = hashString(id) % 997, prev = walkers.get(id), px = prev ? prev.x : null;
     const fly = l.traits.buoyancy > 0.5 || l.dna.bodyPlan === 'floater', swim = !fly && l.traits.aquatic > 0.55 && g.water.length > 40;
-    const z = j % 4 === 3 ? 0.26 + ((j * 0.21) % 0.2) : 0.58 + ((j * 0.371) % 1) * 0.42, sc = scaleAt(z), m = Math.max(6, Math.round(32 * sc)); // ほとんどは手前〜なかほど、ときどき遠くに小さく
-    const ground = rowOf(g, z), y0 = fly ? Math.round(g.HZ - (0.12 + ((j * 0.29) % 0.4)) * g.H * 0.9 * sc) : ground; // 遠い空の物は地平に近く見える
-    const sp = fly ? [0, g.W - 1] : walkSpan(g, ground, swim ? [K.WATER] : [K.GROUND, K.ICE], px, m) || walkSpan(g, ground, [K.GROUND, K.ICE, K.WATER], px, m);
+    // 奥行き：ほとんどは手前〜なかほど、ときどき遠くに小さく。泳ぐ物は水、歩く物は陸の行だけ（その奥行きになければ近い奥行きをさがす・なければ出さない）
+    const kinds = swim ? [K.WATER] : [K.GROUND, K.ICE];
+    let z = j % 4 === 3 ? 0.26 + ((j * 0.21) % 0.2) : 0.58 + ((j * 0.371) % 1) * 0.42, sp = null, m = 0;
+    for (const dz of fly ? [0] : [0, 0.06, -0.06, 0.12, -0.12, 0.2, -0.2, 0.3, -0.3]) {
+      const z2 = Math.min(1, Math.max(0.26, z + dz)), m2 = Math.max(6, Math.round(32 * scaleAt(z2)));
+      const s2 = fly ? [0, g.W - 1] : walkSpan(g, rowOf(g, z2), kinds, px, m2);
+      if (s2 && (fly || s2[1] - s2[0] >= m2 * 1.3)) { z = z2; sp = s2; m = m2; break; }
+    }
     if (!sp) continue;
+    const sc = scaleAt(z), ground = rowOf(g, z), y0 = fly ? Math.round(g.HZ - (0.12 + ((j * 0.29) % 0.4)) * g.H * 0.9 * sc) : ground; // 遠い空の物は地平に近く見える
     const lo = sp[0], hi = Math.max(lo + 1, sp[1] - m), speed = (3 + ((j * 7) % 5) * 1.4) * sc;
     const w = walk(id, j, lo, hi, speed, t, swim ? m * 0.38 : 0);
     const x = Math.round(w.x), dir = w.dir, f = Math.floor(t * 5 + j) % FRAMES;

@@ -1,9 +1,9 @@
 // 最初の5分（05 の Phase C）と観測の窓（Phase D の入口）
-// 暗い宇宙 → 集める → 引き寄せる（自動）→ 材料をえらぶ → 惑星の誕生 → 降りる → 窓から観測（温める・冷やす・雨）
+// 暗い宇宙 → 集める → 引力（自動で集まる）→ 材料をえらぶ → 生まれかけ（スパイス）→ 惑星の誕生 → 降りる → 窓から観測（温める・冷やす・雨）
 // 説明の画面は出さない。数字も出さない（年数・星屑の数・かかる量）。ボタンは絵＋短いことば（src/view/ui.js）
 // セーブのキーは hoshikuzu.v1（前の形 {dust, auto} から移しかえる）
 import { makeRng } from '../src/core/rng.js';
-import { createUniverse, act, step, view, canAct, beginCatchUp, advance, jobTicksLeft } from '../src/sim/world.js';
+import { createUniverse, act, step, view, canAct, spiceOpen, beginCatchUp, advance, jobTicksLeft } from '../src/sim/world.js';
 import { makeBuffer, clear, clearT } from '../src/view/pixels.js';
 import { makeSpace, drawSpaceScene, drawSpaceGlow } from '../src/view/space.js';
 import { drawWindow, drawWindowGlow } from '../src/view/scene.js';
@@ -87,7 +87,9 @@ const pick = (choice) => {
 };
 const ACTIONS = {
   gather: { label: '集める', icon: 'gather', run: () => { act(s, 'gather'); burst(8); } },
-  collector: { label: '引き寄せる', icon: 'collector', run: () => act(s, 'collector') },
+  // 引力：はじめの1回は「引力を生む」、そのあとは「引力を強める」（12/8 しょーくん：引き寄せるより分かりやすく）
+  gravity: { label: '引力を生む', icon: 'collector', run: () => act(s, 'collector') },
+  collector: { label: '引力を強める', icon: 'collector', run: () => act(s, 'collector') },
   down: { label: '降りる', icon: 'down', run: () => { mode = 'window'; if (!revealed) { revealed = true; revealAt = performance.now(); } save(); } },
   rock: { label: '岩', icon: 'rock', kind: 'gold', run: () => pick('rock') },
   ice: { label: '氷', icon: 'ice', kind: 'gold', run: () => pick('ice') },
@@ -99,6 +101,11 @@ const ACTIONS = {
   warm: { label: '温める', icon: 'warm', run: () => { if (act(s, 'warm')) pressed.warm = Date.now(); } },
   cool: { label: '冷やす', icon: 'cool', run: () => { if (act(s, 'cool')) pressed.cool = Date.now(); } },
   rain: { label: '雨', icon: 'rain', run: () => { if (act(s, 'rain')) pressed.rain = Date.now(); } },
+  // 生まれかけの星のスパイス（押した時刻で、窓の外に彗星・衝突・火山・かたむく動きを出す）
+  comet: { label: '彗星', icon: 'comet', run: () => spiceRun('comet') },
+  impact: { label: '衝突', icon: 'impact', run: () => spiceRun('impact') },
+  tilt: { label: 'かたむける', icon: 'tilt', run: () => spiceRun('tilt') },
+  volcano: { label: '火山', icon: 'volcano', run: () => spiceRun('volcano') },
   back: { label: '宇宙へ', icon: 'back', kind: 'corner', run: () => { mode = 'space'; save(); } },
   share: { label: '写す', icon: 'camera', kind: 'cornerl', run: () => shareNow() },
 };
@@ -115,17 +122,21 @@ function buttons(v) {
     // 命が生まれたら「ゆらぎ」（ふしぎな光の雨：しばらく姿が変わりやすく、枝分かれしやすい）
     if (v.lineages.length) want.push(['mutate', 3, canAct(s, 'mutate') ? 1 : charge('mutate')]);
     want.push(['back', 0, 1]);
+  } else if (v.planet && v.planet.forming != null) {
+    // 生まれかけ：いちばん下に集める、その上に4つのスパイス（上限まで効いた物は出さない）
+    want.push(['gather', 0, 1]);
+    ['comet', 'impact', 'tilt', 'volcano'].forEach((k, i) => { if (spiceOpen(s, k)) want.push([k, i + 1, canAct(s, k) ? 1 : charge(k)]); });
   } else if (!v.planet && v.canForm) {
     (firstPick ? ['mystic2', 'ice2', 'rock2'] : ['mystic', 'ice', 'rock']).forEach((k, i) => want.push([k, i, 1]));
   } else {
     let i = 0;
     if (v.planet) want.push(['down', i++, 1]);
     want.push(['gather', i++, 1]);
-    // 引き寄せるは、はじめて手がとどいた時から出す（それまでは出さない）
-    if (s.collectors > 0 || canAct(s, 'collector')) want.push(['collector', i++, canAct(s, 'collector') ? 1 : charge('collector')]);
+    // 引力は、はじめて手がとどいた時から出す（それまでは出さない）
+    if (s.collectors > 0 || canAct(s, 'collector')) want.push([s.collectors ? 'collector' : 'gravity', i++, canAct(s, 'collector') ? 1 : charge('collector')]);
   }
   // 写す（シェア画像）：惑星があって、部屋が見えている間（左上）。留守のあいだを進めている間は出さない
-  if (v.planet && cam.z === 1 && !job) want.push(['share', 0, 1]);
+  if (v.planet && v.planet.forming == null && cam.z === 1 && !job) want.push(['share', 0, 1]);
   dock.update(want);
 }
 
@@ -214,12 +225,48 @@ function news(v) {
 
 // ---- 窓の外の宇宙（src/view/space.js）----
 let sp = null, formAt = 0;
+// スパイスの動きの長さ（ms）。この間は60こまで描く
+const SPICE_MS = { comet: 1800, impact: 3400, tilt: 2000, volcano: 3200 };
+// 連打したら押した数だけ飛んでくる。ただし同じボタンは1秒に1回まで（画面がにぎやかになりすぎないように）
+const SPICE_COOL = 1000, hits = { comet: [], impact: [], tilt: [], volcano: [] };
+let hitNo = 0;
+function spiceRun(k) {
+  const last = hits[k][hits[k].length - 1];
+  if (last && Date.now() - last.t < SPICE_COOL) return;
+  const moon = s.planet ? (s.planet.moons || []).length : 0; // 衝突でできる月の番号
+  if (!act(s, k)) return;
+  hits[k].push({ t: Date.now(), n: hitNo++, moon });
+  pressed[k] = Date.now();
+}
+const spiceAges = () => {
+  const now = Date.now(), out = {};
+  for (const k of Object.keys(hits)) {
+    hits[k] = hits[k].filter((h) => now - h.t < SPICE_MS[k]);
+    if (hits[k].length) out[k] = hits[k].map((h) => ({ age: now - h.t, n: h.n, moon: h.moon }));
+  }
+  return out;
+};
+const spiceBusy = () => Object.values(hits).some((a) => a.length);
+// 衝突と火山のあとは、少しのあいだ割れ目が太く光る
+const flare = () => Math.max(0, ...['impact', 'volcano'].map((k) => (pressed[k] ? 0.3 * (1 - (Date.now() - pressed[k] - 900) / 2200) * (Date.now() - pressed[k] > 900) : 0)));
+// 軸の傾きは、押したら少しずつ回して見せる（度）
+let tiltShown = null;
+function shownTilt(v, dt) {
+  const target = v.planet?.tilt;
+  if (target == null) { tiltShown = null; return null; }
+  if (tiltShown == null) tiltShown = target;
+  tiltShown += (target - tiltShown) * Math.min(1, dt * 2.2);
+  if (Math.abs(target - tiltShown) < 0.05) tiltShown = target;
+  return tiltShown;
+}
 function spaceState(v) {
   const grow = v.planet ? (formAt ? Math.min(1, (performance.now() - formAt) / 2500) : 1) : 0;
   return {
     parts, grow, collectors: v.collectors, key: v.planet ? `${s.seed}:${v.planet.name}` : '',
     civLights: v.civs.filter((c) => c.state === 'alive').length,
-    heat: v.planet ? Math.max(0, 1 - v.planet.age / 60) : 0,
+    // 生まれたての熱：生まれかけは冷えるにつれて消える（ルール版3の星は、できあがった時にもう冷えている）
+    heat: !v.planet ? 0 : v.planet.forming != null ? Math.min(1, Math.max(0, 1 - v.planet.forming * 1.1) + flare()) : v.planet.born3 ? 0 : Math.max(0, 1 - v.planet.age / 60),
+    spice: spiceAges(), tilt: tiltShown, moons: v.planet ? v.planet.moons : [], rugged: v.planet ? v.planet.rugged : 0,
     sunK: v.planet ? 1 : 0.55 + 0.45 * Math.min(1, v.totalGathered / 150),
   };
 }
@@ -243,7 +290,7 @@ function frame(now) {
   perf.raf++;
   if (now - perf.t0 >= 1000) { perf.out = { raf: perf.raf, drawn: perf.drawn, work: perf.drawn ? perf.work / perf.drawn : 0, max: perf.max }; Object.assign(perf, { t0: now, raf: 0, drawn: 0, work: 0, max: 0 }); }
   const hidden = $('shot').classList.contains('on') || turnMq.matches;
-  const busy = dbg.fps60 || parts.length || (revealAt && now - revealAt < REVEAL_MS + 200) || (formAt && now - formAt < 2700);
+  const busy = dbg.fps60 || parts.length || (revealAt && now - revealAt < REVEAL_MS + 200) || (formAt && now - formAt < 2700) || spiceBusy() || (tiltShown != null && s.planet && tiltShown !== s.planet.tilt);
   // 120Hz などの画面でも「動きのある時」は60まで（12/8 Android 120Hz で121こま描いていた）。
   // 次に描く時刻を lastDraw + gap で刻むので、90Hz の画面でも平均60になる
   const gap = hidden ? 500 : busy ? 1000 / 60 : 1000 / 30;
@@ -253,7 +300,7 @@ function frame(now) {
   const w0 = performance.now();
   const dt = Math.min(0.25, (now - prev) / 1000); prev = now;
   if (!hidden) { ema += (dt - ema) * 0.08; slowFor = ema > 0.045 ? slowFor + dt : 0; if (slowFor > 3) lite = true; }
-  const young = s.planet && s.tick - s.planet.formedAt < 600; // 生まれたての星は5倍速（最初の5分で命まで）
+  const young = s.planet && s.planet.cooled !== false && s.tick - s.planet.formedAt < 600; // 生まれたての星は5倍速（最初の5分で命まで）。生まれかけ（約2分）はふつうの速さ
   acc += dt * (young ? 5 : 1);
   let n = 0;
   if (job) { // 留守のあいだを、1こま 8ms まで少しずつ（窓の外が早回しで変わっていく）
@@ -265,6 +312,7 @@ function frame(now) {
   for (const p of parts) p.t += dt * 1.8;
   while (parts.length && parts[0].t >= 1) parts.shift();
   const v = view(s), t = now / 1000;
+  shownTilt(v, dt);
   if (v.planet) firstPick = null;
   const inSpace = !(mode === 'window' && v.planet), st = inSpace ? spaceState(v) : null;
   const info = inSpace ? drawSpace(v, t, st) : drawWindow(scene, v, t, s.seed, { phase: debugTime, fx: pressed });
@@ -319,9 +367,9 @@ const debugApi = {
   perf: () => ({ ...perf.out, lite, dpr: devicePixelRatio || 1, cv: [cv.width, cv.height], low: [L.W, L.H, L.scale], job: Boolean(job) }),
   jumpTo(next, sc) {
     dbg.scene = true;
-    s = next; mode = sc.mode; revealed = sc.revealed ?? true; revealAt = 0; job = null; formAt = 0; sp = null;
+    s = next; mode = sc.mode; revealed = sc.revealed ?? true; revealAt = 0; job = null; formAt = 0; sp = null; tiltShown = null;
     firstPick = s.firstPick || null; seenHistory = s.history.length; parts.length = 0;
-    debugTime = sc.time; for (const k of Object.keys(pressed)) delete pressed[k];
+    debugTime = sc.time; for (const k of Object.keys(pressed)) delete pressed[k]; for (const k of Object.keys(hits)) hits[k] = [];
     if (sc.wx) pressed[sc.wx] = Date.now() - 1500;
     last = Date.now() - (sc.away || 0); prev = performance.now();
     if (sc.away) resume();

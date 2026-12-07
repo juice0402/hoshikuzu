@@ -127,19 +127,24 @@ export function drawClouds(b, g, clouds, L, model, t) {
   for (const c of clouds) {
     const span = W + c.w + 40, x0 = Math.round((((c.x0 + t * c.sp * wind * 0.8) % span) + span) % span) - c.w - 20;
     if (!c.shape) { // 形（中か・ふちか）は雲ごとに1回だけ計算してとっておく
-      c.shape = new Uint8Array(c.w * c.h);
-      for (let y = 0; y < c.h; y++) for (let x = 0; x < c.w; x++) {
+      // 円のかたまりが w×h の箱からはみ出す分も入れる（はみ出しを切ると、上や横がまっすぐの四角い雲になる）。底だけは平らなまま
+      let ox = 0, x1 = c.w, oy = 0;
+      for (const [bx, by, br] of c.blobs) { ox = Math.min(ox, Math.floor(bx - br * 1.6)); x1 = Math.max(x1, Math.ceil(bx + br * 1.6) + 1); oy = Math.min(oy, Math.floor(by - br)); }
+      c.ox = ox; c.oy = oy; c.sw = x1 - ox; c.sh = c.h - oy;
+      c.shape = new Uint8Array(c.sw * c.sh);
+      for (let y = 0; y < c.sh; y++) for (let x = 0; x < c.sw; x++) {
+        const px = x + ox, py = y + oy;
         let inside = false, edge = 1;
-        for (const [bx, by, br] of c.blobs) { const q = Math.hypot((x - bx) / 1.6, y - by) / br; if (q < 1) { inside = true; edge = Math.min(edge, q); } }
-        if (inside && !(y > c.h - 2 && (x + y) & 1)) c.shape[y * c.w + x] = edge > 0.82 ? 2 : 1;
+        for (const [bx, by, br] of c.blobs) { const q = Math.hypot((px - bx) / 1.6, py - by) / br; if (q < 1) { inside = true; edge = Math.min(edge, q); } }
+        if (inside && !(py > c.h - 2 && (x + y) & 1)) c.shape[y * c.sw + x] = edge > 0.82 ? 2 : 1;
       }
     }
-    for (let y = 0; y < c.h; y++) for (let x = 0; x < c.w; x++) {
-      const sv = c.shape[y * c.w + x];
+    for (let y = 0; y < c.sh; y++) for (let x = 0; x < c.sw; x++) {
+      const sv = c.shape[y * c.sw + x];
       if (!sv) continue;
-      const edge = sv === 2 ? 1 : 0, X = x0 + x, Y = c.y + y;
+      const edge = sv === 2 ? 1 : 0, X = x0 + x + c.ox, Y = c.y + y + c.oy;
       if (X < 0 || X >= W || Y < 0 || mask[Y * W + X] !== 1) continue;
-      const kk = y / c.h + dither(X, Y) * 0.25, col = kk < 0.45 ? lit : kk < 0.72 ? mix(lit, shade, 0.5) : shade;
+      const kk = y / c.sh + dither(X, Y) * 0.25, col = kk < 0.45 ? lit : kk < 0.72 ? mix(lit, shade, 0.5) : shade;
       const o = (Y * W + X) * 4, a = (edge ? 0.55 : 0.92) * (0.6 + 0.4 * (1 - c.far * 0.5));
       d[o] += (col[0] - d[o]) * a; d[o + 1] += (col[1] - d[o + 1]) * a; d[o + 2] += (col[2] - d[o + 2]) * a;
     }
