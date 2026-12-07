@@ -7,7 +7,7 @@ import { randomPlant, drawPlant } from '../../art/plant.js';
 import { drawCreature, FRAMES } from '../../art/creature.js';
 import { makeCulture, randomBuilding, drawBuilding, MATERIALS, B_ROLE } from '../../art/building.js';
 import { ROLE } from '../../art/palette.js';
-import { makeRng } from '../../core/rng.js';
+import { makeRng, hashString } from '../../core/rng.js';
 import { mix } from '../pixels.js';
 import { K } from './terrain.js';
 import { pickForms } from './biome.js';
@@ -39,16 +39,46 @@ function sized(key, img, m, keep) {
 }
 
 // ---- 場所 ----
-function span(g, y, kinds) {
-  return memo(`sp:${g.key}:${y}:${kinds}`, () => {
-    let best = null, a = -1;
+// 1行の中の、その種類（地面・水など）がつづく所 [はじめ, おわり] を左から
+function runs(g, y, kinds) {
+  return memo(`rn:${g.key}:${y}:${kinds}`, () => {
+    const out = []; let a = -1;
     for (let x = 0; x <= g.W; x++) {
       const ok = x < g.W && kinds.includes(g.mask[y * g.W + x]);
       if (ok && a < 0) a = x;
-      if (!ok && a >= 0) { if (!best || x - a > best[1] - best[0]) best = [a, x - 1]; a = -1; }
+      if (!ok && a >= 0) { out.push([a, x - 1]); a = -1; }
     }
-    return best;
+    return out;
   });
+}
+// いちばん長くつづく所（同じ長さなら右の方）
+function span(g, y, kinds) {
+  return memo(`sp:${g.key}:${y}:${kinds}`, () => runs(g, y, kinds).reduce((b, r) => (!b || r[1] - r[0] >= b[1] - b[0] ? r : b), null));
+}
+// 生き物の歩ける所：いまいる所がまだつづいていればそこ（せまくなりすぎていなければ）、なければいちばん長い所
+export function walkSpan(g, y, kinds, x, m) {
+  const best = span(g, y, kinds);
+  if (!best || x == null) return best;
+  const c = x + (m >> 1), need = Math.min(m * 2, best[1] - best[0]);
+  return runs(g, y, kinds).find((r) => r[0] <= c && c <= r[1] && r[1] - r[0] >= need) || best;
+}
+// 生き物の歩き：1体ごとに前のこまの場所・向きをおぼえて、そこから少しずつ動く
+// （雨や地形が変わって歩ける所が変わっても、瞬間移動せずに歩いて入る）。はじめて見えた時だけ時刻から場所を決める
+const walkers = new Map();
+export function walk(id, j, lo, hi, speed, t, sinkTo) {
+  let w = walkers.get(id);
+  if (!w) {
+    const wspan = hi - lo, pos = (((j * 0.618034) % 1) * wspan * 2 + t * speed) % (wspan * 2), dir = pos < wspan;
+    w = { x: lo + (dir ? pos : wspan * 2 - pos), dir, t, sink: sinkTo };
+    walkers.set(id, w);
+  }
+  const dt = Math.min(0.25, Math.max(0, t - w.t)); w.t = t; // 長く止まっていた後も、とばさない
+  if (w.x < lo) { w.dir = true; w.x = Math.min(lo, w.x + speed * 3 * dt); } // 歩ける所の外にいる時は、急いで歩いて入る
+  else if (w.x > hi) { w.dir = false; w.x = Math.max(hi, w.x - speed * 3 * dt); }
+  else { w.x += (w.dir ? speed : -speed) * dt; if (w.x >= hi) { w.x = hi; w.dir = false; } else if (w.x <= lo) { w.x = lo; w.dir = true; } }
+  const inside = w.x >= lo && w.x <= hi;
+  w.sink += ((inside ? sinkTo : 0) - w.sink) * Math.min(1, dt * 2); // 水に入る・出る時は、ゆっくりしずむ・うかぶ
+  return w;
 }
 export const rowOf = (g, z) => Math.min(g.H - 1, g.HZ + 2 + Math.round(z * (g.H - g.HZ - 3)));
 
@@ -174,21 +204,24 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
     list.push({ y: s.y, kind: 'bd', img: sized(key, base, m, [B_ROLE.WIN, ROLE.GLOW]), gx: s.x, top: s.y - m + 1 - lift, z: s.z, ruin: s.ruin, lift });
   }
   // 生き物：多い系統から少しだけ（全部はシミュレートしない）。奥にも小さく散らす
+  // 1体ごとの数（奥行き・速さ・出だし）は「系統と何体目か」から決める（多い順が入れかわっても、同じ1体は同じ所に）
   const shown = [];
-  v.lineages.slice(0, 3).forEach((l, k) => { const n = Math.max(1, Math.min(3, Math.round(Math.log10(l.pop + 1)))); for (let j = 0; j < n && shown.length < 8; j++) shown.push([l, k * 3 + j]); });
-  for (const [l, j] of shown) {
+  v.lineages.slice(0, 3).forEach((l) => { const n = Math.max(1, Math.min(3, Math.round(Math.log10(l.pop + 1)))); for (let i = 0; i < n && shown.length < 8; i++) shown.push([l, `${l.id}:${i}`]); });
+  for (const [l, id] of shown) {
+    const j = hashString(id) % 997, prev = walkers.get(id), px = prev ? prev.x : null;
     const fly = l.traits.buoyancy > 0.5 || l.dna.bodyPlan === 'floater', swim = !fly && l.traits.aquatic > 0.55 && g.water.length > 40;
     const z = j % 4 === 3 ? 0.26 + ((j * 0.21) % 0.2) : 0.58 + ((j * 0.371) % 1) * 0.42, sc = scaleAt(z), m = Math.max(6, Math.round(32 * sc)); // ほとんどは手前〜なかほど、ときどき遠くに小さく
     const ground = rowOf(g, z), y0 = fly ? Math.round(g.HZ - (0.12 + ((j * 0.29) % 0.4)) * g.H * 0.9 * sc) : ground; // 遠い空の物は地平に近く見える
-    const sp = fly ? [0, g.W - 1] : span(g, ground, swim ? [K.WATER] : [K.GROUND, K.ICE]) || span(g, ground, [K.GROUND, K.ICE, K.WATER]);
+    const sp = fly ? [0, g.W - 1] : walkSpan(g, ground, swim ? [K.WATER] : [K.GROUND, K.ICE], px, m) || walkSpan(g, ground, [K.GROUND, K.ICE, K.WATER], px, m);
     if (!sp) continue;
-    const lo = sp[0], hi = Math.max(lo + 1, sp[1] - m), wspan = hi - lo, speed = (3 + ((j * 7) % 5) * 1.4) * sc;
-    const pos = (((j * 0.618034) % 1) * wspan * 2 + t * speed) % (wspan * 2), dir = pos < wspan;
-    const x = Math.round(lo + (dir ? pos : wspan * 2 - pos)), f = Math.floor(t * 5 + j) % FRAMES;
+    const lo = sp[0], hi = Math.max(lo + 1, sp[1] - m), speed = (3 + ((j * 7) % 5) * 1.4) * sc;
+    const w = walk(id, j, lo, hi, speed, t, swim ? m * 0.38 : 0);
+    const x = Math.round(w.x), dir = w.dir, f = Math.floor(t * 5 + j) % FRAMES;
     const key = `cr:${l.dna.seed}:${f}`, img = memo(key, () => drawCreature(l.dna, f));
-    const bob = fly ? Math.round(Math.sin(t * 1.3 + j) * 3 * sc) : 0, sink = swim ? Math.round(m * 0.38) : 0;
+    const bob = fly ? Math.round(Math.sin(t * 1.3 + j) * 3 * sc) : 0, sink = Math.round(w.sink);
     list.push({ y: ground, kind: 'cr', img: sized(key, img, m, [ROLE.EYE, ROLE.GLOW]), gx: x, top: y0 - m + 1 + bob + sink, z, flip: !dir, fly, swim, wy: swim ? y0 - 1 : Infinity });
   }
+  for (const [k, w] of walkers) if (Math.abs(t - w.t) > 10) walkers.delete(k); // しばらく見えない1体はわすれる
   list.sort((a, c) => a.y - c.y); // 奥から順に
   const wcol = model.water.col.map((c, j) => c * (L.amb[j] + L.key[j] * 0.6));
   for (const s of list) {
