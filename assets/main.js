@@ -40,15 +40,16 @@ function resize() {
   cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
   scale = Math.max(1, Math.floor(Math.min(cv.width / W, cv.height / H)));
   ox = Math.floor((cv.width - W * scale) / 2); oy = Math.floor((cv.height - H * scale) / 2);
-  // ボタンの大きさと場所をゲームの画面（180×320）に合わせる。ドット絵の1ピクセルは画面の点の整数倍（にじまない）
-  const u = scale / dpr, ip = Math.max(scale, Math.round(2 * dpr)) / dpr;
+  // ボタン（1行の文字と下線）の大きさと場所をゲームの画面（180×320）に合わせる。ドット絵の1ピクセルは画面の点の整数倍（にじまない）
+  const u = scale / dpr, ip = Math.max(scale, Math.round(2 * dpr)) / dpr, pxs = Math.max(1, Math.round(dpr)) / dpr;
   const right = innerWidth - (ox + W * scale) / dpr, bottom = innerHeight - (oy + H * scale) / dpr;
   const st = document.documentElement.style;
   st.setProperty('--ip', `${ip}px`);
-  st.setProperty('--bw', `${Math.round(Math.max(66, 33 * u))}px`);
-  st.setProperty('--gap', `${Math.round(Math.max(8, 4 * u))}px`);
-  st.setProperty('--dock-r', `${Math.round(right + 6 * u)}px`);
-  st.setProperty('--dock-b', `${Math.round(bottom + 8 * u)}px`);
+  st.setProperty('--px', `${pxs}px`);
+  st.setProperty('--rowh', `${Math.round(Math.max(28, 14 * u))}px`); // 窓の下の壁に3行がおさまる高さ
+  st.setProperty('--gap', `${Math.round(Math.max(2, u))}px`);
+  st.setProperty('--dock-r', `${Math.round(right + 8 * u)}px`);
+  st.setProperty('--dock-b', `${Math.round(bottom + 4 * u)}px`);
   st.setProperty('--top', `${Math.round(oy / dpr + 6 * u)}px`);
 }
 addEventListener('resize', resize); resize();

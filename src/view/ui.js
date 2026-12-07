@@ -1,7 +1,8 @@
 // 画面のボタンと知らせ（数字は出さない）
-// ・ボタンは「小さなドット絵＋短いことば」。要るときだけ右からすっと入り、要らなくなると右へ帰る
-// ・星屑が足りない間は、ボタンの中に光が下からたまっていく。たまりきると光って押せる
-// ・できごとは、絵だけの小さな札が右から流れてきて左へ抜ける
+// ・ボタンは枠なしの「1行：小さなドット絵＋短いことば＋下線」。要るときだけ右から左へすっと入り、要らなくなると右へ帰る
+// ・入ってきた時と押せるようになった時に、光が下線を左へ走りぬける（文字と下線が残る）
+// ・星屑が足りない間は、下線に光が右からたまっていく
+// ・できごとは、絵だけの知らせが右から流れてきて左へ抜ける
 import { drawIcon } from './icons.js';
 
 // defs：{ key: { label, icon, kind } }。kind は 'gold'（材料）・'corner'（右上）
@@ -10,7 +11,7 @@ export function makeDock(root, defs, onPress) {
   for (const [k, d] of Object.entries(defs)) {
     const b = document.createElement('button');
     b.className = `pb ${d.kind || ''}`;
-    b.innerHTML = '<span class="face notch"><i class="fill"></i><canvas width="16" height="16"></canvas><b></b></span>';
+    b.innerHTML = '<span class="txt"><canvas width="16" height="16"></canvas><b></b></span><i class="rule"></i><i class="charge"></i>';
     b.querySelector('b').textContent = d.label;
     b.setAttribute('aria-label', d.label);
     b.tabIndex = -1;
@@ -23,23 +24,29 @@ export function makeDock(root, defs, onPress) {
     els[k] = { b, icon: d.icon, dim: null, ready: null, shown: false, slot: -1, charge: -1 };
   }
   // want：[[key, slot, charge 0〜1], ...]。入っていないボタンは右へ帰る
+  // 光の筋を1回走らせる（d＝待つ時間）
+  const sweep = (b, d) => { b.style.setProperty('--d', `${d}ms`); b.classList.remove('sweep'); void b.offsetWidth; b.classList.add('sweep'); };
   function update(want) {
     const on = new Map(want.map(([k, slot, c]) => [k, [slot, c]]));
-    let order = 0;
     for (const [k, e] of Object.entries(els)) {
       const w = on.get(k);
       if (!w) {
-        if (e.shown) { e.shown = false; e.b.style.transitionDelay = '0ms'; e.b.classList.remove('in'); }
+        if (e.shown) { e.shown = false; e.b.style.setProperty('--d', '0ms'); e.b.classList.remove('in', 'sweep'); }
         continue;
       }
       const [slot, c] = w, ready = c >= 1;
       if (slot !== e.slot) { e.slot = slot; e.b.style.setProperty('--slot', slot); }
-      if (!e.shown) { e.shown = true; e.b.style.transitionDelay = `${60 + order++ * 70}ms`; requestAnimationFrame(() => e.b.classList.add('in')); }
       const q = Math.round(Math.min(1, c) * 20) / 20;
       if (q !== e.charge) { e.charge = q; e.b.style.setProperty('--c', q); }
-      if (ready !== e.ready) { // 光る演出は CSS（.in.ready になった時に1回）
+      if (ready !== e.ready) {
+        if (ready && e.shown && e.ready === false) sweep(e.b, 0); // たまりきった：光が走って押せるように
         e.ready = ready; e.b.classList.toggle('ready', ready);
         drawIcon(e.b.querySelector('canvas'), e.icon, !ready);
+      }
+      if (!e.shown) { // 下の行から順に、右から左へ
+        e.shown = true;
+        const d = 60 + slot * 90;
+        requestAnimationFrame(() => { e.b.classList.add('in'); sweep(e.b, d); });
       }
     }
   }
