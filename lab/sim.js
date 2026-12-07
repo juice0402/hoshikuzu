@@ -3,7 +3,7 @@ import { createUniverse, act, step, view } from '../src/sim/world.js';
 import { drawCreature, SIZE } from '../src/art/creature.js';
 
 const $ = (id) => document.getElementById(id);
-const JP = { biped: '二足', quad: '四足', blob: '軟体', floater: '浮遊', plantoid: '植物状', crystal: '結晶', oxygen: '酸素', chemo: '化学', plant: '草食', omni: '雑食', temp: '気温', air: '空気', habitat: '住む場所', food: '食べ物', grav: '重力', tox: '汚れ', shock: '急変', compete: '競争', stone: '石', shell: '殻', fungus: '菌', crystalM: '結晶', arms: '腕', tentacle: '触手', symbiosis: '共生' };
+const JP = { ice: '氷', rock: '岩', mystic: 'ふしぎな石', biped: '二足', quad: '四足', blob: '軟体', floater: '浮遊', plantoid: '植物状', crystal: '結晶', oxygen: '酸素', chemo: '化学', plant: '草食', omni: '雑食', temp: '気温', air: '空気', habitat: '住む場所', food: '食べ物', grav: '重力', tox: '汚れ', shock: '急変', compete: '競争', stone: '石', shell: '殻', fungus: '菌', crystalM: '結晶', arms: '腕', tentacle: '触手', symbiosis: '共生' };
 const jp = (k) => JP[k] ?? k;
 
 const SERIES = [

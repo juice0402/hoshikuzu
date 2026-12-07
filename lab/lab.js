@@ -11,6 +11,9 @@ const NAMES = {
   biped: '二足', quad: '四足', blob: '軟体', floater: '浮遊', plantoid: '植物状', crystal: '結晶',
   walk: '歩く', crawl: 'はう', float: 'ただよう', sway: 'ゆれる', pulse: '光る',
   home: '住まい', store: '倉', shrine: '祈りの塔', workshop: '工房', power: '発電', tower: '見張り',
+  ground: '地上', underground: '地下', underwater: '水中', floating: '浮遊',
+  stone: '石', fungus: '菌類', crystalB: '結晶', machine: '機械', shell: '殻',
+  grass: '草', shrub: '低木', sapling: '若木', mushroom: 'きのこ', glowbulb: '発光草', kelp: '水草',
 };
 const jp = (k) => NAMES[k] || k;
 
@@ -114,15 +117,15 @@ function runBuildings() {
   for (let k = 0; k < 4; k++) {
     const cul = makeCulture(`${seedBase()}-c${k}`);
     const h = document.createElement('h3');
-    h.textContent = `文明 ${k + 1}：${cul.material}${cul.floatTech ? '・浮く技術あり' : ''}${cul.hands === false ? '・手なし' : ''}`;
+    h.textContent = `文明 ${k + 1}：${jp(cul.material === 'crystal' ? 'crystalB' : cul.material)}${cul.floatTech ? '・浮く技術あり' : ''}${cul.hands === false ? '・手なし' : ''}`;
     const row = document.createElement('div');
     row.className = 'grid wide';
     for (let i = 0; i < 8; i++) {
-      const b = randomBuilding(cul, i < FUNCTIONS.length ? `${FUNCTIONS[i]}` : `x${i}`);
+      const b = randomBuilding(cul, `b${i}`, i < FUNCTIONS.length ? { fn: FUNCTIONS[i] } : {});
       const { pixels, palette } = drawBuilding(b, cul);
       const ok = inspectPixels(pixels).ok;
       if (!ok) bad.building++;
-      row.append(cell(`${(b.functionTags || []).map(jp).join('・')} ${b.foundation}`, pixels, palette, px, ok));
+      row.append(cell(`${(b.functionTags || []).map(jp).join('・')}・${jp(b.foundation)}`, pixels, palette, px, ok));
     }
     box.append(h, row);
   }
@@ -145,7 +148,7 @@ function runPlants() {
       const { pixels, palette } = drawPlant(dna, 0);
       const ok = inspectPixels(pixels).ok;
       if (!ok) bad.plant++;
-      const el = cell(`${dna.form}`, pixels, palette, px, ok);
+      const el = cell(dna.form === 'crystal' ? '結晶草' : jp(dna.form), pixels, palette, px, ok);
       anim.push({ kind: 'plant', dna, canvas: el.querySelector('canvas'), cell: el });
       row.append(el);
     }

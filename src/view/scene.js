@@ -73,7 +73,7 @@ export function drawWindow(b, v, t, worldSeed) {
   const plants = Math.round(p.plant * 22);
   for (let i = 0; i < plants; i++) {
     const pd = memo(`pl:${worldSeed}:${i}:${gH}`, () => randomPlant(`${worldSeed}-w${i}`, { hue: gH + 85 }));
-    const x = x0 + ((i * 37 + 11) % Math.max(20, landR - x0 - 8)), y = BACK + ((i * 13) % 30) - 16;
+    const x = x0 + 2 + Math.round(((i * 0.618034) % 1) * Math.max(8, landR - x0 - 10)), y = BACK + ((i * 13) % 30) - 16; // 黄金比でちらす
     const img = memo(`pli:${pd.seed}:${Math.floor(t * 1.5) % 2}`, () => drawPlant(pd, Math.floor(t * 1.5) % 2));
     blit(b, img.pixels, img.palette, x, y, false, null, clip);
   }
@@ -83,10 +83,10 @@ export function drawWindow(b, v, t, worldSeed) {
   for (const [l, j] of shown) {
     const swim = l.traits.aquatic > 0.55 && waterW > 20, fly = l.traits.buoyancy > 0.5 || l.dna.bodyPlan === 'floater';
     const lo = swim ? x1 - waterW : x0, hi = swim ? x1 - 32 : landR - 24;
-    const span = Math.max(1, hi - lo), speed = 6 + (j % 3) * 3;
-    const pos = (j * 41 + t * speed) % (span * 2), dir = pos < span;
+    const span = Math.max(1, hi - lo), speed = 4 + ((j * 7) % 5) * 1.7;
+    const pos = (((j * 0.618034) % 1) * span * 2 + t * speed) % (span * 2), dir = pos < span;
     const x = Math.round(lo + (dir ? pos : span * 2 - pos));
-    const y = fly ? 120 + ((j * 17) % 40) + Math.round(Math.sin(t * 1.3 + j) * 3) : swim ? FRONT - 26 : FRONT - 30 - (j % 2) * 6;
+    const y = fly ? 70 + ((j * 29) % 90) + Math.round(Math.sin(t * 1.3 + j) * 3) : swim ? FRONT - 26 - (j % 2) * 10 : FRONT - 30 - (j % 3) * 5;
     const f = Math.floor(t * 5 + j) % FRAMES;
     const img = memo(`cr:${l.dna.seed}:${f}`, () => drawCreature(l.dna, f));
     blit(b, img.pixels, img.palette, x, y, !dir, swim ? [[40, 80, 140], 0.25] : null, clip);
