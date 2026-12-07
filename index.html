@@ -9,6 +9,43 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="format-detection" content="telephone=no">
 <title>星屑から、宇宙へ。</title>
+<!-- modulepreload：tools/preload.mjs が書く -->
+<link rel="preload" href="./assets/fonts/stick-hoshi.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="modulepreload" href="./assets/main.js">
+<link rel="modulepreload" href="./src/core/rng.js">
+<link rel="modulepreload" href="./src/sim/world.js">
+<link rel="modulepreload" href="./src/sim/params.js">
+<link rel="modulepreload" href="./src/sim/genome.js">
+<link rel="modulepreload" href="./src/art/creature.js">
+<link rel="modulepreload" href="./src/art/palette.js">
+<link rel="modulepreload" href="./src/art/creature-plans.js">
+<link rel="modulepreload" href="./src/sim/civ.js">
+<link rel="modulepreload" href="./src/sim/events.js">
+<link rel="modulepreload" href="./src/view/pixels.js">
+<link rel="modulepreload" href="./src/view/space.js">
+<link rel="modulepreload" href="./src/view/planet.js">
+<link rel="modulepreload" href="./src/view/room.js">
+<link rel="modulepreload" href="./src/view/scene.js">
+<link rel="modulepreload" href="./src/view/land/model.js">
+<link rel="modulepreload" href="./src/view/land/biome.js">
+<link rel="modulepreload" href="./src/view/land/sky.js">
+<link rel="modulepreload" href="./src/view/land/terrain.js">
+<link rel="modulepreload" href="./src/view/land/noise.js">
+<link rel="modulepreload" href="./src/view/land/water.js">
+<link rel="modulepreload" href="./src/view/land/things.js">
+<link rel="modulepreload" href="./src/art/plant.js">
+<link rel="modulepreload" href="./src/art/raster.js">
+<link rel="modulepreload" href="./src/art/building.js">
+<link rel="modulepreload" href="./src/art/building-materials.js">
+<link rel="modulepreload" href="./src/art/building-parts.js">
+<link rel="modulepreload" href="./src/view/land/weather.js">
+<link rel="modulepreload" href="./src/view/land/wind.js">
+<link rel="modulepreload" href="./src/view/land/islands.js">
+<link rel="modulepreload" href="./src/view/land/glow.js">
+<link rel="modulepreload" href="./src/view/ui.js">
+<link rel="modulepreload" href="./src/view/icons.js">
+<link rel="modulepreload" href="./src/view/share.js">
+<!-- /modulepreload -->
 <style>
   /* スマホ縦持ちが基本。画面ぜんぶがコロニーの部屋（上の壁・大きな窓・下の壁・つやのある床）。数字は出さない。
      ボタンの行は画面のいちばん下（床）から上へつむ（右）、「宇宙へ」は上の壁の右、知らせは上の壁のまんなか。
