@@ -6,19 +6,35 @@
 <title>星屑から、宇宙へ。</title>
 <style>
   :root { color-scheme: dark; }
-  html, body { margin: 0; height: 100%; background: #04050b; color: #cfd6ff; font: 15px/1.5 system-ui, sans-serif; overflow: hidden; }
-  canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
-  .ui { position: fixed; left: 0; right: 0; bottom: max(24px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 10px; }
-  #dust { font-variant-numeric: tabular-nums; letter-spacing: .05em; opacity: .85; }
-  button { font: inherit; font-size: 17px; padding: 14px 40px; border-radius: 999px; border: 1px solid #6b74c9; background: #141a3a; color: #e6e9ff; }
-  button:active { transform: scale(.96); }
+  html, body { margin: 0; height: 100%; background: #04050b; color: #cfd6ff; font: 15px/1.5 system-ui, sans-serif; overflow: hidden; -webkit-user-select: none; user-select: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+  .top { position: fixed; left: 0; right: 0; top: max(12px, env(safe-area-inset-top)); text-align: center; pointer-events: none; padding: 0 16px; }
+  #title { font-size: 13px; letter-spacing: .08em; opacity: .75; min-height: 1.5em; }
+  #news { font-size: 14px; min-height: 1.5em; transition: opacity .8s; }
+  .ui { position: fixed; left: 0; right: 0; bottom: max(20px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 0 16px; }
+  #dust { font-variant-numeric: tabular-nums; letter-spacing: .05em; opacity: .8; font-size: 14px; }
+  .row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+  button { font: inherit; font-size: 16px; min-width: 96px; padding: 12px 16px; border-radius: 8px; border: 1px solid #5b64b8; background: #121734; color: #e6e9ff; touch-action: manipulation; }
+  button small { display: block; font-size: 11px; opacity: .7; }
+  button:active { transform: translateY(1px); background: #1b2250; }
+  button:disabled { opacity: .35; }
+  .pick button { min-width: 90px; border-color: #b59a5b; background: #201a10; }
+  #back { position: fixed; left: max(12px, env(safe-area-inset-left)); top: max(10px, env(safe-area-inset-top)); min-width: 0; padding: 6px 10px; font-size: 13px; background: #0e1228cc; }
+  [hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <canvas id="sky"></canvas>
+<div class="top"><div id="title"></div><div id="news"></div></div>
+<button id="back" hidden>宇宙へ</button>
 <div class="ui">
+  <div class="row pick" id="pick" hidden>
+    <button data-pick="rock">岩</button>
+    <button data-pick="ice">氷</button>
+    <button data-pick="mystic">ふしぎな石</button>
+  </div>
   <div id="dust">0</div>
-  <button id="gather">集める</button>
+  <div class="row" id="buttons"></div>
 </div>
 <script type="module" src="./assets/main.js"></script>
 </body>
