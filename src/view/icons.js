@@ -47,6 +47,23 @@ export const ICONS = {
     '......pp......', 'm....pmmP.....', '....pmmpPP....', '...pmmppPPP..m', '..pmppppPPPP..',
     '..pppppPPPPP..', '...pppPPPPP...', '....ppPPPP....', '.m...pPPP.....', '......PP......',
   ],
+  // ---- 生まれかけの星のスパイス（ルール版3）----
+  comet: [ // 彗星：光る頭と、右上へのびる尾
+    '.............s', '...........ss.', '.........sbs..', '.......sbbs...', '.....sbbcb....', '....bbccb.....',
+    '...bwwcb......', '..bwwwwb......', '..bwwwb.......', '...bbb........',
+  ],
+  impact: [ // 衝突：小さな星がぶつかって光がはじける
+    '.gg...........', 'gGgg..........', 'gGGg.y........', '.gg.yoy.......', '....oyo.y.....', '...y.yww.y....',
+    '.....wwBBBB...', '....y.BBnnBB..', '.....BBBBnnBB.', '....BBnnBBBBB.', '....BBBBBBnnB.', '.....BBBBBBB..',
+  ],
+  tilt: [ // かたむける：ななめの軸が通る星
+    '..........w..', '.........w...', '.....BBBw....', '...BBnnwBB...', '..BBBBwBnnB..', '..BnnBwBBBB..',
+    '..BBBwBBnnB..', '..BBwBBBBBB..', '...BwnnBBB...', '....wBBBB....', '...w.........', '..w..........',
+  ],
+  volcano: [ // 火山：山のてっぺんから火と煙
+    '....gg.ggg....', '...gggg.gg....', '....gg..g.....', '......o.......', '.....oyo......', '....oyyyo.....',
+    '....errre.....', '...eeerree....', '..eeeeerreee..', '.eeeeeeeeeeee.', 'eeeeeeeeeeeeee',
+  ],
   // ---- できごとの知らせ ----
   planet: ['....BBBB....', '..BBnnBBBB..', '.BBBBnnBBBB.', 'wwBnnBBBBBww', '.BBBBBBnnBB.', '..BBBBBBBB..', '....BBBB....'],
   sprout: ['......nn..', '.nn..nnnn.', 'nnnn.nnN..', '.nNn.nN...', '...NnN....', '....N.....', '....N.....', '.eeeeeee..', 'eeeeeeeee.'],

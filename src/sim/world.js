@@ -19,10 +19,25 @@ export function createUniverse(seed) {
 
 // ---- 操作（03 の 3 の 1）：すぐには変えず、次の tick のはじめに入れる。操作の列は log に残す ----
 export function collectorCost(s) { return Math.round(COEF.costs.collector * 1.45 ** s.collectors); }
+// 生まれかけの星にだけ使える4つのスパイス（ルール版3）。回数と順番で星が変わる
+export const SPICES = ['comet', 'impact', 'tilt', 'volcano'];
+export const isForming = (s) => !!(s.planet && s.planet.formStart != null && !s.planet.cooled);
+// まだ効く余地があるか（月は3つまで・傾きは80度まで・水と空気にも上限）
+export function spiceOpen(s, type) {
+  const p = s.planet;
+  if (!p || !isForming(s)) return false;
+  if (type === 'comet') return p.water < 1.85;
+  if (type === 'impact') return (p.moons || []).length < 3;
+  if (type === 'tilt') return (p.tilt || 0) < 78;
+  if (type === 'volcano') return p.co2 < 3;
+  return false;
+}
 export function canAct(s, type) {
   if (type === 'gather') return true;
   if (type === 'collector') return s.stardust >= collectorCost(s);
   if (type === 'form' || type === 'pick') return !s.planet && s.totalGathered >= COEF.formAt;
+  if (SPICES.includes(type)) return spiceOpen(s, type) && s.stardust >= COEF.costs[type];
+  if (isForming(s)) return false; // 生まれかけの間は、ほかの操作はまだ
   if (type === 'mutate') return !!s.planet && s.lineages.some((L) => !L.extinct) && s.stardust >= COEF.costs.mutate;
   if (['warm', 'cool', 'rain', 'enrich'].includes(type)) return !!s.planet && s.stardust >= COEF.costs[type];
   return false;
@@ -38,12 +53,15 @@ function apply(s, a) {
   const p = s.planet;
   if (a.type === 'gather') { s.stardust += 1; s.totalGathered += 1; }
   else if (a.type === 'collector' && s.stardust >= collectorCost(s)) { s.stardust -= collectorCost(s); s.collectors++; }
-  else if (a.type === 'form' && !p) formPlanet(s, a.arg);
+  else if (a.type === 'form' && !p) formPlanet(s, a.arg); // すぐできる（ラボとテスト用・生まれかけなし）
   else if (a.type === 'pick' && !p) { // 材料を2つえらぶ：1つめが主・2つめがまぜる物（同じ物を2回で、その性質が強い星）
     if (!s.firstPick) s.firstPick = CHOICES.includes(a.arg) ? a.arg : 'rock';
-    else { formPlanet(s, s.firstPick, a.arg); s.firstPick = null; }
+    else { formPlanet(s, s.firstPick, a.arg, true); s.firstPick = null; }
   }
-  else if (p && s.stardust >= (COEF.costs[a.type] ?? Infinity)) {
+  else if (SPICES.includes(a.type)) {
+    if (spiceOpen(s, a.type) && s.stardust >= COEF.costs[a.type]) { s.stardust -= COEF.costs[a.type]; spice(s, p, a.type); }
+  }
+  else if (p && !isForming(s) && s.stardust >= (COEF.costs[a.type] ?? Infinity)) {
     s.stardust -= COEF.costs[a.type];
     if (a.type === 'warm') p.heatBias = clamp(p.heatBias + COEF.actionHeat, -COEF.heatBiasMax, COEF.heatBiasMax);
     if (a.type === 'cool') p.heatBias = clamp(p.heatBias - COEF.actionHeat, -COEF.heatBiasMax, COEF.heatBiasMax);
@@ -60,7 +78,7 @@ export const CHOICES = ['rock', 'ice', 'mystic'];
 // accent：2つめにまぜた材料（なければ1つだけの星）。同じ材料を2回で、その性質がいっそう強い星になる。
 // 同じ材料でも、恒星のきょり・水・空気・内部の熱などは seed で少しずつちがう（裏の数値・画面には出さない）
 const PURE = { rock: { mass: 0.2, heat: 0.15, co2: 0.2 }, ice: { water: 0.35, co2: -0.15, heat: -0.05 }, mystic: { fm: 0.25, mag: -0.1 } };
-export function formPlanet(s, choice, accent = null) {
+export function formPlanet(s, choice, accent = null, forming = false) {
   if (!CHOICES.includes(choice)) choice = 'rock';
   const A = CHOICES.includes(accent) ? accent : null;
   const r = A ? makeRng('planet', s.seed, choice, A) : makeRng('planet', s.seed, choice);
@@ -85,13 +103,47 @@ export function formPlanet(s, choice, accent = null) {
     pollution: 0, heatBias: 0, temperature: 0, prevTemp: 0,
     regions: REGIONS.map((g) => ({ id: g.id, name: g.name, offset: g.offset, ocean: g.ocean, temperature: 0, nutrient: g.ocean ? 0.35 : 0.2, plantBiomass: 0, plantCenter: 20 })),
   };
+  if (forming) { // ルール版3：生まれかけ（formTicks のあいだ）。軸の傾きは星ごとに少しちがう（ここで引くので、上の値は前と同じ）
+    Object.assign(p, { formStart: s.tick, formedAt: s.tick + COEF.formTicks, cooled: false, tilt: r3(v(0, 24)), rugged: 0, steam: 0, moons: [], spices: [] });
+  }
   s.planet = p;
-  s.phase = 'planet';
+  s.phase = forming ? 'forming' : 'planet';
   const d = derive(p);
-  p.temperature = p.prevTemp = r3(targetTemp(p, d));
-  p.regions.forEach((g) => { g.temperature = regionTemp(p, g); g.plantCenter = g.temperature; });
+  p.temperature = p.prevTemp = r3(targetTemp(p, d, s.tick));
+  p.regions.forEach((g) => { g.temperature = regionTemp(p, g, s.tick); g.plantCenter = g.temperature; });
   s.tempMark = p.temperature;
   addEvent(s, 'planet', 'p0', { name, choice }, true);
+}
+
+// ---- 4つのスパイス（生まれかけの間だけ）。同じボタンでも、前に何を押したかで効き方が変わる ----
+// 彗星→火山：湯気で雲の多い星／火山→彗星：あたたかい海（栄養）／彗星→衝突：海の一部が飛んで氷の月／衝突→かたむける：大きくかたむく
+function spice(s, p, type) {
+  const done = p.spices || (p.spices = []);
+  const had = (k) => done.includes(k);
+  const r = makeRng('spice', s.seed, s.tick, type, done.length);
+  if (type === 'comet') { // 水と、こおった粒（窒素）
+    p.water = r3(clamp(p.water + COEF.spiceWater * r.range(0.85, 1.15), 0, 2));
+    p.nitrogen = r3(p.nitrogen + 0.04);
+    if (had('volcano')) { const sea = p.regions.find((g) => g.ocean); sea.nutrient = r3(clamp(sea.nutrient + 0.12, 0, 1)); }
+  } else if (type === 'impact') { // 月が1つ・山が高くけわしく・熱くなる・軸がゆれる
+    const icy = had('comet') && p.water > 0.5;
+    if (had('comet')) p.water = r3(p.water * 0.8);
+    p.moons = [...(p.moons || []), icy ? 'ice' : 'rock'];
+    p.mass = r3(Math.min(3, p.mass + 0.04));
+    p.rugged = r3(clamp((p.rugged || 0) + 0.25, 0, 1));
+    p.internalHeat = r3(clamp(p.internalHeat + 0.1, 0, 1));
+    p.tilt = r3(clamp((p.tilt || 0) + r.range(-8, 14), 0, 80));
+  } else if (type === 'tilt') { // 季節（気候のうねり）が強く・極が夏に照らされる
+    p.tilt = r3(clamp((p.tilt || 0) + (had('impact') ? 18 : 12), 0, 80));
+  } else if (type === 'volcano') { // 空気がこく・あたたかく・陸がゆたか・山がふえる
+    p.co2 = r3(p.co2 + 0.18);
+    p.internalHeat = r3(clamp(p.internalHeat + 0.04, 0, 1));
+    p.rugged = r3(clamp((p.rugged || 0) + 0.12, 0, 1));
+    p.regions.forEach((g) => { if (!g.ocean) g.nutrient = r3(clamp(g.nutrient + 0.08, 0, 1)); });
+    if (had('comet')) p.steam = r3(clamp((p.steam || 0) + 0.12, 0, 0.5));
+  }
+  addEvent(s, type, 'p0', {}, !had(type)); // はじめての1回だけ歴史に（シェアの歴史にも出る）
+  done.push(type);
 }
 
 // 派生値（D）：毎回ここから計算し、保存しない
@@ -106,16 +158,29 @@ export function derive(p) {
   const lf = clamp((T + 12) / 14, 0, 1) * clamp((115 - T) / 25, 0, 1);
   const liquidCover = clamp(p.water * lf, 0, 0.95);
   const iceCover = clamp(p.water * (1 - clamp((T + 12) / 14, 0, 1)), 0, 0.95);
-  const humidity = clamp(liquidCover * clamp((T + 10) / 40, 0, 1) + 0.05, 0, 1);
+  // 湯気（ルール版3）：火山の湯気で雲の多い星・生まれかけの熱い星では水が湯気になって雲に
+  const steam = (p.steam || 0) * 0.5 + (p.formStart != null && T > 100 ? clamp(p.water * 0.35, 0, 0.5) : 0);
+  const humidity = clamp(liquidCover * clamp((T + 10) / 40, 0, 1) + 0.05 + steam, 0, 1);
   const o2ratio = atmos > 0 ? p.oxygen / atmos : 0;
   const area = { r3: Math.max(liquidCover, 0.001) };
   ['r0', 'r1', 'r2'].forEach((id) => { area[id] = (1 - area.r3) / 3; });
   return { gravity, light, atmos, pressure, retention, greenhouse, liquidCover, iceCover, humidity, o2ratio, area };
 }
-function targetTemp(p, d) {
-  return COEF.tempBase + COEF.tempLight * d.light + COEF.tempGreenhouse * d.greenhouse + COEF.tempInternal * p.internalHeat + p.heatBias;
+// 生まれかけの熱：はじめ formHeat、できあがりで0（どろどろ → 海ができる）
+export function formProgress(p, tick) { return p && p.formStart != null && !p.cooled ? clamp((tick - p.formStart) / Math.max(1, p.formedAt - p.formStart), 0, 1) : null; }
+function targetTemp(p, d, tick) {
+  const fp = formProgress(p, tick), molten = fp == null ? 0 : COEF.formHeat * (1 - fp) ** 1.6;
+  return COEF.tempBase + COEF.tempLight * d.light + COEF.tempGreenhouse * d.greenhouse + COEF.tempInternal * p.internalHeat + p.heatBias + molten;
 }
-function regionTemp(p, g) { return r3(g.ocean ? p.temperature * 0.85 + g.offset : p.temperature + g.offset); }
+// 軸の傾き（ルール版3・傾きのない星は前と同じ）：極は夏に照らされて温まり、赤道は少し涼しい。できあがってからは陸の気温がゆっくりうねる
+function seasonSwing(p, g, tick) {
+  if (!p.tilt || !p.cooled) return 0;
+  return p.tilt * COEF.tiltSwing * Math.sin(((tick - p.formedAt) * Math.PI * 2) / COEF.tiltCycle + (g.id === 'r0' ? 1.2 : 0)) * (g.ocean ? 0.3 : 1);
+}
+function regionTemp(p, g, tick = 0) {
+  const tl = p.tilt || 0, off = g.offset + (g.id === 'r0' ? tl * 0.22 : g.id === 'r2' ? -tl * 0.06 : 0);
+  return r3((g.ocean ? p.temperature * 0.85 + off : p.temperature + off) + seasonSwing(p, g, tick));
+}
 
 // 適応度（03 の 4）：気温・空気・住む場所・食べ物・重力・汚れ。いちばん低い項目が「理由」
 function fitness(g, t, reg, d, p) {
@@ -156,6 +221,12 @@ export function step(s, k = 1) {
   s.stardust = r3(s.stardust + s.collectors * 0.4 * k);
   const p = s.planet;
   if (!p) return s;
+  if (p.formStart != null && !p.cooled) { // 生まれかけ（ルール版3）：熱が冷えていくだけ（命・植物・大気の収支はまだ）
+    if (s.tick < p.formedAt) { coolDown(s, p, k); return s; }
+    p.cooled = true; // できあがり：ここから命の時間（植物は、いまの気温になれた所から）
+    p.regions.forEach((g) => { g.temperature = regionTemp(p, g, s.tick); g.plantCenter = g.temperature; });
+    s.tempMark = p.temperature; s.phase = 'planet';
+  }
   const R = makeRng('sim', s.seed, s.tick);
   let d = derive(p);
   const alive = living(s);
@@ -179,10 +250,11 @@ export function step(s, k = 1) {
   // 3. 気温（目標へ少しずつ）・地域の気温
   d = derive(p);
   p.prevTemp = p.temperature;
-  p.temperature = r3(p.temperature + (targetTemp(p, d) - p.temperature) * COEF.tempFollow);
+  p.temperature = r3(p.temperature + (targetTemp(p, d, s.tick) - p.temperature) * COEF.tempFollow);
   p.heatBias = r3(p.heatBias * (1 - per(COEF.heatBiasDecay)));
-  const prevRegT = Object.fromEntries(p.regions.map((g) => [g.id, g.temperature]));
-  p.regions.forEach((g) => { g.temperature = regionTemp(p, g); });
+  // 前の気温（急な変化の死に使う）。気候のうねりの分は1 tick あたりにならす（まとめて進めても死にすぎない）
+  const prevRegT = Object.fromEntries(p.regions.map((g) => [g.id, g.temperature + (k > 1 ? (seasonSwing(p, g, s.tick) - seasonSwing(p, g, s.tick - k)) * (1 - 1 / k) : 0)]));
+  p.regions.forEach((g) => { g.temperature = regionTemp(p, g, s.tick); });
   d = derive(p);
   if (Math.abs(p.temperature - s.tempMark) >= 12) { addEvent(s, 'climate', 'p0', { dir: Math.sign(p.temperature - s.tempMark), temp: Math.round(p.temperature) }, true); s.tempMark = p.temperature; }
   if (hadO2 < 0.12 && d.o2ratio >= 0.12) addEvent(s, 'oxygen', 'p0', {}, true);
@@ -202,7 +274,7 @@ export function step(s, k = 1) {
     const die = COEF.plantDeath * g.plantBiomass * (tf < 0.2 ? 3 : 1);
     g.plantBiomass = r3(clamp(g.plantBiomass + grow - die - graze, 0, 1));
     g.plantCenter = r3(g.plantCenter + (g.temperature - g.plantCenter) * per(COEF.plantAdapt));
-    g.nutrient = r3(clamp(g.nutrient - grow * 0.5 + die * 0.4 + p.internalHeat * 0.0012 + (g.ocean ? 0.0015 : 0.0006), 0, 1));
+    g.nutrient = r3(clamp(g.nutrient - grow * 0.5 + die * 0.4 + p.internalHeat * 0.0012 + (g.ocean ? 0.0015 + 0.0004 * (p.moons?.length || 0) : 0.0006), 0, 1)); // 衝突でできた月の潮が海をまぜる
   }
 
   // 5. 個体群（適応・繁殖・死・移動）。前の tick の値を読み、次へ書く＝処理の順で結果が変わらない
@@ -291,6 +363,15 @@ export function step(s, k = 1) {
   return s;
 }
 
+// 生まれかけの1歩：気温が目標（熱が引いていく）へ近づき、地域の気温も合わせる。まとめて進めた時は k 歩ぶん
+function coolDown(s, p, k) {
+  const d = derive(p), f = 1 - (1 - COEF.tempFollow * 2) ** k; // 生まれかけは、ふだんの2倍の速さで熱を追う
+  p.prevTemp = p.temperature;
+  p.temperature = r3(p.temperature + (targetTemp(p, d, s.tick) - p.temperature) * f);
+  p.regions.forEach((g) => { g.temperature = regionTemp(p, g, s.tick); });
+  s.phase = 'forming';
+}
+
 export function runFor(s, n) { const m = Math.min(Math.max(0, Math.floor(n)), COEF.maxCatchUp); for (let i = 0; i < m; i++) step(s); return m; }
 
 // 放置のあと（03 の 8）：経った時間ぶん。時計がもどっていたら進めない。
@@ -365,6 +446,8 @@ export function view(s) {
       name: p.name, choice: p.choice, age: s.tick - p.formedAt, temperature: p.temperature, gravity: d.gravity, light: d.light,
       o2ratio: d.o2ratio, pressure: d.pressure, co2: p.co2, liquidCover: d.liquidCover, iceCover: d.iceCover, humidity: d.humidity,
       pollution: p.pollution, floatMineral: p.floatMineral, heatBias: p.heatBias, accent: p.accent || null, hue: p.hue || 0, mutagen: p.mutagen || 0,
+      // ルール版3：生まれかけ（forming＝0..1・できあがったら null）・できあがった星か（cooled）・スパイスの結果
+      forming: formProgress(p, s.tick), born3: p.formStart != null, tilt: p.tilt ?? null, rugged: p.rugged || 0, steam: p.steam || 0, moons: p.moons || [], spices: p.spices || [],
       plant: p.regions.reduce((a, g) => a + g.plantBiomass * d.area[g.id], 0),
       regions: p.regions.map((g) => ({ id: g.id, name: g.name, ocean: g.ocean, temperature: g.temperature, plant: g.plantBiomass, nutrient: g.nutrient, area: d.area[g.id] })),
     },

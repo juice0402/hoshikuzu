@@ -90,6 +90,7 @@ export function eventIcon(ev) {
     case 'float': return 'float';
     case 'ruin': return 'ruin';
     case 'oxygen': return 'bubble';
+    case 'comet': case 'impact': case 'tilt': case 'volcano': return ev.type;
     default: return null;
   }
 }

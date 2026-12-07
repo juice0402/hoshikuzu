@@ -9,7 +9,8 @@
 | assets/fonts/ | ボタンの文字 Stick（OFL・stick-hoshi.woff2＝かな・カナ全部＋ボタンとシェア画像の漢字・数字だけ・24KB）と OFL-Stick.txt。漢字を足したら tools/font_subset.py で作りなおす |
 | src/view/share.js | シェア画像 1080×1350：窓の景色（10:9 に切る）＋惑星名・生まれてからの年・特徴（材料・バイオーム・浮く島・町・種族の数）・歴史（大事なできごと3つ・番号は出さない）。文に漢字を足したら tools/font_subset.py |
 | src/view/ui.js | makeDock（ボタンの行：場所・たまり具合・入る／帰る・光の筋 sweep）・makeToast（できごとを絵だけで）・eventIcon |
-| src/view/icons.js | ボタンと知らせのドット絵 16×16（集める・磁石・降りる・宇宙へ・太陽・雪・雨・岩・氷・ふしぎな石・ゆらぎ・写す・送る・惑星・芽・家ほか） |
+| src/view/icons.js | ボタンと知らせのドット絵 16×16（集める・磁石・降りる・宇宙へ・太陽・雪・雨・岩・氷・ふしぎな石・ゆらぎ・写す・送る・惑星・芽・家・彗星・衝突・かたむける・火山ほか） |
+| src/view/forming.js | 生まれかけのスパイスの動き（見た目だけ・押してからの ms）：彗星（右上から・湯気の粒）・衝突（左上から・はじける光・地面の波・かけら）・火山（上がわのふちから煙と火の粉）・かたむける（うすい光）。drawSpiceFx（ドット）と drawSpiceGlow（光） |
 | src/core/rng.js | seed つきの乱数 makeRng(...keys)・clamp |
 | src/art/palette.js | 色の役わり ROLE と makePalette |
 | src/art/creature.js | 生き物 32×32：randomDNA・mutate・drawCreature(dna, frame)・FRAMES・motionOf・isGrounded・inspect（島・枠切れ・足もと）。体型6つ・頭の形4つ・ヒレ・角・多腕 |
@@ -17,14 +18,14 @@
 | src/art/raster.js | 大きさを選べる描く道具・inspectPixels（島・透過の穴） |
 | src/art/plant.js | 植物 16×16：randomPlant(seed, env)・drawPlant(dna, frame) |
 | src/art/building.js | 建物 64×64：makeCulture（文明ごとの素材・色・くらす所・技術 tech）・randomBuilding（技術の段で建てられる物 FN_TECH と大きさ）・drawBuilding |
-| src/sim/params.js | パラメータの辞書（02 の最小セット）・仮の係数 COEF（放置 maxAway・exactCatchUp・coarse、ゆらぎ mutagen*）・地域4つ・RULE_VERSION 2 |
-| src/sim/world.js | シミュレーション：createUniverse・act（操作は次の tick に入る・log に残る。pick＝材料を2つ・mutate＝ゆらぎ）・formPlanet（主＋まぜる物・星ごとのちがいは裏の数値）・step(s, k)（03 の 3 の 1〜8。k>1 はゆっくり変わる物だけ k 倍）・catchUpPlan／beginCatchUp／advance（長い留守はまとめて近似・およそ1日まで・log に idle）・replay・checkInvariants・view |
+| src/sim/params.js | パラメータの辞書（02 の最小セット）・仮の係数 COEF（放置 maxAway・exactCatchUp・coarse、ゆらぎ mutagen*、生まれかけ formTicks・formHeat、軸の傾き tiltSwing・tiltCycle）・地域4つ・RULE_VERSION 3 |
+| src/sim/world.js | シミュレーション：createUniverse・act（操作は次の tick に入る・log に残る。pick＝材料を2つ・mutate＝ゆらぎ・form＝すぐできる星（ラボとテスト用））・生まれかけ（ルール版3：材料のあと formTicks はどろどろで命なし・coolDown・formProgress）と4つのスパイス SPICES／spiceOpen／spice（彗星・衝突・かたむける・火山。順番で効き方が変わる・月は3つまで・傾き80度まで）・軸の傾き（極が温まる・陸の気候のうねり seasonSwing）・formPlanet（主＋まぜる物・星ごとのちがいは裏の数値）・step(s, k)（03 の 3 の 1〜8。k>1 はゆっくり変わる物だけ k 倍）・catchUpPlan／beginCatchUp／advance（長い留守はまとめて近似・およそ1日まで・log に idle）・replay・checkInvariants・view |
 | src/sim/genome.js | 系統のゲノム（見た目の DNA＋耐性・呼吸・食性・脳・協調・共生）・mutateGenome・traits（派生値） |
 | src/sim/civ.js | 文明：成り立つ条件・手のかわりの手段・くらす所 habitat（体から：水べ・空・穴・陸）・浮く町の条件・技術・汚れ・遺跡 |
 | src/sim/events.js | できごと（主なものは history に）・eventText（短い日本語） |
 | src/view/pixels.js | 低い解像度の画面に置く道具（blit・hsl・present） |
 | src/view/planet.js | 宇宙から見た惑星：表面の地図（色・高さ・つや・町あかり 160×80）を状態が変わった時だけ作り、ドットごとに光を当てる（面の向き＋高さの傾き → 明るさ5段を網の目でまぜる → 海のつや → 雲と雲の影 → 夜の町あかり → 生まれたての溶岩 → 空気のふち）・drawBall（月など小さな球） |
-| src/view/space.js | 窓の外の宇宙：makeSpace（星雲を網の目で4段・星・太陽＝動かない背景と、にじむ星雲の小さな絵）・drawSpaceScene（星屑の円盤・惑星・輪・月・引き寄せの光・さわった光）・drawSpaceGlow（太陽のにじみ・光の筋・空気の輪・町あかり。惑星の面には星雲と光の筋をかけない）。輪と月は見た目だけ（惑星の seed と名前で決まる） |
+| src/view/space.js | 窓の外の宇宙：makeSpace（星雲を網の目で4段・星・太陽＝動かない背景と、にじむ星雲の小さな絵）・drawSpaceScene（星屑の円盤・惑星・輪・月・引き寄せの光・さわった光）・drawSpaceGlow（太陽のにじみ・光の筋・空気の輪・町あかり。惑星の面には星雲と光の筋をかけない）。輪と月は見た目だけ（惑星の seed と名前で決まる。衝突でふえた月 planet.moons をうしろに足す skyBodies(key, extra)）。軸の傾きはしくみの tilt（度）で回す（押すと main.js が少しずつ回して見せる）・衝突でできた月はかけらが集まってから大きくなる |
 | src/view/room.js | コロニーの部屋：roomLayout（上の壁 約1割・窓 約6割・下の壁にボタン3行・床はのこり。ボタンの場所も）・ROOM（部屋の色）・ドット絵の層 drawRoomBack（壁・床の映りこみ・鉢植え）／drawRoomFront（窓わく・光の帯・つる）・光の層 drawRoomGlow／drawRoomShade（なめらか・半分の解像度） |
 | src/view/scene.js | 窓の外の地上のまとめ役（テラリアのように決まった順に重ねる）：設計図 → 地形（横に M=7 ずつ広く）→ 光の背景（3秒ごと・くもり具合が変わった時）→ 毎こま 画面へ重ねる（奥ほどずれが小さい・80秒で往復）→ 空の天体・雲・浮く島 → 水面・雲の影 → ゆれる草 → 物 → 汚れ → 雨・雪 → 地平のゆらぎ → ガラスの上。光の層は drawWindowGlow |
 | src/view/land/biome.js | バイオームの表（マイクラのように気温×湿り気）：荒れ地・溶岩の野・氷原・ツンドラ・寒い森・草原・森・湿地・サバンナ・砂漠・ジャングル・結晶の野。草の量・色・生える植物の形・地形のくせ（砂丘・小石・水たまり） |
@@ -41,10 +42,10 @@
 | lab/index.html・lab.js | ドット絵ラボ（生き物100体と親子・動き・建物・植物・ならべる） |
 | lab/sim.html・sim.js | シミュレーションラボ（時間倍率・推移・地域・系統と死因・文明・操作の記録） |
 | tools/shot.mjs | 見た目の確かめ：場面のセーブを作ってスマホ縦で撮り、横に並べた1枚に（node tools/shot.mjs 出す.png [はば 高さ]・SHOT_SCENES=7,8 でしぼる・7〜12 は地上の時間帯つき・18〜21 は寄りと引き（revealed・tap・wait）・playwright が要る）。index.html?time=0.6 で地上の時間帯を止められる |
-| src/debug/scenes.js | 場面のセーブ SCENES（shot.mjs とデバッグで同じ）・prepare／advanceScene（少しずつ作る）・grow |
+| src/debug/scenes.js | 場面のセーブ SCENES（shot.mjs とデバッグで同じ・32〜38 は生まれかけとスパイス）・prepare（spices で順に押す）／advanceScene（少しずつ作る）・grow |
 | src/debug/panel.js | デバッグの窓（開いた時だけ読む・数字を出してよいのはここだけ）：重さ（画面と描いたこま数・1こまの JS・いつも60こまにする）・裏の数値（しくみ・惑星・地域・系統・文明・できごと）・場面へジャンプ（もとのセーブにもどる＝読みなおし） |
 | tools/preload.mjs | 起動で読むモジュールを調べて index.html の modulepreload を書く。import をふやした・へらしたら走らせる（tests/preload.test.mjs が見張る） |
-| tests/ | node --test：preload（modulepreload の一覧）・creature（絵）・world（建物と植物）・sim（再現・非負・寒冷化の選択・絶滅と再生・手なしの文明・浮く町・遺跡・材料を2つ・ゆらぎ・長い留守のまとめ）・walk（地上の生き物の歩き） |
+| tests/ | node --test：forming（生まれかけ・順番・上限・replay・傾いた星の長い留守）・preload（modulepreload の一覧）・creature（絵）・world（建物と植物）・sim（再現・非負・寒冷化の選択・絶滅と再生・手なしの文明・浮く町・遺跡・材料を2つ・ゆらぎ・長い留守のまとめ）・walk（地上の生き物の歩き） |
 
 ## 軽さ（12/7 夜・サーバーの Chrome は絵をソフトで描くので、数字はくらべる用）
 - 電池と熱：静かな時は1秒に30こま（動きのある時だけ60）・canvas は不透明。ブラウザ全体の CPU 宇宙 46→31%・町 55→36%（390×844 dpr1）。JS は軽い（いちばん重いのは水面 drawWater）。重さのほとんどは画面への重ね
@@ -56,6 +57,7 @@
 ## 係数の目安（仮・試して直す）
 - 1 tick ＝ 画面の「1万年」。惑星は星屑を150集めるとえらべる（材料を2つ）。命は誕生から1分ほど、町はおよそ 1〜3万 tick（ルール版2で、何もしないと町ができる星は3つに1つくらい）
 - 留守：はじめの50分ぶんは1 tick ずつ、それより長い分は12 tick ずつまとめる。およそ1日より長い分は進めない。まとめても、しくみは小さな差で行き先が変わるので「ありうる世界」になる（テストもそれを見る）
+- 生まれかけ（ルール版3）：材料のあと120 tick（1 tick＝1秒なので約2分・5倍速はできあがってから）。星屑150回＋生まれかけで、惑星ができるまで約3分。スパイスの値段は10〜15
 - 係数はぜんぶ src/sim/params.js の COEF。表示の色は src/view/
 
 ## 次（05 のロードマップ）

@@ -62,7 +62,7 @@ export function makePlanetArt(seed) {
 
 // 表面の地図をぬりなおす（状態が少し変わった時だけ）
 function paintMap(art, pv, civLights, heat) {
-  const key = `${Math.round(heat * 5)}|${pv.choice}|${pv.accent}|${pv.hue}|${Math.round(pv.liquidCover * 40)}|${Math.round(pv.iceCover * 40)}|${Math.round(pv.plant * 20)}|${Math.round(pv.temperature / 6)}|${Math.round(pv.humidity * 20)}|${civLights}`;
+  const key = `${Math.round(heat * 5)}|${pv.choice}|${pv.accent}|${pv.hue}|${Math.round(pv.liquidCover * 40)}|${Math.round(pv.iceCover * 40)}|${Math.round(pv.plant * 20)}|${Math.round(pv.temperature / 6)}|${Math.round(pv.humidity * 20)}|${civLights}|${Math.round((pv.rugged || 0) * 10)}`;
   if (key === art.key) return;
   art.key = key;
   // 2つめにまぜた材料の色を3割まぜ、星ごとの色のずれ（hue）を足す
@@ -82,7 +82,8 @@ function paintMap(art, pv, civLights, heat) {
       const dep = sl - h;
       c = dep < 0.018 ? sea[2] : dep < 0.06 ? sea[1] : sea[0]; spec = 2;
     } else { // 陸：高さで5段（浜・低地・高地・岩・いただき）
-      const e = (h - Math.max(0, sl)) / (1 - Math.max(0, sl));
+      // 衝突と火山（rugged）で、高い所がふえる（山がけわしく）
+      const e = Math.min(1, ((h - Math.max(0, sl)) / (1 - Math.max(0, sl))) * (1 + (pv.rugged || 0) * 0.6));
       c = sl >= 0 && e < 0.045 ? land[0] : e < 0.28 ? land[1] : e < 0.55 ? land[2] : e < 0.8 ? land[3] : land[4];
       if (lat > 0.55) c = mix(c, land[3], (lat - 0.55) * 1.2); // 寒い所は緑がうすい
       bump = e;
@@ -141,7 +142,7 @@ export function drawPlanet(buf, pv, art, cx, cy, R, t, L, opts = {}) {
       let nx = g.nx[i], ny = g.ny[i], nz = g.nz[i];
       const b = art.bump[m];
       if (b > 0) {
-        const bu = art.bump[mv * MW + ((mu + 1) % MW)] - b, bv = art.bump[Math.min(MH - 1, mv + 1) * MW + mu] - b, k = 1.6;
+        const bu = art.bump[mv * MW + ((mu + 1) % MW)] - b, bv = art.bump[Math.min(MH - 1, mv + 1) * MW + mu] - b, k = 1.6 * (1 + (pv.rugged || 0));
         nx -= k * (bu * g.ex[i] + bv * g.sx[i]); ny -= k * (bu * g.ey[i] + bv * g.sy[i]); nz -= k * (bu * g.ez[i] + bv * g.sz[i]);
         const l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l;
       }
@@ -176,7 +177,13 @@ export function drawPlanet(buf, pv, art, cx, cy, R, t, L, opts = {}) {
       // 生まれたての星：溶岩のすじが光る
       if (heat > 0) {
         r *= 1 - heat * 0.55; gg *= 1 - heat * 0.6; bb *= 1 - heat * 0.6;
-        if (Math.abs(art.k[m] - 0.5) < 0.05 * heat + 0.01) { r = 255; gg = 120 + 60 * heat; bb = 50; if ((mu + mv) % 4 === 0 && lights.length < 60) lights.push([X, Y, 1]); }
+        // 割れ目は冷えるほど細く。まんなかは黄色く明るく、ふちは赤い（2色を網の目でまぜる）
+        const dk = Math.abs(art.k[m] - 0.5), band = 0.042 * heat + 0.008;
+        if (dk < band) {
+          const core = dk < band * (0.42 + dither(X, Y) * 0.16);
+          r = 255; gg = core ? 206 + 30 * heat : 104 + 50 * heat; bb = core ? 96 : 44;
+          if ((mu + mv) % 4 === 0 && lights.length < 60) lights.push([X, Y, 1]);
+        }
       }
       // 空気のふち：ひなたがわが明るく光る
       if (air && g.d[i] > 1 - 1.8 / R) {

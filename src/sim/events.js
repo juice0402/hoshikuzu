@@ -30,6 +30,10 @@ export function eventText(ev) {
     case 'float': return '町が空に浮かびはじめた';
     case 'ruin': return '町が遺跡になった';
     case 'oxygen': return '空気に酸素がふえてきた';
+    case 'comet': return '彗星の水がふりそそいだ';
+    case 'impact': return '大きな星がぶつかり、月が生まれた';
+    case 'tilt': return '星がかたむいた';
+    case 'volcano': return '火山が火をふいた';
     case 'error': return `計算を正した（${g.what}）`;
     default: return ev.type;
   }

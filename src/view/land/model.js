@@ -28,7 +28,7 @@ export function landModel(v, seed) {
   const tP = R.r0?.temperature ?? p.temperature - 30, tT = R.r1?.temperature ?? p.temperature, tE = R.r2?.temperature ?? p.temperature + 14;
   const raw = [choice, acc, hue, p.name, qz(p.o2ratio), qz(p.co2), qz(p.pressure), qz(p.humidity), qz(p.pollution), qz(p.liquidCover), qz(p.iceCover),
     Math.round(tP / 4), Math.round(tT / 4), Math.round(tE / 4), qz(R.r0?.plant ?? 0), qz(R.r1?.plant ?? p.plant), qz(R.r2?.plant ?? 0),
-    qz(p.floatMineral), qz(p.light), qz(p.gravity), Math.round(p.temperature / 8)];
+    qz(p.floatMineral), qz(p.light), qz(p.gravity), Math.round(p.temperature / 8), qz(p.rugged || 0)];
   const key = `${seed}|${raw.join('|')}`;
   if (key === memoKey) return memo;
 
@@ -48,7 +48,7 @@ export function landModel(v, seed) {
 
   // ---- 地形：重力が小さいほど高くとがる。材料で形がかわる ----
   const style = choice === 'ice' ? 'dome' : choice === 'mystic' ? 'spire' : 'range';
-  const relief = cl(1.3 - p.gravity * 0.32, 0.45, 1.3);
+  const relief = cl(1.3 - p.gravity * 0.32 + (p.rugged || 0) * 0.45, 0.45, 1.6); // 衝突と火山（rugged）で山が高く
   // ---- バイオーム（気温×湿り気の表・biome.js）：近くの野は温帯、遠くの丘は極地と赤道 ----
   const plantNear = R.r1?.plant ?? p.plant, plantFar = ((R.r0?.plant ?? 0) + (R.r2?.plant ?? 0)) / 2, mystic = choice === 'mystic';
   const biome = pickBiome(tT, p.humidity, plantNear, p.temperature, mystic), biomeFar = pickBiome((tP + tE) / 2, p.humidity, plantFar, p.temperature, mystic), B = BIOMES[biome];

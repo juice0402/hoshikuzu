@@ -3,6 +3,7 @@
 // 文字は Stick（assets/fonts/stick-hoshi.woff2）。ここの文に漢字を足したら tools/font_subset.py でフォントを作りなおす
 import { landModel } from './land/model.js';
 import { BIOMES } from './land/biome.js';
+import { skyBodies } from './space.js';
 
 export const CARD_W = 1080, CARD_H = 1350; // 4:5（SNS で切れにくい）
 const MATN = { rock: '岩', ice: '氷', mystic: 'ふしぎな石' };
@@ -25,6 +26,11 @@ export function shareFacts(v, seed) {
   let model = null;
   try { model = landModel(v, seed); } catch { model = null; }
   if (model && BIOMES[model.biome]) out.push(BIOMES[model.biome].name);
+  // 生まれかけのスパイスで目立つ所（ルール版3）：衝突でふえた月・大きな傾き・湯気の雲
+  const nm = skyBodies(`${seed}:${p.name}`, p.moons || []).moons.length;
+  if ((p.moons || []).length && nm >= 2) out.push(`月が${nm}つの星`);
+  else if ((p.tilt ?? 0) >= 45) out.push('かたむいた星');
+  else if ((p.steam || 0) >= 0.1) out.push('雲の多い星');
   if (model?.terrain.floatIslands) out.push('浮く島');
   const alive = v.civs.filter((c) => c.state === 'alive');
   if (alive.some((c) => c.floatTech)) out.push('空に浮く町');
@@ -41,6 +47,8 @@ const LINE = {
   civ: [4, (g) => `${CIVN[g.material] || ''}の町ができた`], life: [3, () => '海に、はじめての命が生まれた'],
   oxygen: [2, () => '空に酸素が満ちてきた'], extinct: [1, () => '多くの命が消えた'],
   climate: [0, (g) => (g.dir > 0 ? '星があたたまった' : '星がひえた')],
+  impact: [2.5, () => '大きな星がぶつかり、月が生まれた'], comet: [1.5, () => '彗星の水がふりそそいだ'],
+  volcano: [1.5, () => '火山が火をふいた'], tilt: [1.5, () => '星がかたむいた'],
 };
 export function shareHistory(v) {
   const born = v.tick - v.planet.age, seen = new Set(), picked = [];
@@ -50,7 +58,7 @@ export function shareHistory(v) {
     picked.push(e);
   }
   return picked.sort((a, b) => LINE[b.type][0] - LINE[a.type][0]).slice(0, 3).sort((a, b) => a.t - b.t)
-    .map((e) => ({ when: yearsText(e.t - born), text: LINE[e.type][1](e.tags || {}) }));
+    .map((e) => ({ when: e.t < born ? '生まれる前' : yearsText(e.t - born), text: LINE[e.type][1](e.tags || {}) }));
 }
 
 // 1枚にする。src は画面の canvas、rect は窓の中の場所（canvas の px）

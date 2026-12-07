@@ -5,6 +5,7 @@ import { makeRng } from '../core/rng.js';
 import { makeNoise, makePlanetArt, drawPlanet, drawBall, dither } from './planet.js';
 import { mix, hsl } from './pixels.js';
 import { glowAt } from './room.js';
+import { drawSpiceFx, drawSpiceGlow } from './forming.js';
 
 const canvasOf = (w, h) => { const c = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h }); return { c, ctx: c.getContext('2d'), w, h }; };
 const STAR = [[255, 255, 255], [204, 222, 255], [255, 242, 214], [255, 206, 176], [186, 204, 255]];
@@ -62,9 +63,11 @@ export function makeSpace(w, h, seed) {
 }
 
 // 輪と月の決め方（宇宙と地上の空で同じ。惑星の seed と名前で決まる・見た目だけ）
+// extra：生まれかけの「衝突」でふえた月（'rock' か 'ice'・ルール版3）。seed の月のうしろに足す
 const bodyMemo = new Map();
-export function skyBodies(key) {
-  if (bodyMemo.has(key)) return bodyMemo.get(key);
+export function skyBodies(key, extra = []) {
+  const mk = extra.length ? `${key}|${extra.join(',')}` : key;
+  if (bodyMemo.has(mk)) return bodyMemo.get(mk);
   const r = makeRng('space-extras', key);
   const ring = r.next() < 0.4 ? { inn: 1.3 + r.range(0, 0.1), out: 1.8 + r.range(0, 0.35), k: r.range(0.17, 0.27), bins: Array.from({ length: 18 }, () => (r.next() < 0.2 ? 0 : r.range(0.35, 0.85))) } : null;
   const nm = r.next() < 0.3 ? 0 : r.next() < 0.7 ? 1 : 2;
@@ -72,17 +75,27 @@ export function skyBodies(key) {
     const n = makeNoise(`${key}:moon${j}`, 3), hue = r.range(15, 250), sat = r.range(4, 20);
     return { rad: Math.round(r.range(3, 6.4)), aR: r.range(1.7, 2.15), k: r.range(0.22, 0.34), ph: r.range(0, 6.3), sp: r.range(0.05, 0.1), col: (x, y) => { const v = n(x * 0.25 + 0.5, y * 0.5 + 0.5); return hsl(hue, sat, v < 0.42 ? 34 : 46 + (v - 0.5) * 30); } };
   });
-  const b = { ring, moons };
-  bodyMemo.set(key, b);
+  const more = extra.map((kind, j) => {
+    const q = makeRng('impact-moon', key, j), n = makeNoise(`${key}:imoon${j}`, 3), ice = kind === 'ice';
+    const hue = ice ? q.range(195, 215) : q.range(15, 40), sat = ice ? q.range(10, 24) : q.range(6, 16), lit = ice ? 58 : 40;
+    return { impact: true, rad: Math.round(q.range(2.5, 5)), aR: q.range(1.5, 2.45), k: q.range(0.2, 0.36), ph: q.range(0, 6.3), sp: q.range(0.06, 0.12), col: (x, y) => { const v = n(x * 0.25 + 0.5, y * 0.5 + 0.5); return hsl(hue, sat, v < 0.42 ? lit - 12 : lit + (v - 0.5) * 30); } };
+  });
+  const b = { ring, moons: [...moons, ...more] };
+  bodyMemo.set(mk, b);
   return b;
 }
-// 惑星ごとの絵の材料・輪・月（惑星が変わった時だけ）
-function extras(sp, key, choice) {
-  if (sp.exKey === key) return sp.ex;
-  const R = sp.R, art = makePlanetArt(key), b = skyBodies(key);
-  const moons = b.moons.map((m, j) => ({ ...m, a: R * m.aR + j * 12 }));
-  sp.ex = { art, ring: b.ring, moons, ringPix: b.ring ? ringPixels(sp, art, b.ring, choice) : null };
-  sp.exKey = key;
+// 惑星ごとの絵の材料・輪・月（惑星・月の数・軸の傾きが変わった時だけ）
+// tiltDeg：しくみの軸の傾き（度・ルール版3）。向きは seed の傾きと同じがわ。null なら seed の傾きのまま（前の星）
+function extras(sp, key, choice, tiltDeg = null, extra = []) {
+  if (sp.exKey !== key) { sp.exArt = makePlanetArt(key); sp.exArt.base = sp.exArt.tilt; sp.exKey = key; sp.exM = null; sp.exT = null; }
+  const art = sp.exArt, mk = extra.join(',');
+  const want = tiltDeg == null ? art.base : (art.base < 0 ? -1 : 1) * tiltDeg * (Math.PI / 180);
+  if (sp.exM === mk && sp.exT === want) return sp.ex;
+  if (art.tilt !== want) { art.tilt = want; art.geoR = -1; } // 球の読み方を作りなおす
+  const R = sp.R, b = skyBodies(key, extra);
+  const moons = b.moons.map((m, j) => ({ ...m, a: R * m.aR + j * (m.impact ? 6 : 12) }));
+  sp.ex = { art, ring: b.ring, moons, base: b.moons.length - extra.length, ringPix: b.ring ? ringPixels(sp, art, b.ring, choice) : null };
+  sp.exM = mk; sp.exT = want;
   return sp.ex;
 }
 // 輪のドット（動かないので1回だけ）。奥の半分は惑星のうしろ、手前の半分は前。太陽と反対がわは惑星の影
@@ -120,15 +133,19 @@ export function drawSpaceScene(b, sp, v, t, st) {
   const collapse = v.planet ? Math.min(1, st.grow * 1.6) : 0;
   if (collapse < 1) info.core = drawDust(b, sp, v.totalGathered, t, collapse, TINT[v.firstPick]);
   if (v.planet) {
-    const ex = extras(sp, st.key, v.planet.choice), full = st.grow >= 1;
+    const ex = extras(sp, st.key, v.planet.choice, st.tilt ?? null, st.moons || []), full = st.grow >= 1;
     const R = Math.max(1, Math.round(sp.R * (1 - (1 - st.grow) ** 3)));
     const ca = Math.cos(ex.art.tilt), sa = Math.sin(ex.art.tilt);
     const moonAt = (m) => { const th = m.ph + t * m.sp, x = Math.cos(th) * m.a, y = Math.sin(th) * m.a * m.k; return [cx + x * ca - y * sa, cy + x * sa + y * ca, Math.sin(th) > 0]; };
-    if (full) for (const m of ex.moons) { const [x, y, fr] = moonAt(m); if (!fr) drawBall(b, x, y, m.rad, sp.L, m.col); }
+    // 衝突でできた月は、かけらが集まってから少しずつ大きくなる（newMoonFrom 番めから）
+    const ia = st.spice?.impact, grow = (j) => (ia != null && ia < 2800 && j >= ex.base + (st.newMoonFrom ?? Infinity) ? Math.max(0, Math.min(1, (ia - 1000) / 1500)) : 1);
+    const ball = (m, j, x, y) => { const g = grow(j); if (g > 0) drawBall(b, x, y, Math.max(1, Math.round(m.rad * g)), sp.L, m.col); };
+    if (full) ex.moons.forEach((m, j) => { const [x, y, fr] = moonAt(m); if (!fr) ball(m, j, x, y); });
     if (full && ex.ringPix) for (const p of ex.ringPix.back) blend(b, p);
     const pl = drawPlanet(b, v.planet, ex.art, cx, cy, R, t, sp.L, { civLights: st.civLights, heat: st.heat });
     if (full && ex.ringPix) for (const p of ex.ringPix.front) blend(b, p);
-    if (full) for (const m of ex.moons) { const [x, y, fr] = moonAt(m); if (fr) drawBall(b, x, y, m.rad, sp.L, m.col); }
+    if (full) ex.moons.forEach((m, j) => { const [x, y, fr] = moonAt(m); if (fr) ball(m, j, x, y); });
+    if (full && st.spice) drawSpiceFx(b, cx, cy, R, st.spice, sp.L);
     info.planet = { R, ...pl };
     sats(b, info, st.collectors, t, cx, cy, R * 1.3, ex.art.tilt, R);
   } else sats(b, info, st.collectors, t, cx, cy, (info.core?.outer ?? 20) * 0.9, DUST_TILT, 0);
@@ -219,6 +236,7 @@ export function drawSpaceGlow(ctx, sp, info, t, st) {
     glowAt(ctx, cx + sp.L[0] * R * 0.5, cy + sp.L[1] * R * 0.5, R * 0.7, R * 0.7, '255,236,210', 0.1);
     for (const [x, y, lava] of P.lights) glowAt(ctx, x + 0.5, y + 0.5, lava ? 5 : 3, lava ? 5 : 3, lava ? '255,120,50' : '255,200,120', lava ? 0.45 : 0.3);
     if (st.grow < 1) glowAt(ctx, cx, cy, R * 2.4 + 6, R * 2.4 + 6, '255,240,222', (1 - st.grow) * 0.85);
+    if (st.spice) drawSpiceGlow(ctx, cx, cy, R, st.spice);
   }
   // 星屑のかたまり：まんなかのにじみと円盤のかすみ
   if (info.core) {
