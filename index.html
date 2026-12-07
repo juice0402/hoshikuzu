@@ -101,9 +101,13 @@
     transition: transform .26s cubic-bezier(.5, 0, .9, .4), opacity .18s linear, color .4s; }
   .pb.in .txt { opacity: 1; transform: none;
     transition: transform .65s cubic-bezier(.16, 1, .3, 1) calc(var(--d, 0ms) + 140ms), opacity .35s linear calc(var(--d, 0ms) + 140ms), color .4s; }
-  /* 要らなくなったボタン：右から入ってきた向きのまま、左へ抜けていく（線も左へちぢむ） */
-  .pb.out .txt { opacity: 0; transform: translateX(-56px); transition: transform .3s cubic-bezier(.5, 0, .9, .4), opacity .26s linear; }
-  .pb.out .rule { transform: scaleX(0); transform-origin: left; transition: transform .28s ease-in; }
+  /* 要らなくなったボタン：右から入ってきた向きのまま、文字も線も左の画面の外まで抜けきる（下の行から順に --od）。
+     抜けきってから見えないまま右へもどす（.snap の間は動きなし） */
+  .pb.out .txt { opacity: 0; transform: translateX(-100vw);
+    transition: transform .5s cubic-bezier(.4, .05, .8, .5) var(--od, 0ms), opacity .06s linear calc(var(--od, 0ms) + .46s), color .4s; }
+  .pb.out .rule { opacity: 0; transform: translateX(-100vw);
+    transition: transform .5s cubic-bezier(.4, .05, .8, .5) var(--od, 0ms), opacity .06s linear calc(var(--od, 0ms) + .46s); }
+  .pb.snap .txt, .pb.snap .rule { transition: none !important; }
   .pb.ready .txt { color: var(--ink); text-shadow: 0 1px 0 #000d, 0 0 10px #000c, 0 0 14px color-mix(in srgb, var(--glow) 45%, transparent); }
   .txt canvas { width: calc(16 * var(--px)); height: calc(16 * var(--px)); image-rendering: pixelated; flex: none; }
 

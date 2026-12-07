@@ -365,7 +365,7 @@ export function step(s, k = 1) {
 
 // 生まれかけの1歩：気温が目標（熱が引いていく）へ近づき、地域の気温も合わせる。まとめて進めた時は k 歩ぶん
 function coolDown(s, p, k) {
-  const d = derive(p), f = 1 - (1 - COEF.tempFollow * 2) ** k; // 生まれかけは、ふだんの2倍の速さで熱を追う
+  const d = derive(p), f = 1 - (1 - COEF.tempFollow * 3) ** k; // 生まれかけは、ふだんの3倍の速さで熱を追う
   p.prevTemp = p.temperature;
   p.temperature = r3(p.temperature + (targetTemp(p, d, s.tick) - p.temperature) * f);
   p.regions.forEach((g) => { g.temperature = regionTemp(p, g, s.tick); });

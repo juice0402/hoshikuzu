@@ -1,4 +1,5 @@
-// 生まれかけの星のスパイスの動き（見た目だけ・しくみは変えない）。押した時刻からの ms（ages）で描く
+// 生まれかけの星のスパイスの動き（見た目だけ・しくみは変えない）。押した時刻からの ms で描く
+// ages：{ comet: [{ age, n }], impact: [{ age, n, moon }], ... }。連打した分だけ同時に飛ぶ（n ごとに来る向きを少しずらす）
 // ドット絵の層 drawSpiceFx（窓の中の低い解像度に直接）と、なめらかな光 drawSpiceGlow（'lighter' で足す）
 // 彗星は右上から・小さな星は左上から（光は左上）。火山は惑星の上がわのふちから煙と火。大きさは惑星の半径 R に合わせる
 import { glowAt } from './room.js';
@@ -18,9 +19,9 @@ const put = (b, x, y, c, a, addMode) => {
 const add = (b, x, y, c, a) => put(b, x, y, c, a, true);
 const blend = (b, x, y, c, a) => put(b, x, y, c, a, false);
 const blob = (b, x, y, c, a, s = 2) => { for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) blend(b, x + i, y + j, c, a); };
-// 飛んでくる物の場所（だんだん速く）と、当たる所（惑星のふち）
-function flight(kind, cx, cy, R, age) {
-  const [fx, fy] = FROM[kind], k = Math.min(1, age / FLY[kind]);
+// 飛んでくる物の場所（だんだん速く）と、当たる所（惑星のふち）。n で来る向きを±25度くらいずらす
+function flight(kind, cx, cy, R, age, n = 0) {
+  const a0 = Math.atan2(FROM[kind][1], FROM[kind][0]) + (n ? (h(n, 9) - 0.5) * 0.9 : 0), fx = Math.cos(a0), fy = Math.sin(a0), k = Math.min(1, age / FLY[kind]);
   const sx = cx + fx * R * 2.4, sy = cy + fy * R * 2.4, hx = cx + fx * R * 0.93, hy = cy + fy * R * 0.93;
   return { x: sx + (hx - sx) * k * k, y: sy + (hy - sy) * k * k, hx, hy, fx, fy, k };
 }
@@ -30,9 +31,9 @@ const h = (i, j = 0) => { const v = Math.sin(i * 12.9898 + j * 78.233) * 43758.5
 export function drawSpiceFx(b, cx, cy, R, ages, L) {
   if (!ages) return;
   const inside = (x, y) => (x - cx) ** 2 + (y - cy) ** 2 < (R - 0.5) ** 2;
-  const c = ages.comet;
-  if (c != null && c < 1800) {
-    const f = flight('comet', cx, cy, R, c);
+  for (const { age: c, n } of ages.comet || []) {
+    if (c >= 1800) continue;
+    const f = flight('comet', cx, cy, R, c, n);
     if (c < FLY.comet) { // 光る頭と、来た向きへひろがりながらのびる尾
       const n = Math.round(R * 0.7);
       for (let i = 0; i < n; i++) {
@@ -53,9 +54,9 @@ export function drawSpiceFx(b, cx, cy, R, ages, L) {
       }
     }
   }
-  const m = ages.impact;
-  if (m != null && m < 3400) {
-    const f = flight('impact', cx, cy, R, m);
+  for (const { age: m, n } of ages.impact || []) {
+    if (m >= 3400) continue;
+    const f = flight('impact', cx, cy, R, m, n);
     if (m < FLY.impact) { // 小さな岩の星と、熱くなった尾
       const n = Math.round(R * 0.5);
       for (let i = 1; i < n; i++) {
@@ -81,11 +82,12 @@ export function drawSpiceFx(b, cx, cy, R, ages, L) {
       }
     }
   }
-  const v = ages.volcano;
-  if (v != null && v < 3200) { // 上がわのふちから、火の粉と煙がのぼる
+  for (const { age: v, n } of ages.volcano || []) { // 上がわのふちから、火の粉と煙がのぼる（2回めからは少しずれた所から）
+    if (v >= 3200) continue;
+    const shift = n ? (h(n, 7) - 0.5) * 0.7 : 0;
     const fade = v < 300 ? v / 300 : v > 2400 ? (3200 - v) / 800 : 1, top = R * 0.62;
-    VENTS.forEach((ang, j) => {
-      const vx = cx + Math.cos(ang) * (R - 1), vy = cy + Math.sin(ang) * (R - 1);
+    VENTS.forEach((a0, j) => {
+      const ang = a0 + shift, vx = cx + Math.cos(ang) * (R - 1), vy = cy + Math.sin(ang) * (R - 1);
       for (let i = 0; i < 20; i++) {
         const ph = (v / 1300 + i / 20 + j * 0.31) % 1, up = ph * top, side = Math.sin(ph * 5 + i + j) * ph * R * 0.12;
         const smoke = ph > 0.2, a = fade * (smoke ? (1 - ph) * 0.9 : 1);
@@ -103,15 +105,15 @@ export function drawSpiceFx(b, cx, cy, R, ages, L) {
 
 export function drawSpiceGlow(ctx, cx, cy, R, ages) {
   if (!ages) return;
-  const c = ages.comet;
-  if (c != null && c < 1800) {
-    const f = flight('comet', cx, cy, R, c);
+  for (const { age: c, n } of ages.comet || []) {
+    if (c >= 1800) continue;
+    const f = flight('comet', cx, cy, R, c, n);
     if (c < FLY.comet) { glowAt(ctx, f.x + 0.5, f.y + 0.5, R * 0.16, R * 0.16, '190,225,255', 0.9); glowAt(ctx, f.x + f.fx * R * 0.3, f.y + f.fy * R * 0.3, R * 0.18, R * 0.18, '150,200,255', 0.35); }
     else { const k = (c - FLY.comet) / 900; glowAt(ctx, f.hx, f.hy, R * (0.2 + k * 0.5), R * (0.2 + k * 0.5), '220,238,255', 0.7 * (1 - k)); }
   }
-  const m = ages.impact;
-  if (m != null && m < 3400) {
-    const f = flight('impact', cx, cy, R, m);
+  for (const { age: m, n } of ages.impact || []) {
+    if (m >= 3400) continue;
+    const f = flight('impact', cx, cy, R, m, n);
     if (m < FLY.impact) glowAt(ctx, f.x + 0.5, f.y + 0.5, R * 0.2, R * 0.2, '255,170,90', 0.75);
     else {
       const k = (m - FLY.impact) / 2400, r = R * (0.8 + k * 2.6);
@@ -119,11 +121,11 @@ export function drawSpiceGlow(ctx, cx, cy, R, ages) {
       glowAt(ctx, f.hx, f.hy, R * 0.55, R * 0.55, '255,120,50', Math.max(0, 0.75 * (1 - k))); // とけた地面
     }
   }
-  const v = ages.volcano;
-  if (v != null && v < 3200) {
-    const fade = v < 300 ? v / 300 : v > 2400 ? (3200 - v) / 800 : 1;
-    VENTS.forEach((ang, j) => glowAt(ctx, cx + Math.cos(ang) * (R - 1), cy + Math.sin(ang) * (R - 1), R * 0.14, R * 0.14, '255,140,60', fade * (0.6 + 0.25 * Math.sin(v / 120 + j))));
+  for (const { age: v, n } of ages.volcano || []) {
+    if (v >= 3200) continue;
+    const fade = v < 300 ? v / 300 : v > 2400 ? (3200 - v) / 800 : 1, shift = n ? (h(n, 7) - 0.5) * 0.7 : 0;
+    VENTS.forEach((a0, j) => glowAt(ctx, cx + Math.cos(a0 + shift) * (R - 1), cy + Math.sin(a0 + shift) * (R - 1), R * 0.14, R * 0.14, '255,140,60', fade * (0.6 + 0.25 * Math.sin(v / 120 + j))));
   }
-  const t = ages.tilt;
-  if (t != null && t < 2000) glowAt(ctx, cx, cy, R * 1.5, R * 1.5, '170,200,255', 0.22 * (1 - t / 2000)); // 回るあいだのうすい光
+  const t = (ages.tilt || []).reduce((a, x) => Math.min(a, x.age), Infinity);
+  if (t < 2000) glowAt(ctx, cx, cy, R * 1.5, R * 1.5, '170,200,255', 0.22 * (1 - t / 2000)); // 回るあいだのうすい光
 }

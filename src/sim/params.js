@@ -1,7 +1,7 @@
 // パラメータの辞書（02 の 4 の最小セット）と仮の係数（03 の 4）。係数は試作で直す前提の「おすすめ」
 // 凡例：F 固有値・S 変動状態・G 遺伝・D 派生・T 閾値。scope は保存の単位（planet / region / lineage / civ / universe）
 export const RULE_VERSION = 3; // 2：材料を2つえらぶ・星ごとのちがい・変異をうながす・長い放置の近似・文明のくらす所
-// 3：材料のあとの「生まれかけ」（約2分）と4つのスパイス（彗星・衝突・かたむける・火山。回数と順番が効く）・軸の傾きと気候のうねり
+// 3：材料のあとの「生まれかけ」（約1分）と4つのスパイス（彗星・衝突・かたむける・火山。回数と順番が効く）・軸の傾きと気候のうねり
 export const SCHEMA_VERSION = 1;
 
 export const PARAMS = [
@@ -60,8 +60,8 @@ export const COEF = {
   mutagenBoost: 2, mutagenAdd: 0.5, mutagenDecay: 0.004, mutagenRoom: 8,
   costs: { warm: 25, cool: 25, rain: 30, enrich: 30, mutate: 35, collector: 20, comet: 10, impact: 15, tilt: 10, volcano: 10 },
   formAt: 150,
-  // 生まれかけ（ルール版3）：材料のあと formTicks（1 tick＝1秒で約2分）はどろどろで、命はまだ。熱は formHeat から冷えていく
-  formTicks: 120, formHeat: 230, spiceWater: 0.14,
+  // 生まれかけ（ルール版3）：材料のあと formTicks（1 tick＝1秒で約1分・12/8 しょーくん）はどろどろで、命はまだ。熱は formHeat から冷えていく
+  formTicks: 60, formHeat: 230, spiceWater: 0.14,
   // 軸の傾き（度）：極が夏に照らされて温まり、陸の気温が tiltCycle tick ごとにうねる（幅は傾き×tiltSwing）
   tiltSwing: 0.12, tiltCycle: 160,
 };

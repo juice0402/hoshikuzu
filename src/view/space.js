@@ -137,8 +137,8 @@ export function drawSpaceScene(b, sp, v, t, st) {
     const R = Math.max(1, Math.round(sp.R * (1 - (1 - st.grow) ** 3)));
     const ca = Math.cos(ex.art.tilt), sa = Math.sin(ex.art.tilt);
     const moonAt = (m) => { const th = m.ph + t * m.sp, x = Math.cos(th) * m.a, y = Math.sin(th) * m.a * m.k; return [cx + x * ca - y * sa, cy + x * sa + y * ca, Math.sin(th) > 0]; };
-    // 衝突でできた月は、かけらが集まってから少しずつ大きくなる（newMoonFrom 番めから）
-    const ia = st.spice?.impact, grow = (j) => (ia != null && ia < 2800 && j >= ex.base + (st.newMoonFrom ?? Infinity) ? Math.max(0, Math.min(1, (ia - 1000) / 1500)) : 1);
+    // 衝突でできた月は、かけらが集まってから少しずつ大きくなる（押した時の月の数＝できる月の番号）
+    const imp = st.spice?.impact || [], grow = (j) => { const h = imp.find((x) => x.moon === j - ex.base); return h && h.age < 2800 ? Math.max(0, Math.min(1, (h.age - 1000) / 1500)) : 1; };
     const ball = (m, j, x, y) => { const g = grow(j); if (g > 0) drawBall(b, x, y, Math.max(1, Math.round(m.rad * g)), sp.L, m.col); };
     if (full) ex.moons.forEach((m, j) => { const [x, y, fr] = moonAt(m); if (!fr) ball(m, j, x, y); });
     if (full && ex.ringPix) for (const p of ex.ringPix.back) blend(b, p);

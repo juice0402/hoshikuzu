@@ -102,10 +102,10 @@ const ACTIONS = {
   cool: { label: '冷やす', icon: 'cool', run: () => { if (act(s, 'cool')) pressed.cool = Date.now(); } },
   rain: { label: '雨', icon: 'rain', run: () => { if (act(s, 'rain')) pressed.rain = Date.now(); } },
   // 生まれかけの星のスパイス（押した時刻で、窓の外に彗星・衝突・火山・かたむく動きを出す）
-  comet: { label: '彗星', icon: 'comet', run: () => { if (act(s, 'comet')) pressed.comet = Date.now(); } },
-  impact: { label: '衝突', icon: 'impact', run: () => { const n = s.planet ? (s.planet.moons || []).length : 0; if (act(s, 'impact')) { pressed.impact = Date.now(); pressed.impactFrom = n; } } },
-  tilt: { label: 'かたむける', icon: 'tilt', run: () => { if (act(s, 'tilt')) pressed.tilt = Date.now(); } },
-  volcano: { label: '火山', icon: 'volcano', run: () => { if (act(s, 'volcano')) pressed.volcano = Date.now(); } },
+  comet: { label: '彗星', icon: 'comet', run: () => spiceRun('comet') },
+  impact: { label: '衝突', icon: 'impact', run: () => spiceRun('impact') },
+  tilt: { label: 'かたむける', icon: 'tilt', run: () => spiceRun('tilt') },
+  volcano: { label: '火山', icon: 'volcano', run: () => spiceRun('volcano') },
   back: { label: '宇宙へ', icon: 'back', kind: 'corner', run: () => { mode = 'space'; save(); } },
   share: { label: '写す', icon: 'camera', kind: 'cornerl', run: () => shareNow() },
 };
@@ -226,9 +226,27 @@ function news(v) {
 // ---- 窓の外の宇宙（src/view/space.js）----
 let sp = null, formAt = 0;
 // スパイスの動きの長さ（ms）。この間は60こまで描く
-const SPICE_MS = { comet: 1700, impact: 3400, tilt: 2000, volcano: 3200 };
-const spiceAges = () => Object.fromEntries(Object.keys(SPICE_MS).filter((k) => pressed[k]).map((k) => [k, Date.now() - pressed[k]]));
-const spiceBusy = () => Object.keys(SPICE_MS).some((k) => pressed[k] && Date.now() - pressed[k] < SPICE_MS[k]);
+const SPICE_MS = { comet: 1800, impact: 3400, tilt: 2000, volcano: 3200 };
+// 連打したら押した数だけ飛んでくる。ただし同じボタンは1秒に1回まで（画面がにぎやかになりすぎないように）
+const SPICE_COOL = 1000, hits = { comet: [], impact: [], tilt: [], volcano: [] };
+let hitNo = 0;
+function spiceRun(k) {
+  const last = hits[k][hits[k].length - 1];
+  if (last && Date.now() - last.t < SPICE_COOL) return;
+  const moon = s.planet ? (s.planet.moons || []).length : 0; // 衝突でできる月の番号
+  if (!act(s, k)) return;
+  hits[k].push({ t: Date.now(), n: hitNo++, moon });
+  pressed[k] = Date.now();
+}
+const spiceAges = () => {
+  const now = Date.now(), out = {};
+  for (const k of Object.keys(hits)) {
+    hits[k] = hits[k].filter((h) => now - h.t < SPICE_MS[k]);
+    if (hits[k].length) out[k] = hits[k].map((h) => ({ age: now - h.t, n: h.n, moon: h.moon }));
+  }
+  return out;
+};
+const spiceBusy = () => Object.values(hits).some((a) => a.length);
 // 衝突と火山のあとは、少しのあいだ割れ目が太く光る
 const flare = () => Math.max(0, ...['impact', 'volcano'].map((k) => (pressed[k] ? 0.3 * (1 - (Date.now() - pressed[k] - 900) / 2200) * (Date.now() - pressed[k] > 900) : 0)));
 // 軸の傾きは、押したら少しずつ回して見せる（度）
@@ -248,7 +266,7 @@ function spaceState(v) {
     civLights: v.civs.filter((c) => c.state === 'alive').length,
     // 生まれたての熱：生まれかけは冷えるにつれて消える（ルール版3の星は、できあがった時にもう冷えている）
     heat: !v.planet ? 0 : v.planet.forming != null ? Math.min(1, Math.max(0, 1 - v.planet.forming * 1.1) + flare()) : v.planet.born3 ? 0 : Math.max(0, 1 - v.planet.age / 60),
-    spice: spiceAges(), newMoonFrom: pressed.impactFrom, tilt: tiltShown, moons: v.planet ? v.planet.moons : [], rugged: v.planet ? v.planet.rugged : 0,
+    spice: spiceAges(), tilt: tiltShown, moons: v.planet ? v.planet.moons : [], rugged: v.planet ? v.planet.rugged : 0,
     sunK: v.planet ? 1 : 0.55 + 0.45 * Math.min(1, v.totalGathered / 150),
   };
 }
@@ -351,7 +369,7 @@ const debugApi = {
     dbg.scene = true;
     s = next; mode = sc.mode; revealed = sc.revealed ?? true; revealAt = 0; job = null; formAt = 0; sp = null; tiltShown = null;
     firstPick = s.firstPick || null; seenHistory = s.history.length; parts.length = 0;
-    debugTime = sc.time; for (const k of Object.keys(pressed)) delete pressed[k];
+    debugTime = sc.time; for (const k of Object.keys(pressed)) delete pressed[k]; for (const k of Object.keys(hits)) hits[k] = [];
     if (sc.wx) pressed[sc.wx] = Date.now() - 1500;
     last = Date.now() - (sc.away || 0); prev = performance.now();
     if (sc.away) resume();

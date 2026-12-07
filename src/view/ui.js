@@ -28,18 +28,21 @@ export function makeDock(root, defs, onPress) {
     els[k] = { b, icon: d.icon, dim: null, ready: null, shown: false, slot: -1, charge: -1, readyAt: 0, moved: -1e9, delay: 60, outT: 0, corner: d.kind === 'corner' || d.kind === 'cornerl' };
   }
   const EXIT_MS = 200; // 左へ抜けはじめてから、新しいボタンが入りはじめるまで（少し重なって、すれちがうように）
+  const OUT_MS = 800; // 抜けきるまで（そのあと見えないまま右へもどす）
   // want：[[key, slot, charge 0〜1], ...]。入っていないボタンは左へ抜ける（上の壁のボタンは、もと来た方へ帰る）
   // 光の筋を1回走らせる（d＝待つ時間）
   const sweep = (b, d) => { b.style.setProperty('--d', `${d}ms`); b.classList.remove('sweep'); void b.offsetWidth; b.classList.add('sweep'); };
   function update(want) {
     const now = performance.now(), on = new Map(want.map(([k, slot, c]) => [k, [slot, c]]));
-    let leaving = false;
-    for (const [k, e] of Object.entries(els)) {
-      if (!e.shown || on.has(k)) continue;
+    let leaving = 0;
+    const gone = Object.keys(els).filter((k) => els[k].shown && !on.has(k)).sort((a, b) => els[a].slot - els[b].slot);
+    for (const k of gone) {
+      const e = els[k];
       e.shown = false; e.b.style.setProperty('--d', '0ms'); e.b.classList.remove('in', 'sweep');
-      if (!e.corner) { // 左へ抜けて、見えないまま右へもどしておく
-        e.b.classList.add('out'); leaving = true;
-        clearTimeout(e.outT); e.outT = setTimeout(() => e.b.classList.remove('out'), EXIT_MS + 160);
+      if (!e.corner) { // 下の行から順に、左の画面の外まで抜けきる。そのあと見えないまま右へもどしておく
+        e.b.style.setProperty('--od', `${leaving * 40}ms`); e.b.classList.add('out'); leaving++;
+        clearTimeout(e.outT);
+        e.outT = setTimeout(() => { e.b.classList.add('snap'); e.b.classList.remove('out'); void e.b.offsetWidth; e.b.classList.remove('snap'); }, OUT_MS);
       }
     }
     // 新しく入るボタン：抜けるボタンがあれば抜けきってから、下の行から順に。ぜんぶ入りきるまで押せない
@@ -59,7 +62,8 @@ export function makeDock(root, defs, onPress) {
         drawIcon(e.b.querySelector('canvas'), e.icon, !ready);
       }
       if (!e.shown) { // 下の行から順に、右から左へ
-        e.shown = true; clearTimeout(e.outT); e.b.classList.remove('out');
+        e.shown = true;
+        if (e.b.classList.contains('out')) { clearTimeout(e.outT); e.b.classList.add('snap'); e.b.classList.remove('out'); void e.b.offsetWidth; e.b.classList.remove('snap'); }
         const d = e.delay;
         requestAnimationFrame(() => { e.b.classList.add('in'); sweep(e.b, d); });
       }
