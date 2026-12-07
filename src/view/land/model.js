@@ -7,6 +7,7 @@
 // ・値は段にまるめて key にする（key が同じ間は、とっておいた絵をそのまま使う）
 import { makeRng } from '../../core/rng.js';
 import { hsl, mix } from '../pixels.js';
+import { BIOMES, pickBiome } from './biome.js';
 
 const cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const qz = (v, n = 20) => Math.round(v * n) / n;
@@ -45,25 +46,29 @@ export function landModel(v, seed) {
   // ---- 地形：重力が小さいほど高くとがる。材料で形がかわる ----
   const style = choice === 'ice' ? 'dome' : choice === 'mystic' ? 'spire' : 'range';
   const relief = cl(1.3 - p.gravity * 0.32, 0.45, 1.3);
-  const snowFar = cl((6 - tP) / 34), snowNear = cl((-3 - tT) / 18);
+  // ---- バイオーム（気温×湿り気の表・biome.js）：近くの野は温帯、遠くの丘は極地と赤道 ----
+  const plantNear = R.r1?.plant ?? p.plant, plantFar = ((R.r0?.plant ?? 0) + (R.r2?.plant ?? 0)) / 2, mystic = choice === 'mystic';
+  const biome = pickBiome(tT, p.humidity, plantNear, p.temperature, mystic), biomeFar = pickBiome((tP + tE) / 2, p.humidity, plantFar, p.temperature, mystic), B = BIOMES[biome];
+  const snowFar = cl((6 - tP) / 34), snowNear = Math.max(cl((-3 - tT) / 18), (B.snow ?? 0) * 0.6);
 
-  // ---- 植物：温帯の量で近くの野、極地と赤道で遠くの野。暑いと黄ばみ、寒いと青み ----
-  const vegNear = cl((R.r1?.plant ?? p.plant) * 1.35), vegFar = cl((((R.r0?.plant ?? 0) + (R.r2?.plant ?? 0)) / 2) * 1.35 + vegNear * 0.3);
+  // ---- 植物：量はしくみの値×バイオーム。色は惑星の材料（葉の色素）＋バイオームのずれ ----
+  const vegNear = cl(plantNear * 1.35 * B.veg), vegFar = cl(plantFar * 1.35 * BIOMES[biomeFar].veg + vegNear * 0.3);
   const hot = cl((tT - 28) / 30), cold = cl((4 - tT) / 24);
-  const vegHue = GH[choice] + (choice === 'mystic' ? -110 : 85) - hot * 28 + cold * 18;
-  const grass = hsl(vegHue, 38 + 12 * vegNear - hot * 14, 38 - hot * 4 + cold * 6), grassLo = hsl(vegHue + 8, 34, 28);
-  const lava = cl((p.temperature - 100) / 90);
-  const soil = mix(mix(SOIL[choice], [176, 150, 110], hot * 0.6 * (1 - p.humidity)), [70, 58, 54], lava * 0.7);
+  const vegHue = GH[choice] + (mystic ? -110 : 85) + (B.hue ?? 0) - hot * 12 + cold * 10;
+  const grass = hsl(vegHue, 38 + 12 * vegNear + B.sat, 38 + B.light), grassLo = hsl(vegHue + 8, 32 + B.sat * 0.6, 28 + B.light * 0.6);
+  const lava = Math.max(cl((p.temperature - 100) / 90), biome === 'lava' ? 0.4 : 0);
+  let soil = mix(SOIL[choice], [184, 156, 112], B.dry * 0.65);
+  if (B.ash) soil = mix(soil, [62, 54, 52], 0.65);
 
   // ---- 水：多いほど岸が近い。凍ると氷の原。ふしぎな石の星は光る湖 ----
-  const cover = cl(p.liquidCover * 0.85, 0, 0.76), frozen = cl(p.iceCover * 1.4 - p.liquidCover * 0.4);
+  const cover = cl(p.liquidCover * 0.85 + (B.puddles ?? 0) * 0.1, 0, 0.76), frozen = cl(p.iceCover * 1.4 - p.liquidCover * 0.4);
   const water = hsl(SEA[choice] - co2 * 20, 46 + o2 * 12, 34 + o2 * 4);
 
   const model = {
-    key, choice, fixed, o2, co2, thin, smog, temp: p.temperature, tT,
+    key, choice, fixed, o2, co2, thin, smog, temp: p.temperature, tT, biome, biomeFar,
     sky: { zen, hor, dusk, haze, starsDay: thin, clouds: cl(p.humidity * 1.25 - thin * 0.8), sun: Math.round(cl(2 + p.light * 2.4, 2, 6)) },
     terrain: { style, relief, snowFar, snowNear, stone: STONE[choice], far: mix(STONE[choice], soil, 0.3), floatIslands: p.floatMineral > 0.25 ? 1 + Math.round(p.floatMineral * 2.4) : 0 },
-    ground: { soil, grass, grassLo, sand: mix(soil, [226, 206, 160], 0.55), snow: [234, 240, 250], vegNear, vegFar, lava, crystals: choice === 'mystic' ? 0.5 + p.floatMineral * 0.5 : 0 },
+    ground: { soil, grass, grassLo, sand: mix(soil, [226, 206, 160], 0.55), snow: [234, 240, 250], vegNear, vegFar, lava, crystals: B.crystals ? 0.5 + p.floatMineral * 0.5 : 0, dunes: B.dunes ?? 0, pebbles: B.pebbles ?? 0, puddles: B.puddles ?? 0 },
     water: { cover, frozen, col: water, glow: choice === 'mystic' ? 0.65 : 0 },
     weather: { rain: cl((p.humidity - 0.3) * 1.8) * (tT > 1 ? 1 : 0), snow: cl((p.humidity - 0.2) * 1.6) * cold, fog: cl(p.humidity * 0.9 - 0.15) },
     flora: { hue: vegHue, water: p.liquidCover, temp: cl(tT / 40, -1, 1), light: cl(p.light / 1.2), alien: choice === 'mystic' ? 0.75 : choice === 'ice' ? 0.4 : 0.15, near: vegNear },

@@ -13,7 +13,11 @@ import { drawIcon } from '../src/view/icons.js';
 
 const SAVE_KEY = 'hoshikuzu.v1';
 // 見た目の確かめ用：?time=0.3 で地上の時間帯を止める（0 日の出・0.33 昼・0.66 日の入り・0.83 夜）
-const DEBUG_TIME = (() => { const q = new URLSearchParams(location.search).get('time'); return q == null ? undefined : Number(q); })();
+const QS = new URLSearchParams(location.search);
+const DEBUG_TIME = QS.get('time') == null ? undefined : Number(QS.get('time'));
+// ボタンを押した時刻（窓の外がすぐ反応する：雨・雪と霜・強い日ざし）。?wx=rain なども確かめ用
+const pressed = {};
+if (QS.get('wx')) pressed[QS.get('wx')] = Date.now() - 1500;
 const cv = document.getElementById('sky'), ctx = cv.getContext('2d');
 const $ = (id) => document.getElementById(id);
 
@@ -72,9 +76,9 @@ const ACTIONS = {
   rock: { label: '岩', icon: 'rock', kind: 'gold', run: () => pick('rock') },
   ice: { label: '氷', icon: 'ice', kind: 'gold', run: () => pick('ice') },
   mystic: { label: 'ふしぎな石', icon: 'mystic', kind: 'gold', run: () => pick('mystic') },
-  warm: { label: '温める', icon: 'warm', run: () => act(s, 'warm') },
-  cool: { label: '冷やす', icon: 'cool', run: () => act(s, 'cool') },
-  rain: { label: '雨', icon: 'rain', run: () => act(s, 'rain') },
+  warm: { label: '温める', icon: 'warm', run: () => { if (act(s, 'warm')) pressed.warm = Date.now(); } },
+  cool: { label: '冷やす', icon: 'cool', run: () => { if (act(s, 'cool')) pressed.cool = Date.now(); } },
+  rain: { label: '雨', icon: 'rain', run: () => { if (act(s, 'rain')) pressed.rain = Date.now(); } },
   back: { label: '宇宙へ', icon: 'back', kind: 'corner', run: () => { mode = 'space'; save(); } },
 };
 const dock = makeDock($('dock'), ACTIONS, (k) => ACTIONS[k].run());
@@ -139,8 +143,11 @@ function drawSpace(v, t, st) {
 
 // ---- くり返し：シミュレーションは固定の tick、描画は毎こま ----
 let acc = 0, prev = performance.now();
+// 重い端末では自動で1段かるく（光の筋・光の粒・光る物のにじみをへらす）。こまの時間の平均が 34ms をこえたら
+let ema = 0.016, lite = false, slowFor = 0;
 function frame(now) {
   const dt = Math.min(0.25, (now - prev) / 1000); prev = now;
+  ema += (dt - ema) * 0.05; slowFor = ema > 0.034 ? slowFor + dt : 0; if (slowFor > 3) lite = true;
   const young = s.planet && s.tick - s.planet.formedAt < 600; // 生まれたての星は5倍速（最初の5分で命まで）
   acc += dt * (young ? 5 : 1);
   let n = 0;
@@ -149,7 +156,7 @@ function frame(now) {
   while (parts.length && parts[0].t >= 1) parts.shift();
   const v = view(s), t = now / 1000;
   const inSpace = !(mode === 'window' && v.planet), st = inSpace ? spaceState(v) : null;
-  const info = inSpace ? drawSpace(v, t, st) : drawWindow(scene, v, t, s.seed, { phase: DEBUG_TIME });
+  const info = inSpace ? drawSpace(v, t, st) : drawWindow(scene, v, t, s.seed, { phase: DEBUG_TIME, fx: pressed });
   // 重ねる：部屋のうしろ → 窓の外 → 窓わく・つる（ドット絵は低い解像度で重ねてから整数倍）→ 光を足す → まわりを暗く
   scene.ctx.putImageData(scene.img, 0, 0);
   const p = pix.ctx;
@@ -162,6 +169,7 @@ function frame(now) {
     const k = L.scale / 2;
     fx.ctx.setTransform(1, 0, 0, 1, 0, 0); fx.ctx.clearRect(0, 0, fx.w, fx.h);
     fx.ctx.setTransform(k, 0, 0, k, 0, 0);
+    info.lite = lite; if (st) st.lite = lite;
     if (inSpace) drawSpaceGlow(fx.ctx, sp, info, t, st); else drawWindowGlow(fx.ctx, info);
     ctx.drawImage(fx.c, L.ox + L.win.x0 * L.scale, L.oy + L.win.y0 * L.scale, fx.w * 2, fx.h * 2);
   }

@@ -9,11 +9,12 @@ import { makeNoise2 } from './noise.js';
 
 export const K = { SKY: 1, FAR: 2, MID: 3, GROUND: 4, WATER: 5, ICE: 6 };
 const cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const hashF = (x, y) => { const h = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453; return h - Math.floor(h); };
 const quantile = (vals, f) => { const s = Float32Array.from(vals).sort(); return s[Math.min(s.length - 1, Math.max(0, Math.floor(f * s.length)))]; };
 
 export function buildLand(model, W, H) {
   const HZ = Math.round(H * 0.5), n = W * H, T = model.terrain, G = model.ground, Wt = model.water;
-  const g = { W, H, HZ, key: `${model.key}|${W}x${H}`, mask: new Uint8Array(n), alb: new Uint8ClampedArray(n * 3), face: new Float32Array(n), far: new Float32Array(n), edge: new Uint8Array(n), z: new Float32Array(n), emit: [], water: [] };
+  const g = { W, H, HZ, blades: [], key: `${model.key}|${W}x${H}`, mask: new Uint8Array(n), alb: new Uint8ClampedArray(n * 3), face: new Float32Array(n), far: new Float32Array(n), edge: new Uint8Array(n), z: new Float32Array(n), emit: [], water: [] };
   const nt = makeNoise(model.fixed.terrainSeed, 5), ns = makeNoise(`${model.fixed.terrainSeed}:s`, 2), nd = makeNoise(`${model.fixed.terrainSeed}:d`, 4);
   const nw = makeNoise2(model.fixed.waterSeed, 4), nv = makeNoise2(`${model.fixed.floraSeed}:g`, 4), nvF = makeNoise2(`${model.fixed.floraSeed}:g`, 2), n2 = makeNoise2(`${model.fixed.terrainSeed}:d2`, 3);
   const wrap = (u) => u - Math.floor(u);
@@ -82,7 +83,10 @@ export function buildLand(model, W, H) {
     const fleck = dither(x, y) + (nd(wrap(x * 0.31), y / H) - 0.5) * 1.4;
     let c = veg < gTh ? (n2(X * 3.5, D * 8) + fleck * 0.06 > 0.5 ? G.grass : G.grassLo) : mix(G.soil, [0, 0, 0], fleck > 0.35 ? 0.12 : 0);
     if (veg < gTh && z > 0.45 && Math.sin(x * 12.9898 + Math.floor(y / 2) * 78.233) * 43758.5 % 1 > 0.82) c = mix(c, [255, 255, 255], 0.12); // 手前の草の葉先
+    if (G.dunes && veg >= gTh) { const dn = Math.sin(D * 7 + X * 1.4 + n2(X, D * 2) * 4); if (dn > 0.55) c = mix(c, [255, 240, 200], 0.18); else if (dn < -0.7) c = mix(c, [60, 40, 30], 0.16); } // 砂丘の筋
+    if (G.pebbles && veg >= gTh && fleck > 0.62) c = mix(T.stone, [0, 0, 0], 0.15); // 荒れ地の小石
     if (veg > snowTh) c = G.snow;
+    else if (veg < gTh && z > 0.35 && hashF(x, y) < 0.04 + 0.12 * z) g.blades.push(x, y, 1 + Math.round(z * 3), Math.round(z * 100)); // 風でゆれる草の葉（x, y, 高さ, 奥行き）
     if (G.lava > 0 && Math.abs(n2(X * 2.5, D * 6) - 0.5) < 0.016 * G.lava) { c = [60, 40, 36]; g.emit.push([x, y]); }
     put(i, c);
   }
@@ -109,13 +113,35 @@ export function lightLand(g, model, L, out) {
       if (k === K.FAR || k === K.MID) lam = 0.5 + 0.5 * face[i] * L.dir + 0.2 * up;
       else lam = 0.78;
       lam = Math.round((lam + dither(x, y) * 0.16) * 4) / 4;
-      const a = i * 3;
-      c = [0, 1, 2].map((j) => alb[a + j] * (L.amb[j] + L.key[j] * lam));
-      if (edge[i] && (L.twi > 0.1 || Math.abs(L.dir) > 0.5)) c = c.map((v, j) => v + L.key[j] * 36 * (0.4 + L.twi)); // 尾根のふちが光る
-      if (k === K.ICE) c = c.map((v, j) => v + L.key[j] * 14);
-      const hz = haze * far[i] * (0.55 + 0.45 * L.day);
-      c = mix(c, L.hazeC, Math.min(0.95, hz));
+      // 配列を作らずに計算（3秒ごとに全部のドットをぬるので）
+      const a = i * 3, rim = edge[i] && (L.twi > 0.1 || Math.abs(L.dir) > 0.5) ? 36 * (0.4 + L.twi) : 0, ice = k === K.ICE ? 14 : 0;
+      const hz = Math.min(0.95, haze * far[i] * (0.55 + 0.45 * L.day)), H0 = L.hazeC;
+      for (let j = 0; j < 3; j++) { const v = alb[a + j] * (L.amb[j] + L.key[j] * lam) + L.key[j] * (rim + ice); out[o + j] = v + (H0[j] - v) * hz; }
+      out[o + 3] = 255;
+      continue;
     }
     out[o] = c[0]; out[o + 1] = c[1]; out[o + 2] = c[2]; out[o + 3] = 255;
+  }
+}
+
+// 画面へ重ねる（毎こま）：地形は横に広く作ってあり、遠い所ほど少し、近い所ほど大きくずらして写す（ゆっくりした奥行きのずれ）
+// cam.M：横のゆとり・cam.shift(k)：k（0 空〜1 手前）の層のずれ。vm に画面の種類（空・地面・水など）を入れる
+export function composeLand(g, lit, b, vm, cam, L) {
+  const GW = g.W, W = b.W, H = g.H, HZ = g.HZ, d = b.d, mask = g.mask, M = cam.M, sF = cam.shift(0.12), sM = cam.shift(0.3);
+  for (let y = 0; y < H; y++) {
+    if (y > HZ + 1) { // 地面：行ごとに、その奥行きの分だけずらす（地面は平らなので行ごとでよい）
+      const z = (y - HZ) / (H - HZ), off = M - cam.shift(0.35 + 0.65 * z), src = y * GW + off;
+      d.set(lit.subarray(src * 4, (src + W) * 4), y * W * 4);
+      vm.set(mask.subarray(src, src + W), y * W);
+      continue;
+    }
+    for (let x = 0; x < W; x++) {
+      let gi = y * GW + x + M - sM, k = mask[gi];
+      if (k !== K.MID) { gi = y * GW + x + M - sF; k = mask[gi]; if (k !== K.FAR) { gi = y * GW + x + M; k = K.SKY; } }
+      const o = (y * W + x) * 4;
+      vm[y * W + x] = k;
+      if (k === K.SKY && mask[gi] !== K.SKY) { const c = skyColor(L, y, HZ, x); d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255; continue; } // 層がずれてできた空のすき間
+      const s4 = gi * 4; d[o] = lit[s4]; d[o + 1] = lit[s4 + 1]; d[o + 2] = lit[s4 + 2]; d[o + 3] = 255;
+    }
   }
 }

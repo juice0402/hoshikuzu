@@ -42,6 +42,12 @@ const ALL = [
   { name: '町・夜', mode: 'window', time: 0.8, s: grow('land-rock-2', { gather: 300, form: 'rock', ticks: 8000 }) },
   { name: '海の星（氷）・朝', mode: 'window', time: 0.22, s: grow('land-ice-2', { gather: 300, form: 'ice', ticks: 8000 }) },
   { name: 'ふしぎな石・夜', mode: 'window', time: 0.78, s: grow('land-mystic-2', { gather: 300, form: 'mystic', ticks: 20000 }) },
+  // 13〜：天気とボタンの手ごたえ（wx：rain 雨・cool 冷やす・warm 温める）
+  { name: '雨をふらせた', mode: 'window', time: 0.3, wx: 'rain', s: grow('land-rock-0', { gather: 300, form: 'rock', ticks: 2000 }) },
+  { name: '冷やした', mode: 'window', time: 0.2, wx: 'cool', s: grow('land-rock-2', { gather: 300, form: 'rock', ticks: 8000 }) },
+  { name: '温めた', mode: 'window', time: 0.4, wx: 'warm', s: grow('land-mystic-1', { gather: 300, form: 'mystic', ticks: 8000 }) },
+  { name: '遺跡と浮く島', mode: 'window', time: 0.45, s: grow('land-mystic-5', { gather: 300, form: 'mystic', ticks: 36000 }) },
+  { name: '町（大きい）・朝', mode: 'window', time: 0.1, s: grow('land-rock-4', { gather: 300, form: 'rock', ticks: 20000 }) },
 ];
 // SHOT_SCENES=2,3 のように、撮る場面をしぼれる
 const scenes = process.env.SHOT_SCENES ? process.env.SHOT_SCENES.split(',').map((i) => ALL[Number(i)]) : ALL;
@@ -68,7 +74,8 @@ for (const sc of scenes) {
   const errs = [];
   page.on('pageerror', (e) => errs.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
-  await page.goto(sc.time == null ? url : `${url}?time=${sc.time}`);
+  const qs = new URLSearchParams(); if (sc.time != null) qs.set('time', sc.time); if (sc.wx) qs.set('wx', sc.wx);
+  await page.goto(qs.size ? `${url}?${qs}` : url);
   await page.waitForTimeout(2600);
   if (errs.length) console.log(sc.name, 'エラー:', errs.slice(0, 3).join(' | '));
   shots.push({ name: sc.name, png: (await page.screenshot()).toString('base64') });

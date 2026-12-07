@@ -191,7 +191,7 @@ export function drawSpaceGlow(ctx, sp, info, t, st) {
   glowAt(ctx, sx, sy, 36, 36, '255,214,160', 0.42 * k);
   glowAt(ctx, sx, sy, 120, 120, '255,176,118', 0.14 * k);
   const base = Math.atan2(cy - sy, cx - sx), len = Math.hypot(w, h) * 1.1;
-  for (let j = 0; j < 5; j++) {
+  for (let j = 0; j < (st.lite ? 0 : 5); j++) {
     const ang = base + (j - 2) * 0.17 + Math.sin(t * 0.25 + j * 1.7) * 0.03, wid = 7 + j * 3 + Math.sin(t * 0.4 + j) * 2;
     ctx.save(); ctx.translate(sx, sy); ctx.rotate(ang);
     const g = ctx.createLinearGradient(0, 0, len, 0);

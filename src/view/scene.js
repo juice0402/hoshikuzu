@@ -1,37 +1,61 @@
-// コロニーの窓から見た地上（04 の 7 のレイヤー順）：空・天体 → 遠い山 → 地面と水 → 植物 → 生き物・建物（奥から） → 光・天気
-// b は窓の内がわだけの画面（大きさは画面しだい）。窓わくと部屋は room.js
-// しくみの状態（view）を読むだけ。景色の設計図（land/model.js）→ とっておく背景（land/terrain.js）→ 毎こまの物（空・水・物）
-// 光の層（なめらか）は drawWindowGlow（land/glow.js）
+// コロニーの窓から見た地上（04 の 7）。テラリアの「生成の順番」のように、決まった順に重ねる：
+//   設計図（land/model.js：しくみの値 → バイオームと景色のパラメータ）
+//   → 地形（land/terrain.js：山・丘・地面・水・岸。横に広く作ってとっておく）→ 光を当てた背景（3秒ごと）
+//   → 毎こま：画面へ重ねる（遠い所と近い所がゆっくりずれる）→ 空の天体・雲・浮く島 → 水面・雲の影 → ゆれる草 → 植物・建物・生き物（奥から・奥ほど小さく）
+//   → 雨・雪 → 地平のゆらぎ → ガラスの上（雨つぶ・霜）
+// 光の層（なめらか）は drawWindowGlow（land/glow.js）。しくみの状態（view）は読むだけ
 import { landModel } from './land/model.js';
 import { dayPhase, sunAt, lightAt, drawSkyBodies, makeClouds, drawClouds } from './land/sky.js';
-import { buildLand, lightLand } from './land/terrain.js';
+import { buildLand, lightLand, composeLand } from './land/terrain.js';
 import { drawWater } from './land/water.js';
 import { drawThings } from './land/things.js';
+import { weatherAt, drawPrecip, drawHeat, drawGlass } from './land/weather.js';
+import { drawBlades, drawCloudShadows } from './land/wind.js';
+import { makeIslands, drawIslands } from './land/islands.js';
 import { drawLandGlow } from './land/glow.js';
 import { skyBodies } from './space.js';
 
-let geo = null, lit = null, litKey = '', clouds = null, cloudKey = '';
+const M = 7, DRIFT = 5, DRIFT_SEC = 80; // 横のゆとり・ずれの大きさ（手前）・ひと往復の秒
+let geo = null, lit = null, litKey = '', clouds = null, cloudKey = '', vm = null, islands = [];
 
-// opts：now（時計の ms）・phase（時間帯 0〜1 を決めて見たい時）
+// opts：now（時計の ms）・phase（時間帯 0〜1 を決めて見たい時）・fx（ボタンを押した時刻 { rain, cool, warm }）
 export function drawWindow(b, v, t, seed, opts = {}) {
-  const model = landModel(v, seed);
-  if (!geo || geo.key !== `${model.key}|${b.W}x${b.H}`) { geo = buildLand(model, b.W, b.H); lit = new Uint8ClampedArray(b.W * b.H * 4); litKey = ''; }
-  const phase = opts.phase ?? dayPhase(opts.now ?? Date.now(), model), sun = sunAt(phase), L = lightAt(model, sun);
-  // 背景の光は、時間が 1/240 日（3秒）進むたびにぬりなおす
-  const k = `${geo.key}|${Math.floor(phase * 240)}`;
-  if (k !== litKey) { lightLand(geo, model, lightAt(model, sun), lit); litKey = k; }
-  b.d.set(lit);
-  const info = { W: b.W, H: b.H, HZ: geo.HZ, L, model, sun, phase, t, lights: [], moons: [] };
-  info.moons = drawSkyBodies(b, geo, model, L, sun, skyBodies(`${seed}:${v.planet.name}`), t);
-  if (cloudKey !== `${model.key}|${b.W}`) { clouds = makeClouds(model, b.W, geo.HZ); cloudKey = `${model.key}|${b.W}`; }
-  drawClouds(b, geo, clouds, L, model, t);
-  drawWater(b, geo, L, model, sun, t, info);
-  // 溶岩のすじ（とても熱い星）
-  for (const [x, y] of geo.emit) { const o = (y * b.W + x) * 4, f = 0.75 + 0.25 * Math.sin(t * 2 + x * 0.3); b.d[o] = 255 * f; b.d[o + 1] = 110 * f; b.d[o + 2] = 40; if ((x + y) % 5 === 0 && info.lights.length < 60) info.lights.push([x, y, '255,110,40', 3, 0.3]); }
-  drawThings(b, geo, model, v, L, sun, t, info);
+  const model = landModel(v, seed), now = opts.now ?? Date.now();
+  const gk = `${model.key}|${b.W + 2 * M}x${b.H}`;
+  if (!geo || geo.key !== gk) { geo = buildLand(model, b.W + 2 * M, b.H); lit = new Uint8ClampedArray(geo.W * b.H * 4); litKey = ''; islands = makeIslands(model, geo.W, geo.HZ); }
+  if (!vm || vm.length !== b.W * b.H) vm = new Uint8Array(b.W * b.H);
+  const phase = opts.phase ?? dayPhase(now, model), sun = sunAt(phase), wx = weatherAt(model, now, opts.fx);
+  const L = lightAt(model, sun, wx);
+  // 背景の光は、時間が 1/240 日（3秒）進むか、くもり具合が変わるたびにぬりなおす
+  const k = `${gk}|${Math.floor(phase * 240)}|${Math.round(wx.over * 8)}|${Math.round(wx.heat * 4)}`;
+  if (k !== litKey) { lightLand(geo, model, L, lit); litKey = k; }
+  const drift = Math.sin((t / DRIFT_SEC) * Math.PI * 2), cam = { M, shift: (kk) => Math.round(DRIFT * kk * drift) };
+  cam.x = (gx, z) => gx - M + cam.shift(0.35 + 0.65 * z);
+  composeLand(geo, lit, b, vm, cam, L);
+  const view = { W: b.W, H: b.H, HZ: geo.HZ, mask: vm }; // 空の天体・雲は画面の種類で「空の所」にだけ描く
+  const info = { W: b.W, H: b.H, HZ: geo.HZ, L, model, sun, phase, t, wx, lights: [], moons: [] };
+  info.moons = drawSkyBodies(b, view, model, L, sun, skyBodies(`${seed}:${v.planet.name}`), t);
+  const ck = `${model.key}|${b.W}|${Math.round(wx.over * 4)}`;
+  if (cloudKey !== ck) { clouds = makeClouds(model, b.W, geo.HZ, wx.over); cloudKey = ck; }
+  drawClouds(b, view, clouds, L, model, t);
+  drawIslands(b, islands, cam, model, L, geo.HZ, t, info); // 浮く島（水にも映る）
+  drawWater(b, geo, cam, L, model, sun, t, info);
+  drawCloudShadows(b, geo, vm, clouds, L, model, t);
+  // 溶岩のすじ（とても熱い星・溶岩の野）
+  for (const [gx, y] of geo.emit) {
+    const x = cam.x(gx, (y - geo.HZ) / (b.H - geo.HZ));
+    if (x < 0 || x >= b.W) continue;
+    const o = (y * b.W + x) * 4, f = 0.75 + 0.25 * Math.sin(t * 2 + gx * 0.3); b.d[o] = 255 * f; b.d[o + 1] = 110 * f; b.d[o + 2] = 40;
+    if ((gx + y) % 5 === 0 && info.lights.length < 60) info.lights.push([x, y, '255,110,40', 3, 0.3]);
+  }
+  drawBlades(b, geo, vm, cam, wx, t);
+  drawThings(b, geo, vm, cam, model, v, L, sun, t, info);
   // 汚れ：茶色いもや（網の目）
   const smog = model.smog;
   if (smog > 0.15) for (let y = 0; y < b.H; y += 2) for (let x = (y >> 1) & 1; x < b.W; x += 2) { const o = (y * b.W + x) * 4, a = smog * 0.35; b.d[o] += (120 - b.d[o]) * a; b.d[o + 1] += (108 - b.d[o + 1]) * a; b.d[o + 2] += (88 - b.d[o + 2]) * a; }
+  drawPrecip(b, vm, L, wx, t);
+  drawHeat(b, geo.HZ, wx, t);
+  drawGlass(b, L, wx, t);
   return info;
 }
 

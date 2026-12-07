@@ -16,18 +16,20 @@ export function sunAt(phase) {
 }
 
 // 光：key（日ざし）と amb（まわりの光）は色ごとのかけ算（1 で そのまま）。zen・hor は空の色
-export function lightAt(model, sun) {
-  const S = model.sky, e = sun.elev;
+// wx（天気）：over くもり具合 → 日ざしが弱まり、空が灰色に・heat 温めた → 日ざしが強く暖かく
+export function lightAt(model, sun, wx = { over: 0, heat: 0 }) {
+  const S = model.sky, e = sun.elev, over = wx.over || 0, heat = wx.heat || 0;
   const day = ss(-0.1, 0.28, e), twi = Math.max(0, 1 - Math.abs(e - 0.02) / 0.24), night = 1 - ss(-0.22, 0.02, e);
   let zen = mix([6, 8, 22], S.zen, day), hor = mix([18, 22, 48], S.hor, day);
   hor = mix(hor, S.dusk, twi * 0.8 * (1 - S.starsDay * 0.6));
   zen = mix(zen, mix(S.zen, [62, 56, 116], 0.55), twi * 0.4);
   const warm = 1 - ss(0.06, 0.5, e), up = ss(-0.04, 0.16, e);
-  const key = [1.0, 0.97, 0.88].map((c, i) => (c + ([1.12, 0.68, 0.42][i] - c) * warm) * up); // かけ算の色（小数）なので mix（整数にまるめる）は使わない
+  const key = [1.0, 0.97, 0.88].map((c, i) => (c + ([1.12, 0.68, 0.42][i] - c) * warm) * up * (1 - over * 0.7) * (1 + heat * [0.3, 0.18, 0.02][i])); // かけ算の色（小数）なので mix（整数にまるめる）は使わない
+  if (over > 0) { const gz = (zen[0] + zen[1] + zen[2]) / 3, gh = (hor[0] + hor[1] + hor[2]) / 3; zen = mix(zen, [gz * 0.85, gz * 0.88, gz * 0.95], over * 0.75); hor = mix(hor, [gh, gh, gh * 1.04], over * 0.7); }
   const sky = mix(zen, hor, 0.5).map((c) => c / 255);
-  const amb = sky.map((c, i) => 0.22 + c * 0.3 * day + [0.03, 0.06, 0.15][i] * night + [0.06, 0.02, 0.06][i] * twi);
+  const amb = sky.map((c, i) => (0.22 + c * 0.3 * day + [0.03, 0.06, 0.15][i] * night + [0.06, 0.02, 0.06][i] * twi) * (1 + over * 0.25 * day));
   const hazeC = mix(hor, zen, 0.15);
-  return { zen, hor, key, amb, day, twi, night, hazeC, stars: Math.max(S.starsDay, night) * (1 - S.haze * 0.45), dir: sun.x == null ? 0 : (sun.x - 0.5) * 2 };
+  return { zen, hor, key, amb, day, twi, night, hazeC, over, stars: Math.max(S.starsDay, night) * (1 - S.haze * 0.45) * (1 - over * 0.9), dir: sun.x == null ? 0 : (sun.x - 0.5) * 2 };
 }
 
 // 空のグラデーション（段で塗り、段のさかいを網の目でまぜる）
@@ -84,7 +86,8 @@ export function drawSkyBodies(b, g, model, L, sun, bodies, t) {
   if (sun.x != null && sun.elev > -0.1) {
     const r = model.sky.sun, sx = Math.round(sun.x * W), sy = Math.round(HZ - sun.elev * HZ * 0.92);
     const low = 1 - ss(0.05, 0.4, sun.elev), core = mix([255, 252, 236], [255, 214, 150], low), edge = mix([255, 228, 170], [255, 150, 90], low);
-    for (let y = -r - 1; y <= r + 1; y++) for (let x = -r - 1; x <= r + 1; x++) { const q = Math.hypot(x, y); if (q <= r + 0.4) put(sx + x, sy + y, q < r - 1.2 ? core : edge); }
+    const a = 1 - L.over * 0.85; // くもりや雨の日は、雲の向こうにぼんやり
+    for (let y = -r - 1; y <= r + 1; y++) for (let x = -r - 1; x <= r + 1; x++) { const q = Math.hypot(x, y); if (q <= r + 0.4) put(sx + x, sy + y, q < r - 1.2 ? core : edge, a); }
   }
   return moons;
 }
@@ -109,10 +112,10 @@ function drawBallMasked(b, g, cx, cy, r, Lm, col, L) {
 }
 
 // 雲：重ねた円のかたまり（形は惑星ごとに1回）。上は日ざしで明るく、下は影。夕方は下がオレンジ
-export function makeClouds(model, W, HZ) {
-  const r = makeRng('land-clouds', model.fixed.terrainSeed), n = Math.round(2 + model.sky.clouds * 9);
+export function makeClouds(model, W, HZ, over = 0) {
+  const r = makeRng('land-clouds', model.fixed.terrainSeed), cov = Math.max(model.sky.clouds, over), n = Math.round(2 + cov * 9 + over * 8);
   return Array.from({ length: n }, (_, i) => {
-    const w = r.int(16, 40), h = r.int(5, 11), blobs = Array.from({ length: r.int(3, 6) }, () => [r.range(0.15, 0.85) * w, r.range(0.35, 0.8) * h, r.range(0.3, 0.55) * h]);
+    const w = r.int(16, 40 + Math.round(over * 24)), h = r.int(5, 11 + Math.round(over * 5)), blobs = Array.from({ length: r.int(3, 6) }, () => [r.range(0.15, 0.85) * w, r.range(0.35, 0.8) * h, r.range(0.3, 0.55) * h]);
     return { x0: r.range(0, W + 60), y: Math.round(HZ * r.range(0.08, 0.62)), w, h, blobs, sp: r.range(0.6, 1.6) * (i % 3 === 0 ? 1.4 : 1), far: r.next() };
   });
 }
@@ -123,14 +126,21 @@ export function drawClouds(b, g, clouds, L, model, t) {
   const lit = tone(0.95), shade = tone(0.25);
   for (const c of clouds) {
     const span = W + c.w + 40, x0 = Math.round((((c.x0 + t * c.sp * wind * 0.8) % span) + span) % span) - c.w - 20;
+    if (!c.shape) { // 形（中か・ふちか）は雲ごとに1回だけ計算してとっておく
+      c.shape = new Uint8Array(c.w * c.h);
+      for (let y = 0; y < c.h; y++) for (let x = 0; x < c.w; x++) {
+        let inside = false, edge = 1;
+        for (const [bx, by, br] of c.blobs) { const q = Math.hypot((x - bx) / 1.6, y - by) / br; if (q < 1) { inside = true; edge = Math.min(edge, q); } }
+        if (inside && !(y > c.h - 2 && (x + y) & 1)) c.shape[y * c.w + x] = edge > 0.82 ? 2 : 1;
+      }
+    }
     for (let y = 0; y < c.h; y++) for (let x = 0; x < c.w; x++) {
-      let inside = false, edge = 1;
-      for (const [bx, by, br] of c.blobs) { const q = Math.hypot((x - bx) / 1.6, y - by) / br; if (q < 1) { inside = true; edge = Math.min(edge, q); } }
-      if (!inside || y > c.h - 2 && (x + y) & 1) continue;
-      const X = x0 + x, Y = c.y + y;
+      const sv = c.shape[y * c.w + x];
+      if (!sv) continue;
+      const edge = sv === 2 ? 1 : 0, X = x0 + x, Y = c.y + y;
       if (X < 0 || X >= W || Y < 0 || mask[Y * W + X] !== 1) continue;
       const kk = y / c.h + dither(X, Y) * 0.25, col = kk < 0.45 ? lit : kk < 0.72 ? mix(lit, shade, 0.5) : shade;
-      const o = (Y * W + X) * 4, a = (edge > 0.82 ? 0.55 : 0.92) * (0.6 + 0.4 * (1 - c.far * 0.5));
+      const o = (Y * W + X) * 4, a = (edge ? 0.55 : 0.92) * (0.6 + 0.4 * (1 - c.far * 0.5));
       d[o] += (col[0] - d[o]) * a; d[o + 1] += (col[1] - d[o + 1]) * a; d[o + 2] += (col[2] - d[o + 2]) * a;
     }
   }
