@@ -1,4 +1,5 @@
-// 観測船の窓から見た地表（04 の 7 のレイヤー順）：空・天体 → 遠景 → 地表と水 → 植物 → 建物・生き物 → 光 → 窓枠
+// コロニーの窓から見た地表（04 の 7 のレイヤー順）：空・天体 → 遠景 → 地表と水 → 植物 → 建物・生き物 → 光
+// b は窓の内がわだけの画面（大きさは画面に合わせて変わる）。窓わくと部屋は room.js
 // シミュレーションの状態（view）を読むだけ。乱数は 'scene' の系列で、同じ状態なら同じ景色
 import { makeRng } from '../core/rng.js';
 import { drawCreature, FRAMES } from '../art/creature.js';
@@ -6,8 +7,6 @@ import { randomPlant, drawPlant } from '../art/plant.js';
 import { makeCulture, randomBuilding, drawBuilding, MATERIALS } from '../art/building.js';
 import { rectFill, px, blit, mix, hsl } from './pixels.js';
 
-export const WIN = { x0: 12, y0: 44, x1: 168, y1: 268 }; // 窓の内側（180×320 の画面の中）
-const HORIZON = 196, BACK = 230, FRONT = 262;
 const cache = new Map();
 const memo = (k, f) => { if (!cache.has(k)) { if (cache.size > 600) cache.clear(); cache.set(k, f()); } return cache.get(k); };
 
@@ -21,7 +20,9 @@ const GROUND = { rock: 24, ice: 205, mystic: 280 };
 
 export function drawWindow(b, v, t, worldSeed) {
   const p = v.planet;
-  const { x0, y0, x1, y1 } = WIN, clip = [x0, y0, x1, y1];
+  const x0 = 0, y0 = 0, x1 = b.W, y1 = b.H, clip = [x0, y0, x1, y1];
+  // 地平線・奥の地面・手前の地面（窓の高さに合わせて）
+  const HORIZON = Math.round(b.H * 0.68), BACK = Math.round(b.H * 0.83), FRONT = Math.round(b.H * 0.973);
   // 空（段のグラデーション）と太陽・雲・星
   const [top, low] = skyColors(p);
   for (let y = y0; y < HORIZON; y++) {
@@ -31,10 +32,10 @@ export function drawWindow(b, v, t, worldSeed) {
   const r = makeRng('scene', worldSeed);
   if (p.pressure < 0.3) for (let i = 0; i < 40; i++) px(b, r.int(x0, x1), r.int(y0, HORIZON - 30), [200, 210, 255]);
   const sunR = Math.round(5 + p.light * 3);
-  for (let y = -sunR; y <= sunR; y++) for (let x = -sunR; x <= sunR; x++) if (x * x + y * y <= sunR * sunR) px(b, 40 + x, 78 + y, x * x + y * y > (sunR - 2) ** 2 ? [255, 226, 160] : [255, 248, 222]);
+  for (let y = -sunR; y <= sunR; y++) for (let x = -sunR; x <= sunR; x++) if (x * x + y * y <= sunR * sunR) px(b, Math.round(b.W * 0.18) + x, Math.round(b.H * 0.15) + y, x * x + y * y > (sunR - 2) ** 2 ? [255, 226, 160] : [255, 248, 222]);
   const clouds = Math.round(p.humidity * 7);
   for (let i = 0; i < clouds; i++) {
-    const cx = ((r.int(0, 300) + t * (2 + i % 3)) % 220) - 20 + x0, cy = r.int(y0 + 8, HORIZON - 50), w = r.int(14, 30);
+    const cx = ((r.int(0, 300) + t * (2 + i % 3)) % (b.W + 40)) - 20 + x0, cy = r.int(y0 + 8, HORIZON - 50), w = r.int(14, 30);
     for (let k = 0; k < w; k++) { const h = Math.round(3 * Math.sin((k / w) * Math.PI)) + 1; for (let j = 0; j < h; j++) if (cx + k >= x0 && cx + k < x1) px(b, cx + k, cy - j, mix(low, [255, 255, 255], 0.7)); }
   }
   // 遠景の山
@@ -86,33 +87,11 @@ export function drawWindow(b, v, t, worldSeed) {
     const span = Math.max(1, hi - lo), speed = 4 + ((j * 7) % 5) * 1.7;
     const pos = (((j * 0.618034) % 1) * span * 2 + t * speed) % (span * 2), dir = pos < span;
     const x = Math.round(lo + (dir ? pos : span * 2 - pos));
-    const y = fly ? 70 + ((j * 29) % 90) + Math.round(Math.sin(t * 1.3 + j) * 3) : swim ? FRONT - 26 - (j % 2) * 10 : FRONT - 30 - (j % 3) * 5;
+    const y = fly ? Math.round(b.H * 0.12) + ((j * 29) % Math.round(b.H * 0.4)) + Math.round(Math.sin(t * 1.3 + j) * 3) : swim ? FRONT - 26 - (j % 2) * 10 : FRONT - 30 - (j % 3) * 5;
     const f = Math.floor(t * 5 + j) % FRAMES;
     const img = memo(`cr:${l.dna.seed}:${f}`, () => drawCreature(l.dna, f));
     blit(b, img.pixels, img.palette, x, y, !dir, swim ? [[40, 80, 140], 0.25] : null, clip);
   }
   // 汚れ・夜ではなく昼の固定（季節・天気のレイヤーはあとで）
   if (p.pollution > 0.3) for (let y = y0; y < y1; y += 2) for (let x = x0 + (y % 4); x < x1; x += 4) px(b, x, y, mix(top, [120, 110, 90], 0.5));
-}
-
-// 観測船の窓枠と、窓のまわりの壁（どの惑星でも同じ。04 の 7）
-// 船の壁の色（ゲームの画面の外＝縦長のスマホのふちでも、同じ模様が続くように座標から決める）
-const WALL = [24, 28, 44], WALL2 = [30, 35, 54];
-export const shipWall = (x, y) => ((Math.floor(y / 24) + Math.floor(x / 45)) % 2 ? WALL : WALL2);
-
-export function drawShip(b) {
-  const { x0, y0, x1, y1 } = WIN;
-  const metal = [86, 94, 122], metalL = [138, 148, 182], metalD = [46, 52, 74];
-  for (let y = 0; y < b.H; y++) for (let x = 0; x < b.W; x++) {
-    if (x >= x0 && x < x1 && y >= y0 && y < y1) continue;
-    px(b, x, y, shipWall(x, y));
-  }
-  for (let i = 1; i <= 4; i++) {
-    const c = i === 1 ? metalD : i === 2 ? metal : i === 3 ? metal : metalL;
-    rectFill(b, x0 - i, y0 - i, x1 - x0 + i * 2, 1, i === 4 ? metalL : c);
-    rectFill(b, x0 - i, y1 + i - 1, x1 - x0 + i * 2, 1, i === 4 ? metalD : c);
-    rectFill(b, x0 - i, y0 - i, 1, y1 - y0 + i * 2, i === 4 ? metalL : c);
-    rectFill(b, x1 + i - 1, y0 - i, 1, y1 - y0 + i * 2, i === 4 ? metalD : c);
-  }
-  for (const [x, y] of [[x0 - 3, y0 - 3], [x1 + 2, y0 - 3], [x0 - 3, y1 + 2], [x1 + 2, y1 + 2], [(x0 + x1) >> 1, y0 - 3], [(x0 + x1) >> 1, y1 + 2]]) { px(b, x, y, metalL); px(b, x + 1, y + 1, metalD); }
 }

@@ -4,16 +4,15 @@
 // セーブのキーは hoshikuzu.v1（前の形 {dust, auto} から移しかえる）
 import { makeRng } from '../src/core/rng.js';
 import { createUniverse, act, step, view, catchUp, canAct } from '../src/sim/world.js';
-import { makeBuffer, clear, px, present, mix } from '../src/view/pixels.js';
+import { makeBuffer, clear, clearT, px, mix } from '../src/view/pixels.js';
 import { drawPlanet, makeNoise } from '../src/view/planet.js';
-import { drawWindow, drawShip, shipWall } from '../src/view/scene.js';
+import { drawWindow } from '../src/view/scene.js';
+import { roomLayout, ROOM, drawRoomBack, drawRoomFront, drawRoomGlow, drawRoomShade } from '../src/view/room.js';
 import { makeDock, makeToast, eventIcon } from '../src/view/ui.js';
 import { drawIcon } from '../src/view/icons.js';
 
 const SAVE_KEY = 'hoshikuzu.v1';
-const W = 180, H = 320;
 const cv = document.getElementById('sky'), ctx = cv.getContext('2d');
-const buf = makeBuffer(W, H);
 const $ = (id) => document.getElementById(id);
 
 // ---- セーブ・ロード ----
@@ -34,57 +33,32 @@ function save() {
 }
 load();
 
-// ---- 画面の大きさ（整数倍・まんなか寄せ）----
-let scale = 1, ox = 0, oy = 0;
+// ---- コロニーの部屋の割りつけ（上の壁・窓・下の壁・つやのある床）と、動かない層 ----
+// ドット絵の層は低い解像度で整数倍（にじませない）。光の層は半分の解像度でなめらか（room.js）
+let L, pix, back, front, scene, glow, shade, stars = [];
+const canvasOf = (w, h) => { const c = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h }); return { c, ctx: c.getContext('2d') }; };
 function resize() {
-  const dpr = devicePixelRatio || 1;
-  cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
-  scale = Math.max(1, Math.floor(Math.min(cv.width / W, cv.height / H)));
-  ox = Math.floor((cv.width - W * scale) / 2); oy = Math.floor((cv.height - H * scale) / 2);
-  // ボタン（1行の文字と下線）の大きさと場所をゲームの画面（180×320）に合わせる。ドット絵の1ピクセルは画面の点の整数倍（にじまない）
-  const u = scale / dpr, ip = Math.max(scale, Math.round(2 * dpr)) / dpr, pxs = Math.max(1, Math.round(dpr)) / dpr;
-  const right = innerWidth - (ox + W * scale) / dpr, bottom = innerHeight - (oy + H * scale) / dpr;
-  const st = document.documentElement.style;
-  st.setProperty('--ip', `${ip}px`);
-  st.setProperty('--px', `${pxs}px`);
-  st.setProperty('--rowh', `${Math.round(Math.max(28, 14 * u))}px`); // 窓の下の壁に3行がおさまる高さ
-  st.setProperty('--gap', `${Math.round(Math.max(2, u))}px`);
-  st.setProperty('--dock-r', `${Math.round(right + 8 * u)}px`);
-  // 縦長のスマホ：ゲームの画面の下にあまる所へ行を下げて、窓や惑星にかぶらないように（親指にも近い）
-  st.setProperty('--dock-b', `${Math.max(16, Math.round(bottom * 0.5 + 4 * u))}px`);
-  st.setProperty('--top', `${Math.round(oy / dpr + 6 * u)}px`);
-  makeEdge();
-}
-
-// ---- 画面のふち：縦長のスマホで、ゲームの画面（180×320）の外も宇宙か船の壁でうめる（黒い帯を出さない）----
-// ゲームのピクセルの格子にそろえて、まわりに広げたバッファに描く。座標はゲームの画面の左上が 0
-let edge = null, ekx = 0, eky = 0, edgeMode = '';
-const edgeStars = [];
-function makeEdge() {
-  ekx = Math.ceil(ox / scale); eky = Math.ceil(oy / scale); edgeMode = '';
-  edge = ekx || eky ? makeBuffer(W + 2 * ekx, H + 2 * eky) : null;
-  edgeStars.length = 0;
-  if (!edge) return;
-  const r = makeRng('sky', 'edge', edge.W, edge.H), n = Math.round((edge.W * edge.H) / 640); // ゲームの画面と同じこさ
-  for (let i = 0; i < n; i++) edgeStars.push([r.int(0, edge.W - 1), r.int(0, edge.H - 1), r.range(0.25, 0.9), r.range(0, 6)]);
-}
-function drawEdge(inWindow, t) {
-  if (!edge) return;
-  if (inWindow) {
-    if (edgeMode !== 'w') { clear(edge, [0, 0, 0]); for (let y = 0; y < edge.H; y++) for (let x = 0; x < edge.W; x++) px(edge, x, y, shipWall(x - ekx, y - eky)); edgeMode = 'w'; edge.ctx.putImageData(edge.img, 0, 0); }
-  } else {
-    if (edgeMode !== 's') { clear(edge, [4, 5, 11]); edgeMode = 's'; }
-    for (const [x, y, a, ph] of edgeStars) px(edge, x, y, mix([4, 5, 11], [210, 220, 255], a * (0.7 + 0.3 * Math.sin(t * 1.3 + ph))));
-    edge.ctx.putImageData(edge.img, 0, 0);
-  }
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(edge.c, ox - ekx * scale, oy - eky * scale, edge.W * scale, edge.H * scale);
+  const dpr = devicePixelRatio || 1, safe = getComputedStyle($('safe'));
+  L = roomLayout({ cssW: innerWidth, cssH: innerHeight, dpr, safeTop: parseFloat(safe.paddingTop) || 0, safeBottom: parseFloat(safe.paddingBottom) || 0 });
+  cv.width = Math.round(innerWidth * dpr); cv.height = Math.round(innerHeight * dpr);
+  pix = canvasOf(L.W, L.H);
+  back = makeBuffer(L.W, L.H); clear(back, ROOM.wall); drawRoomBack(back, L); back.ctx.putImageData(back.img, 0, 0);
+  front = makeBuffer(L.W, L.H); clearT(front); drawRoomFront(front, L); front.ctx.putImageData(front.img, 0, 0);
+  scene = makeBuffer(L.win.w, L.win.h);
+  const r = makeRng('sky', 'stars', L.win.w, L.win.h);
+  stars = Array.from({ length: Math.round((L.win.w * L.win.h) / 360) }, () => [r.int(0, L.win.w - 1), r.int(0, L.win.h - 1), r.range(0.25, 0.9), r.range(0, 6)]);
+  const gw = Math.ceil(cv.width / 2), gh = Math.ceil(cv.height / 2), k = L.scale / 2;
+  glow = canvasOf(gw, gh); glow.ctx.setTransform(k, 0, 0, k, L.ox / 2, L.oy / 2); drawRoomGlow(glow.ctx, L);
+  shade = canvasOf(gw, gh); shade.ctx.setTransform(k, 0, 0, k, L.ox / 2, L.oy / 2); drawRoomShade(shade.ctx, L);
+  // ボタン（1行の文字と光の線）と知らせの大きさ・場所。ドット絵の1ピクセルは画面の点の整数倍（にじまない）
+  const st = document.documentElement.style, ui = L.ui;
+  for (const [k2, val] of [['--ip', ui.ip], ['--px', ui.px], ['--rowh', ui.rowh], ['--gap', ui.gap], ['--dock-r', ui.dockR], ['--dock-t', ui.dockT], ['--corner-t', ui.cornerT], ['--toast-t', ui.toastT]]) st.setProperty(k2, `${val}px`);
 }
 addEventListener('resize', resize); resize();
 
 // ---- ボタン（原則3つまで・右からすっと入る）----
 const parts = [];
-const CX = 90, CY = 140; // 宇宙の景色のまんなか（星屑・惑星）
+const center = () => [L.win.w >> 1, Math.round(L.win.h * 0.47)]; // 窓の中の宇宙のまんなか（星屑・惑星）
 function burst(n) {
   const r = makeRng('burst', s.totalGathered, n);
   for (let i = 0; i < n; i++) parts.push({ a: r.range(0, Math.PI * 2), d: r.range(50, 85), t: 0 });
@@ -105,29 +79,31 @@ const ACTIONS = {
 const dock = makeDock($('dock'), ACTIONS, (k) => ACTIONS[k].run());
 addEventListener('resize', () => dock.fit());
 drawIcon($('turn').querySelector('canvas'), 'turn'); // 横持ちのときの「縦にしてね」の絵
-// いまの場面で出すボタン：[key, 右からの位置, たまり具合 0〜1]。たまり具合は星屑÷かかる量（数字では見せない）
+// いまの場面で出すボタン：[key, 上からの行, たまり具合 0〜1]。たまり具合は星屑÷かかる量（数字では見せない）
+// 行は下の壁の光の帯の下に、上からつめて並べる
 function buttons(v) {
   const charge = (k) => Math.min(1, v.stardust / (k === 'collector' ? v.collectorCost : v.costs[k]));
   const want = [];
   if (mode === 'window' && v.planet) {
-    ['rain', 'cool', 'warm'].forEach((k, i) => want.push([k, i, canAct(s, k) ? 1 : charge(k)]));
+    ['warm', 'cool', 'rain'].forEach((k, i) => want.push([k, i, canAct(s, k) ? 1 : charge(k)]));
     want.push(['back', 0, 1]);
   } else if (!v.planet && v.canForm) {
-    ['mystic', 'ice', 'rock'].forEach((k, i) => want.push([k, i, 1]));
+    ['rock', 'ice', 'mystic'].forEach((k, i) => want.push([k, i, 1]));
   } else {
     let i = 0;
-    if (v.planet) want.push(['down', i++, 1]);
     want.push(['gather', i++, 1]);
     // 引き寄せるは、はじめて手がとどいた時から出す（それまでは出さない）
     if (s.collectors > 0 || canAct(s, 'collector')) want.push(['collector', i++, canAct(s, 'collector') ? 1 : charge('collector')]);
+    if (v.planet) want.push(['down', i++, 1]);
   }
   dock.update(want);
 }
 
-// 宇宙では、画面のどこをさわっても星屑を集められる（さわった所から光が集まる）
+// 宇宙では、画面のどこをさわっても星屑を集められる（さわった所から光が窓の中へ集まる）
 cv.addEventListener('pointerdown', (e) => {
   if (mode === 'window' && s.planet) return;
-  const dpr = devicePixelRatio || 1, bx = (e.clientX * dpr - ox) / scale, by = (e.clientY * dpr - oy) / scale;
+  const dpr = devicePixelRatio || 1, [CX, CY] = center();
+  const bx = (e.clientX * dpr - L.ox) / L.scale - L.win.x0, by = (e.clientY * dpr - L.oy) / L.scale - L.win.y0;
   act(s, 'gather');
   const r = makeRng('tap', s.totalGathered, s.queue.length);
   const a = Math.atan2(by - CY, bx - CX), d = Math.hypot(bx - CX, by - CY);
@@ -144,14 +120,12 @@ function news(v) {
   for (const ev of fresh.slice(-2)) { const icon = eventIcon(ev); if (icon) toast(icon); }
 }
 
-// ---- 宇宙の景色 ----
-const starR = makeRng('sky', 'stars');
-const stars = Array.from({ length: 90 }, () => [starR.int(0, W - 1), starR.int(0, H - 1), starR.range(0.25, 0.9), starR.range(0, 6)]);
+// ---- 窓の外の宇宙 ----
 let noise = null, noiseKey = '', formAt = 0;
 function drawSpace(v, t) {
+  const buf = scene, [cx, cy] = center();
   clear(buf, [4, 5, 11]);
   for (const [x, y, a, ph] of stars) px(buf, x, y, mix([4, 5, 11], [210, 220, 255], a * (0.7 + 0.3 * Math.sin(t * 1.3 + ph))));
-  const cx = CX, cy = CY;
   if (!v.planet) {
     const R = Math.min(26, 2 + Math.sqrt(v.totalGathered) * 0.95);
     for (let y = -R * 2; y <= R * 2; y++) for (let x = -R * 2; x <= R * 2; x++) {
@@ -186,11 +160,17 @@ function frame(now) {
   for (const p of parts) p.t += dt * 1.8;
   while (parts.length && parts[0].t >= 1) parts.shift();
   const v = view(s), t = now / 1000;
-  if (mode === 'window' && v.planet) { clear(buf, [0, 0, 0]); drawWindow(buf, v, t, s.seed); drawShip(buf); }
+  if (mode === 'window' && v.planet) { clear(scene, [0, 0, 0]); drawWindow(scene, v, t, s.seed); }
   else drawSpace(v, t);
-  ctx.fillStyle = '#04050b'; ctx.fillRect(0, 0, cv.width, cv.height);
-  drawEdge(mode === 'window' && !!v.planet, t);
-  present(buf, ctx, scale, ox, oy);
+  // 重ねる：部屋のうしろ → 窓の外 → 窓わく・つる（ドット絵は低い解像度で重ねてから整数倍）→ 光を足す → まわりを暗く
+  scene.ctx.putImageData(scene.img, 0, 0);
+  const p = pix.ctx;
+  p.drawImage(back.c, 0, 0); p.drawImage(scene.c, L.win.x0, L.win.y0); p.drawImage(front.c, 0, 0);
+  ctx.globalCompositeOperation = 'source-over'; ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(pix.c, L.ox, L.oy, L.W * L.scale, L.H * L.scale);
+  ctx.imageSmoothingEnabled = true;
+  ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(glow.c, 0, 0, cv.width, cv.height);
+  ctx.globalCompositeOperation = 'source-over'; ctx.drawImage(shade.c, 0, 0, cv.width, cv.height);
   buttons(v); news(v);
   requestAnimationFrame(frame);
 }

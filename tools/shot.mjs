@@ -1,0 +1,75 @@
+// 見た目の確かめ：いくつかの場面のセーブを作って、スマホ縦の大きさで撮り、横に並べた1枚にする
+// 使い方：node tools/shot.mjs [出す png] [はば] [高さ]（はば・高さは CSS px・dpr 2。既定 390×844）
+// 要るもの：playwright（npx playwright でも可）。しくみ（src/sim）を進めてセーブを作るだけで、ゲームのコードは変えない
+import { createServer } from 'node:http';
+import { readFile, writeFile } from 'node:fs/promises';
+import { extname, join, resolve } from 'node:path';
+import { createUniverse, act, step, runFor } from '../src/sim/world.js';
+import { createRequire } from 'node:module';
+import { execSync } from 'node:child_process';
+
+// playwright は、このフォルダか、全体（npm -g）に入っている物を使う
+let chromium;
+try { ({ chromium } = await import('playwright')); } catch { ({ chromium } = createRequire(join(execSync('npm root -g').toString().trim(), 'x'))('playwright')); }
+
+const out = process.argv[2] || 'shot.png';
+const vw = Number(process.argv[3] || 390), vh = Number(process.argv[4] || 844);
+const root = resolve(new URL('..', import.meta.url).pathname);
+
+// ---- 場面のセーブ ----
+function grow(seed, { gather = 0, collectors = 0, form = null, ticks = 0 }) {
+  const s = createUniverse(seed);
+  for (let i = 0; i < gather; i++) act(s, 'gather');
+  step(s);
+  for (let i = 0; i < collectors; i++) { s.stardust += 400; act(s, 'collector'); step(s); }
+  if (form) { act(s, 'form', form); step(s); }
+  for (let left = ticks; left > 0;) left -= runFor(s, left);
+  s.stardust = Math.max(s.stardust, 30);
+  return s;
+}
+const ALL = [
+  { name: '宇宙のはじめ', mode: 'space', s: grow('shot-a', { gather: 40 }) },
+  { name: '惑星', mode: 'space', s: grow('shot-b', { gather: 200, collectors: 3, form: 'rock', ticks: 40 }) },
+  { name: '地上（命）', mode: 'window', s: grow('shot-c', { gather: 400, collectors: 4, form: 'rock', ticks: 3000 }) },
+  { name: '地上（町）', mode: 'window', s: grow('shot-d', { gather: 600, collectors: 6, form: 'ice', ticks: 24000 }) },
+];
+// SHOT_SCENES=2,3 のように、撮る場面をしぼれる
+const scenes = process.env.SHOT_SCENES ? process.env.SHOT_SCENES.split(',').map((i) => ALL[Number(i)]) : ALL;
+
+// ---- 小さなサーバー ----
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.woff2': 'font/woff2', '.webp': 'image/webp', '.png': 'image/png' };
+const server = createServer(async (req, res) => {
+  try {
+    const p = join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname));
+    if (!p.startsWith(root)) throw 0;
+    res.writeHead(200, { 'content-type': TYPES[extname(p)] || 'application/octet-stream' });
+    res.end(await readFile(p.endsWith('/') ? join(p, 'index.html') : p));
+  } catch { res.writeHead(404); res.end(); }
+}).listen(0);
+const url = `http://127.0.0.1:${server.address().port}/index.html`;
+
+const browser = await chromium.launch();
+const shots = [];
+for (const sc of scenes) {
+  const ctx = await browser.newContext({ viewport: { width: vw, height: vh }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  const save = JSON.stringify({ v: 1, universe: sc.s, mode: sc.mode, last: Date.now() + 60_000 });
+  await ctx.addInitScript((v) => { localStorage.setItem('hoshikuzu.v1', v); }, save);
+  const page = await ctx.newPage();
+  const errs = [];
+  page.on('pageerror', (e) => errs.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
+  await page.goto(url);
+  await page.waitForTimeout(2600);
+  if (errs.length) console.log(sc.name, 'エラー:', errs.slice(0, 3).join(' | '));
+  shots.push({ name: sc.name, png: (await page.screenshot()).toString('base64') });
+  await ctx.close();
+}
+// ---- 横に並べて1枚に ----
+const page = await browser.newPage({ viewport: { width: scenes.length * (vw + 12) + 12, height: vh + 40 }, deviceScaleFactor: Number(process.env.SHOT_DPR || 1) });
+await page.setContent(`<body style="margin:0;background:#222;display:flex;gap:12px;padding:6px 12px;font:14px sans-serif;color:#ddd">${shots
+  .map((s) => `<div><div style="height:24px">${s.name}</div><img src="data:image/png;base64,${s.png}" style="width:${vw}px;height:${vh}px;display:block"></div>`)
+  .join('')}</body>`);
+await writeFile(out, await page.screenshot({ fullPage: true }));
+await browser.close();
+server.close();
+console.log('撮った:', out);
