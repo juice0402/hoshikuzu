@@ -1,5 +1,6 @@
 // 画面のボタンと知らせ（数字は出さない）
-// ・ボタンは枠なしの「1行：小さなドット絵＋短いことば＋下線」。要るときだけ右から左へすっと入り、要らなくなると右へ帰る
+// ・ボタンは枠なしの「1行：小さなドット絵＋短いことば＋下線」。要るときだけ右から左へすっと入り、要らなくなると左へ抜けていく
+// ・場面が変わる時は、前のボタンが左へ抜けきってから、新しいボタンが下の行から順に右から入る。出そろうまで押せない（連打の指で押さない）
 // ・入ってきた時と押せるようになった時に、光が下線を左へ走りぬける（文字と下線が残る）
 // ・星屑が足りない間は、下線に光が右からたまっていく
 // ・できごとは、絵だけの知らせが右から流れてきて左へ抜ける
@@ -17,27 +18,39 @@ export function makeDock(root, defs, onPress) {
     b.tabIndex = -1;
     b.addEventListener('click', () => {
       if (!b.classList.contains('in') || !b.classList.contains('ready')) return;
-      // 出てきたばかり・場所が変わったばかりのボタンは、少しのあいだ押せない（連打していた指で、入れかわったボタンを押してしまわないように）
-      if (performance.now() - els[k].since < (d.kind === 'gold' ? 1000 : 650)) return;
+      // 出そろうまで・場所が変わったばかりの間は押せない（連打していた指で、入れかわったボタンを押してしまわないように）
+      const now = performance.now();
+      if (now < els[k].readyAt || now - els[k].moved < 500) return;
       b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop');
       onPress(k);
     });
     root.appendChild(b);
-    els[k] = { b, icon: d.icon, dim: null, ready: null, shown: false, slot: -1, charge: -1, since: 0 };
+    els[k] = { b, icon: d.icon, dim: null, ready: null, shown: false, slot: -1, charge: -1, readyAt: 0, moved: -1e9, delay: 60, outT: 0, corner: d.kind === 'corner' || d.kind === 'cornerl' };
   }
-  // want：[[key, slot, charge 0〜1], ...]。入っていないボタンは右へ帰る
+  const EXIT_MS = 200; // 左へ抜けはじめてから、新しいボタンが入りはじめるまで（少し重なって、すれちがうように）
+  // want：[[key, slot, charge 0〜1], ...]。入っていないボタンは左へ抜ける（上の壁のボタンは、もと来た方へ帰る）
   // 光の筋を1回走らせる（d＝待つ時間）
   const sweep = (b, d) => { b.style.setProperty('--d', `${d}ms`); b.classList.remove('sweep'); void b.offsetWidth; b.classList.add('sweep'); };
   function update(want) {
-    const on = new Map(want.map(([k, slot, c]) => [k, [slot, c]]));
+    const now = performance.now(), on = new Map(want.map(([k, slot, c]) => [k, [slot, c]]));
+    let leaving = false;
+    for (const [k, e] of Object.entries(els)) {
+      if (!e.shown || on.has(k)) continue;
+      e.shown = false; e.b.style.setProperty('--d', '0ms'); e.b.classList.remove('in', 'sweep');
+      if (!e.corner) { // 左へ抜けて、見えないまま右へもどしておく
+        e.b.classList.add('out'); leaving = true;
+        clearTimeout(e.outT); e.outT = setTimeout(() => e.b.classList.remove('out'), EXIT_MS + 160);
+      }
+    }
+    // 新しく入るボタン：抜けるボタンがあれば抜けきってから、下の行から順に。ぜんぶ入りきるまで押せない
+    const entering = Object.keys(els).filter((k) => on.has(k) && !els[k].shown).sort((a, b) => on.get(a)[0] - on.get(b)[0]);
+    const wait = leaving ? EXIT_MS : 0, end = now + wait + 60 + Math.max(0, entering.length - 1) * 110 + 820;
+    entering.forEach((k, i) => { els[k].delay = wait + 60 + i * 110; els[k].readyAt = end; });
     for (const [k, e] of Object.entries(els)) {
       const w = on.get(k);
-      if (!w) {
-        if (e.shown) { e.shown = false; e.b.style.setProperty('--d', '0ms'); e.b.classList.remove('in', 'sweep'); }
-        continue;
-      }
+      if (!w) continue;
       const [slot, c] = w, ready = c >= 1;
-      if (slot !== e.slot) { e.slot = slot; e.since = performance.now(); e.b.style.setProperty('--slot', slot); }
+      if (slot !== e.slot) { if (e.shown) e.moved = now; e.slot = slot; e.b.style.setProperty('--slot', slot); }
       const q = Math.round(Math.min(1, c) * 20) / 20;
       if (q !== e.charge) { e.charge = q; e.b.style.setProperty('--c', q); }
       if (ready !== e.ready) {
@@ -46,8 +59,8 @@ export function makeDock(root, defs, onPress) {
         drawIcon(e.b.querySelector('canvas'), e.icon, !ready);
       }
       if (!e.shown) { // 下の行から順に、右から左へ
-        e.shown = true; e.since = performance.now();
-        const d = 60 + slot * 90;
+        e.shown = true; clearTimeout(e.outT); e.b.classList.remove('out');
+        const d = e.delay;
         requestAnimationFrame(() => { e.b.classList.add('in'); sweep(e.b, d); });
       }
     }
