@@ -6,12 +6,14 @@ import { makeRng } from '../src/core/rng.js';
 import { createUniverse, act, step, view, catchUp, canAct } from '../src/sim/world.js';
 import { makeBuffer, clear, clearT } from '../src/view/pixels.js';
 import { makeSpace, drawSpaceScene, drawSpaceGlow } from '../src/view/space.js';
-import { drawWindow } from '../src/view/scene.js';
+import { drawWindow, drawWindowGlow } from '../src/view/scene.js';
 import { roomLayout, ROOM, drawRoomBack, drawRoomFront, drawRoomGlow, drawRoomShade } from '../src/view/room.js';
 import { makeDock, makeToast, eventIcon } from '../src/view/ui.js';
 import { drawIcon } from '../src/view/icons.js';
 
 const SAVE_KEY = 'hoshikuzu.v1';
+// 見た目の確かめ用：?time=0.3 で地上の時間帯を止める（0 日の出・0.33 昼・0.66 日の入り・0.83 夜）
+const DEBUG_TIME = (() => { const q = new URLSearchParams(location.search).get('time'); return q == null ? undefined : Number(q); })();
 const cv = document.getElementById('sky'), ctx = cv.getContext('2d');
 const $ = (id) => document.getElementById(id);
 
@@ -147,8 +149,7 @@ function frame(now) {
   while (parts.length && parts[0].t >= 1) parts.shift();
   const v = view(s), t = now / 1000;
   const inSpace = !(mode === 'window' && v.planet), st = inSpace ? spaceState(v) : null;
-  const info = inSpace ? drawSpace(v, t, st) : null;
-  if (!inSpace) { clear(scene, [0, 0, 0]); drawWindow(scene, v, t, s.seed); }
+  const info = inSpace ? drawSpace(v, t, st) : drawWindow(scene, v, t, s.seed, { phase: DEBUG_TIME });
   // 重ねる：部屋のうしろ → 窓の外 → 窓わく・つる（ドット絵は低い解像度で重ねてから整数倍）→ 光を足す → まわりを暗く
   scene.ctx.putImageData(scene.img, 0, 0);
   const p = pix.ctx;
@@ -157,10 +158,11 @@ function frame(now) {
   ctx.drawImage(pix.c, L.ox, L.oy, L.W * L.scale, L.H * L.scale);
   ctx.imageSmoothingEnabled = true;
   ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(glow.c, 0, 0, cv.width, cv.height);
-  if (inSpace) { // 窓の中のなめらかな光（太陽のにじみ・光の筋・空気の輪など）
+  { // 窓の中のなめらかな光（宇宙：太陽のにじみ・光の筋・空気の輪／地上：もや・夕焼け・光の筋・霧・光る物）
     const k = L.scale / 2;
     fx.ctx.setTransform(1, 0, 0, 1, 0, 0); fx.ctx.clearRect(0, 0, fx.w, fx.h);
-    fx.ctx.setTransform(k, 0, 0, k, 0, 0); drawSpaceGlow(fx.ctx, sp, info, t, st);
+    fx.ctx.setTransform(k, 0, 0, k, 0, 0);
+    if (inSpace) drawSpaceGlow(fx.ctx, sp, info, t, st); else drawWindowGlow(fx.ctx, info);
     ctx.drawImage(fx.c, L.ox + L.win.x0 * L.scale, L.oy + L.win.y0 * L.scale, fx.w * 2, fx.h * 2);
   }
   ctx.globalCompositeOperation = 'source-over'; ctx.drawImage(shade.c, 0, 0, cv.width, cv.height);

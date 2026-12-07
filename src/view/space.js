@@ -61,17 +61,27 @@ export function makeSpace(w, h, seed) {
   return sp;
 }
 
-// 惑星ごとの絵の材料・輪・月（惑星が変わった時だけ）
-function extras(sp, key, choice) {
-  if (sp.exKey === key) return sp.ex;
-  const r = makeRng('space-extras', key), R = sp.R, art = makePlanetArt(key);
+// 輪と月の決め方（宇宙と地上の空で同じ。惑星の seed と名前で決まる・見た目だけ）
+const bodyMemo = new Map();
+export function skyBodies(key) {
+  if (bodyMemo.has(key)) return bodyMemo.get(key);
+  const r = makeRng('space-extras', key);
   const ring = r.next() < 0.4 ? { inn: 1.3 + r.range(0, 0.1), out: 1.8 + r.range(0, 0.35), k: r.range(0.17, 0.27), bins: Array.from({ length: 18 }, () => (r.next() < 0.2 ? 0 : r.range(0.35, 0.85))) } : null;
   const nm = r.next() < 0.3 ? 0 : r.next() < 0.7 ? 1 : 2;
   const moons = Array.from({ length: nm }, (_, j) => {
     const n = makeNoise(`${key}:moon${j}`, 3), hue = r.range(15, 250), sat = r.range(4, 20);
-    return { rad: Math.round(r.range(3, 6.4)), a: R * r.range(1.7, 2.15) + j * 12, k: r.range(0.22, 0.34), ph: r.range(0, 6.3), sp: r.range(0.05, 0.1), col: (x, y) => { const v = n(x * 0.25 + 0.5, y * 0.5 + 0.5); return hsl(hue, sat, v < 0.42 ? 34 : 46 + (v - 0.5) * 30); } };
+    return { rad: Math.round(r.range(3, 6.4)), aR: r.range(1.7, 2.15), k: r.range(0.22, 0.34), ph: r.range(0, 6.3), sp: r.range(0.05, 0.1), col: (x, y) => { const v = n(x * 0.25 + 0.5, y * 0.5 + 0.5); return hsl(hue, sat, v < 0.42 ? 34 : 46 + (v - 0.5) * 30); } };
   });
-  sp.ex = { art, ring, moons, ringPix: ring ? ringPixels(sp, art, ring, choice) : null };
+  const b = { ring, moons };
+  bodyMemo.set(key, b);
+  return b;
+}
+// 惑星ごとの絵の材料・輪・月（惑星が変わった時だけ）
+function extras(sp, key, choice) {
+  if (sp.exKey === key) return sp.ex;
+  const R = sp.R, art = makePlanetArt(key), b = skyBodies(key);
+  const moons = b.moons.map((m, j) => ({ ...m, a: R * m.aR + j * 12 }));
+  sp.ex = { art, ring: b.ring, moons, ringPix: b.ring ? ringPixels(sp, art, b.ring, choice) : null };
   sp.exKey = key;
   return sp.ex;
 }

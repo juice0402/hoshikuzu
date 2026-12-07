@@ -35,6 +35,13 @@ const ALL = [
   { name: '宇宙（育った星）', mode: 'space', s: grow('shot-c', { gather: 400, collectors: 4, form: 'rock', ticks: 3000 }) },
   { name: '宇宙（氷の星）', mode: 'space', s: grow('shot-e', { gather: 300, collectors: 5, form: 'ice', ticks: 2000 }) },
   { name: '宇宙（ふしぎな石）', mode: 'space', s: grow('shot-f', { gather: 250, collectors: 2, form: 'mystic', ticks: 1500 }) },
+  // 地上（7〜）：time は時間帯（0 日の出・0.33 昼・0.66 日の入り・0.83 夜）
+  { name: '若い星・朝', mode: 'window', time: 0.12, s: grow('land-rock-0', { gather: 300, form: 'rock', ticks: 30 }) },
+  { name: '緑の星・昼', mode: 'window', time: 0.33, s: grow('land-rock-0', { gather: 300, form: 'rock', ticks: 2000 }) },
+  { name: '町・夕方', mode: 'window', time: 0.635, s: grow('land-rock-2', { gather: 300, form: 'rock', ticks: 8000 }) },
+  { name: '町・夜', mode: 'window', time: 0.8, s: grow('land-rock-2', { gather: 300, form: 'rock', ticks: 8000 }) },
+  { name: '海の星（氷）・朝', mode: 'window', time: 0.22, s: grow('land-ice-2', { gather: 300, form: 'ice', ticks: 8000 }) },
+  { name: 'ふしぎな石・夜', mode: 'window', time: 0.78, s: grow('land-mystic-2', { gather: 300, form: 'mystic', ticks: 20000 }) },
 ];
 // SHOT_SCENES=2,3 のように、撮る場面をしぼれる
 const scenes = process.env.SHOT_SCENES ? process.env.SHOT_SCENES.split(',').map((i) => ALL[Number(i)]) : ALL;
@@ -61,7 +68,7 @@ for (const sc of scenes) {
   const errs = [];
   page.on('pageerror', (e) => errs.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
-  await page.goto(url);
+  await page.goto(sc.time == null ? url : `${url}?time=${sc.time}`);
   await page.waitForTimeout(2600);
   if (errs.length) console.log(sc.name, 'エラー:', errs.slice(0, 3).join(' | '));
   shots.push({ name: sc.name, png: (await page.screenshot()).toString('base64') });
