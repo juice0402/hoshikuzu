@@ -244,9 +244,12 @@ function frame(now) {
   if (now - perf.t0 >= 1000) { perf.out = { raf: perf.raf, drawn: perf.drawn, work: perf.drawn ? perf.work / perf.drawn : 0, max: perf.max }; Object.assign(perf, { t0: now, raf: 0, drawn: 0, work: 0, max: 0 }); }
   const hidden = $('shot').classList.contains('on') || turnMq.matches;
   const busy = dbg.fps60 || parts.length || (revealAt && now - revealAt < REVEAL_MS + 200) || (formAt && now - formAt < 2700);
-  const gap = hidden ? 500 : busy ? 0 : 1000 / 30;
-  if (now - lastDraw < gap - 3) return;
-  lastDraw = now;
+  // 120Hz などの画面でも「動きのある時」は60まで（12/8 Android 120Hz で121こま描いていた）。
+  // 次に描く時刻を lastDraw + gap で刻むので、90Hz の画面でも平均60になる
+  const gap = hidden ? 500 : busy ? 1000 / 60 : 1000 / 30;
+  const due = lastDraw + gap;
+  if (now < due - 3) return;
+  lastDraw = now - due < gap ? due : now;
   const w0 = performance.now();
   const dt = Math.min(0.25, (now - prev) / 1000); prev = now;
   if (!hidden) { ema += (dt - ema) * 0.08; slowFor = ema > 0.045 ? slowFor + dt : 0; if (slowFor > 3) lite = true; }
