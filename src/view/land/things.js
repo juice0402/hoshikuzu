@@ -70,20 +70,25 @@ function floraSlots(g, model) {
 }
 
 function buildingSlots(g, model, civs) {
-  const sig = civs.map((c) => `${c.id}${c.state}${c.buildings}${c.floatTech ? 'f' : ''}${c.material}${Math.round(c.ruin * 5)}`).join(',');
+  const sig = civs.map((c) => `${c.id}${c.state}${c.buildings}${c.floatTech ? 'f' : ''}${c.material}${Math.round(c.ruin * 5)}${c.habitat}${c.techLevel}`).join(',');
   return memo(`bd:${g.key}:${sig}`, () => {
     const out = [], r = makeRng('land-town', model.fixed.terrainSeed);
     let k = 0;
     for (const c of civs.slice(-2)) {
       const material = MATERIALS.includes(c.material) ? c.material : MATERIALS[0];
-      const cul = memo(`cul:${c.cultureSeed}:${material}:${c.floatTech}:${c.hands}`, () => makeCulture(c.cultureSeed, { material, floatTech: c.floatTech, hands: c.hands }));
+      // 建物の表：建材（文明の素材）× 手・触手・共生（入口の形）× くらす所（土台）× 技術の段（建てられる物と大きさ）
+      // 技術が4段をこえると、同じ色の機械の建物がまじる（文明が進んだしるし）
+      const tech = c.techLevel ?? 0, habitat = c.habitat || undefined;
+      const cul = memo(`cul:${c.cultureSeed}:${material}:${c.floatTech}:${c.hands}:${habitat}:${tech}`, () => makeCulture(c.cultureSeed, { material, floatTech: c.floatTech, hands: c.hands, habitat, tech }));
+      const mach = tech >= 4 && material !== 'machine' ? memo(`cul:${c.cultureSeed}:machine:${c.floatTech}:${c.hands}:${habitat}:${tech}`, () => makeCulture(c.cultureSeed, { material: 'machine', hue: cul.hue, floatTech: c.floatTech, hands: c.hands, habitat, tech })) : null;
       const n = c.state === 'ruin' ? 2 : Math.min(5, 1 + Math.floor(c.buildings / 2)); // 町が大きいほど、奥まで家が広がる
       for (let i = 0; i < n; i++, k++) {
         const z = 0.36 + ((k * 0.37 + r.next() * 0.08) % 0.36), y = rowOf(g, z), sp = span(g, y, [K.GROUND]), w = Math.round(64 * scaleAt(z) * 1.3);
         if (!sp || sp[1] - sp[0] < w) continue;
         const x = Math.round(sp[0] + ((k * 0.618 + r.next() * 0.2) % 1) * (sp[1] - sp[0] - w));
-        const key = `bd:${c.cultureSeed}:${i}:${material}:${c.floatTech}`;
-        const bd = memo(key, () => { const d = randomBuilding(cul, `w${i}`); return { d, img: drawBuilding(d, cul) }; });
+        const cu = mach && i % 3 === 2 ? mach : cul;
+        const key = `bd:${c.cultureSeed}:${i}:${cu.material}:${c.floatTech}:${habitat}:${tech}`;
+        const bd = memo(key, () => { const d = randomBuilding(cu, `w${i}`); return { d, img: drawBuilding(d, cu) }; });
         out.push({ x, y, z, key, bd, ruin: c.state === 'ruin' ? Math.min(1, 0.5 + c.ruin * 0.5) : 0, float: bd.d.foundation === 'floating', i });
       }
     }

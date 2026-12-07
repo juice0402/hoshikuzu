@@ -59,6 +59,11 @@ export const ICONS = {
   turn: ['.gggggggg.', 'gGGGGGGGGg', 'gGbbbbbbGg', 'gGbbbbbbGg', 'gGbbbbbbGg', 'gGbbbbbbGg', 'gGbbbbbbGg', 'gGbbbbbbGg',
     'gGbbbbbbGg', 'gGbbbbbbGg', 'gGbbbbbbGg', 'gGGGGGGGGg', 'gGGGwwGGGg', '.gggggggg.'],
 };
+// ゆらぎ（変異をうながす）：ねじれた2本の鎖と、ふしぎな光の粒
+ICONS.mutate = [
+  'm.p.....c..', '..psssssc.m', '...p...c...', '....pwc....', '.....w.....', '....cwp....',
+  '...c...p...', '..csssssp..', '..c.....p..', 'm..c...p...', '....cwp..m.', '.....w.....',
+];
 ICONS.spark = ICONS.gather;
 
 // canvas（16×16）に描く。dim のときは色をうすく

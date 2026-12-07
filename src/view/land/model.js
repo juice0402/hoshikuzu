@@ -7,6 +7,7 @@
 // ・値は段にまるめて key にする（key が同じ間は、とっておいた絵をそのまま使う）
 import { makeRng } from '../../core/rng.js';
 import { hsl, mix } from '../pixels.js';
+import { hueMix } from '../planet.js';
 import { BIOMES, pickBiome } from './biome.js';
 
 const cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -22,8 +23,10 @@ export function landModel(v, seed) {
   const p = v.planet, R = {};
   for (const g of p.regions) R[g.id] = g;
   const choice = CHOICES.includes(p.choice) ? p.choice : 'rock';
+  const acc = CHOICES.includes(p.accent) ? p.accent : null, hue = p.hue || 0; // 2つめにまぜた材料（3割）と星ごとの色のずれ
+  const mixA = (tab, k = 0.3) => (acc ? mix(tab[choice], tab[acc], k) : tab[choice]);
   const tP = R.r0?.temperature ?? p.temperature - 30, tT = R.r1?.temperature ?? p.temperature, tE = R.r2?.temperature ?? p.temperature + 14;
-  const raw = [choice, p.name, qz(p.o2ratio), qz(p.co2), qz(p.pressure), qz(p.humidity), qz(p.pollution), qz(p.liquidCover), qz(p.iceCover),
+  const raw = [choice, acc, hue, p.name, qz(p.o2ratio), qz(p.co2), qz(p.pressure), qz(p.humidity), qz(p.pollution), qz(p.liquidCover), qz(p.iceCover),
     Math.round(tP / 4), Math.round(tT / 4), Math.round(tE / 4), qz(R.r0?.plant ?? 0), qz(R.r1?.plant ?? p.plant), qz(R.r2?.plant ?? 0),
     qz(p.floatMineral), qz(p.light), qz(p.gravity), Math.round(p.temperature / 8)];
   const key = `${seed}|${raw.join('|')}`;
@@ -54,22 +57,22 @@ export function landModel(v, seed) {
   // ---- 植物：量はしくみの値×バイオーム。色は惑星の材料（葉の色素）＋バイオームのずれ ----
   const vegNear = cl(plantNear * 1.35 * B.veg), vegFar = cl(plantFar * 1.35 * BIOMES[biomeFar].veg + vegNear * 0.3);
   const hot = cl((tT - 28) / 30), cold = cl((4 - tT) / 24);
-  const vegHue = GH[choice] + (mystic ? -110 : 85) + (B.hue ?? 0) - hot * 12 + cold * 10;
+  const vegHue = hueMix(GH[choice], acc && GH[acc], 0.3) + hue + (mystic ? -110 : 85) + (B.hue ?? 0) - hot * 12 + cold * 10;
   const grass = hsl(vegHue, 38 + 12 * vegNear + B.sat, 38 + B.light), grassLo = hsl(vegHue + 8, 32 + B.sat * 0.6, 28 + B.light * 0.6);
   const lava = Math.max(cl((p.temperature - 100) / 90), biome === 'lava' ? 0.4 : 0);
-  let soil = mix(SOIL[choice], [184, 156, 112], B.dry * 0.65);
+  let soil = mix(mixA(SOIL), [184, 156, 112], B.dry * 0.65);
   if (B.ash) soil = mix(soil, [62, 54, 52], 0.65);
 
   // ---- 水：多いほど岸が近い。凍ると氷の原。ふしぎな石の星は光る湖 ----
   const cover = cl(p.liquidCover * 0.85 + (B.puddles ?? 0) * 0.1, 0, 0.76), frozen = cl(p.iceCover * 1.4 - p.liquidCover * 0.4);
-  const water = hsl(SEA[choice] - co2 * 20, 46 + o2 * 12, 34 + o2 * 4);
+  const water = hsl(hueMix(SEA[choice], acc && SEA[acc], 0.3) + hue * 0.6 - co2 * 20, 46 + o2 * 12, 34 + o2 * 4);
 
   const model = {
     key, choice, fixed, o2, co2, thin, smog, temp: p.temperature, tT, biome, biomeFar,
     sky: { zen, hor, dusk, haze, starsDay: thin, clouds: cl(p.humidity * 1.25 - thin * 0.8), sun: Math.round(cl(2 + p.light * 2.4, 2, 6)) },
-    terrain: { style, relief, snowFar, snowNear, stone: STONE[choice], far: mix(STONE[choice], soil, 0.3), floatIslands: p.floatMineral > 0.25 ? 1 + Math.round(p.floatMineral * 2.4) : 0 },
+    terrain: { style, relief, snowFar, snowNear, stone: mixA(STONE), far: mix(mixA(STONE), soil, 0.3), floatIslands: p.floatMineral > 0.25 ? 1 + Math.round(p.floatMineral * 2.4) : 0 },
     ground: { soil, grass, grassLo, sand: mix(soil, [226, 206, 160], 0.55), snow: [234, 240, 250], vegNear, vegFar, lava, crystals: B.crystals ? 0.5 + p.floatMineral * 0.5 : 0, dunes: B.dunes ?? 0, pebbles: B.pebbles ?? 0, puddles: B.puddles ?? 0 },
-    water: { cover, frozen, col: water, glow: choice === 'mystic' ? 0.65 : 0 },
+    water: { cover, frozen, col: water, glow: choice === 'mystic' ? 0.65 : acc === 'mystic' ? 0.3 : 0 },
     weather: { rain: cl((p.humidity - 0.3) * 1.8) * (tT > 1 ? 1 : 0), snow: cl((p.humidity - 0.2) * 1.6) * cold, fog: cl(p.humidity * 0.9 - 0.15) },
     flora: { hue: vegHue, water: p.liquidCover, temp: cl(tT / 40, -1, 1), light: cl(p.light / 1.2), alien: choice === 'mystic' ? 0.75 : choice === 'ice' ? 0.4 : 0.15, near: vegNear },
   };

@@ -3,7 +3,7 @@
 // 説明の画面は出さない。数字も出さない（年数・星屑の数・かかる量）。ボタンは絵＋短いことば（src/view/ui.js）
 // セーブのキーは hoshikuzu.v1（前の形 {dust, auto} から移しかえる）
 import { makeRng } from '../src/core/rng.js';
-import { createUniverse, act, step, view, catchUp, canAct } from '../src/sim/world.js';
+import { createUniverse, act, step, view, canAct, beginCatchUp, advance, jobTicksLeft } from '../src/sim/world.js';
 import { makeBuffer, clear, clearT } from '../src/view/pixels.js';
 import { makeSpace, drawSpaceScene, drawSpaceGlow } from '../src/view/space.js';
 import { drawWindow, drawWindowGlow } from '../src/view/scene.js';
@@ -24,7 +24,7 @@ const $ = (id) => document.getElementById(id);
 // ---- セーブ・ロード ----
 // last ＝ しくみの時間がどこまで進んでいるか（見えている間だけ「いま」に合わせる。隠れている間に進めない）
 // revealed ＝ もう部屋を見せたか（はじめて降りるまでは、窓の外いっぱいに寄って見せる）
-let s, mode = 'space', last = Date.now(), revealed = false;
+let s, mode = 'space', last = Date.now(), revealed = false, job = null; // job：留守のあいだを進めているとちゅう
 function load() {
   let raw = null;
   try { raw = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch { raw = null; }
@@ -42,7 +42,7 @@ function load() {
 function persist() {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, universe: s, mode, last, revealed })); } catch { /* 容量がいっぱいでも遊びは止めない */ }
 }
-function save() { if (!document.hidden) last = Date.now(); persist(); }
+function save() { if (!document.hidden) last = Date.now() - jobTicksLeft(job) * 1000; persist(); }
 load();
 
 // ---- コロニーの部屋の割りつけ（上の壁・窓・下の壁・つやのある床）と、動かない層 ----
@@ -74,7 +74,13 @@ function burst(n) {
   const r = makeRng('burst', s.totalGathered, n);
   for (let i = 0; i < n; i++) parts.push({ a: r.range(0, Math.PI * 2), d: r.range(50, 85), t: 0 });
 }
-const pick = (choice) => { if (act(s, 'form', choice)) { formAt = performance.now(); save(); } };
+// 材料は2つえらぶ（1つめが主・2つめをまぜる）。1つめを押すと、ボタンが入れかわって円盤がその色にそまる
+let firstPick = s.firstPick || null;
+const pick = (choice) => {
+  if (!act(s, 'pick', choice)) return;
+  if (!firstPick) { firstPick = choice; burst(10); } else { firstPick = null; formAt = performance.now(); }
+  save();
+};
 const ACTIONS = {
   gather: { label: '集める', icon: 'gather', run: () => { act(s, 'gather'); burst(8); } },
   collector: { label: '引き寄せる', icon: 'collector', run: () => act(s, 'collector') },
@@ -82,6 +88,10 @@ const ACTIONS = {
   rock: { label: '岩', icon: 'rock', kind: 'gold', run: () => pick('rock') },
   ice: { label: '氷', icon: 'ice', kind: 'gold', run: () => pick('ice') },
   mystic: { label: 'ふしぎな石', icon: 'mystic', kind: 'gold', run: () => pick('mystic') },
+  rock2: { label: '岩', icon: 'rock', kind: 'gold', run: () => pick('rock') },
+  ice2: { label: '氷', icon: 'ice', kind: 'gold', run: () => pick('ice') },
+  mystic2: { label: 'ふしぎな石', icon: 'mystic', kind: 'gold', run: () => pick('mystic') },
+  mutate: { label: 'ゆらぎ', icon: 'mutate', run: () => { if (act(s, 'mutate')) pressed.mutate = Date.now(); } },
   warm: { label: '温める', icon: 'warm', run: () => { if (act(s, 'warm')) pressed.warm = Date.now(); } },
   cool: { label: '冷やす', icon: 'cool', run: () => { if (act(s, 'cool')) pressed.cool = Date.now(); } },
   rain: { label: '雨', icon: 'rain', run: () => { if (act(s, 'rain')) pressed.rain = Date.now(); } },
@@ -97,9 +107,11 @@ function buttons(v) {
   const want = [];
   if (mode === 'window' && v.planet) {
     ['rain', 'cool', 'warm'].forEach((k, i) => want.push([k, i, canAct(s, k) ? 1 : charge(k)]));
+    // 命が生まれたら「ゆらぎ」（ふしぎな光の雨：しばらく姿が変わりやすく、枝分かれしやすい）
+    if (v.lineages.length) want.push(['mutate', 3, canAct(s, 'mutate') ? 1 : charge('mutate')]);
     want.push(['back', 0, 1]);
   } else if (!v.planet && v.canForm) {
-    ['mystic', 'ice', 'rock'].forEach((k, i) => want.push([k, i, 1]));
+    (firstPick ? ['mystic2', 'ice2', 'rock2'] : ['mystic', 'ice', 'rock']).forEach((k, i) => want.push([k, i, 1]));
   } else {
     let i = 0;
     if (v.planet) want.push(['down', i++, 1]);
@@ -162,6 +174,7 @@ function spaceState(v) {
   };
 }
 function drawSpace(v, t, st) {
+  if (!v.planet && firstPick) v.firstPick = firstPick; // 円盤の色は押したすぐあとから
   if (!sp || sp.w !== L.win.w || sp.h !== L.win.h || sp.seed !== s.seed) sp = makeSpace(L.win.w, L.win.h, s.seed);
   return drawSpaceScene(scene, sp, v, t, st);
 }
@@ -176,10 +189,16 @@ function frame(now) {
   const young = s.planet && s.tick - s.planet.formedAt < 600; // 生まれたての星は5倍速（最初の5分で命まで）
   acc += dt * (young ? 5 : 1);
   let n = 0;
+  if (job) { // 留守のあいだを、1こま 8ms まで少しずつ（窓の外が早回しで変わっていく）
+    const t0 = performance.now();
+    while (job && performance.now() - t0 < 8) if (advance(s, job, 6)) job = null;
+    acc = 0;
+  }
   while (acc >= 1 && n < 50) { step(s); acc -= 1; n++; }
   for (const p of parts) p.t += dt * 1.8;
   while (parts.length && parts[0].t >= 1) parts.shift();
   const v = view(s), t = now / 1000;
+  if (v.planet) firstPick = null;
   const inSpace = !(mode === 'window' && v.planet), st = inSpace ? spaceState(v) : null;
   const info = inSpace ? drawSpace(v, t, st) : drawWindow(scene, v, t, s.seed, { phase: DEBUG_TIME, fx: pressed });
   // 重ねる：部屋のうしろ → 窓の外 → 窓わく・つる（ドット絵は低い解像度で重ねてから整数倍）→ 光を足す → まわりを暗く
@@ -211,10 +230,12 @@ function frame(now) {
 requestAnimationFrame((now) => { prev = now; frame(now); setTimeout(resume, 50); });
 setInterval(save, 5000);
 // ほかのアプリへ行って戻ったときも、留守のあいだを進める（開きなおさなくても世界が変わっている）
+// 長い留守はまとめて近似（src/sim/world.js の catchUpPlan・およそ1日まで）。進めるのは frame の中で少しずつ
 function resume() {
+  if (job) return;
   const away = Date.now() - last;
-  if (away > 1500) catchUp(s, away, 1000);
-  last = Date.now(); persist(); prev = performance.now();
+  if (away > 1500) { job = beginCatchUp(s, away, 1000); if (!jobTicksLeft(job)) job = null; }
+  last = Date.now() - jobTicksLeft(job) * 1000; persist(); prev = performance.now();
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden) { last = Date.now(); persist(); } else resume(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { last = Date.now() - jobTicksLeft(job) * 1000; persist(); } else resume(); });
 addEventListener('pageshow', (e) => { if (e.persisted) resume(); });

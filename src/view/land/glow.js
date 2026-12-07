@@ -51,6 +51,21 @@ export function drawLandGlow(ctx, info) {
     const x = hash(i, 4) * W + Math.sin(info.t * 0.4 + i * 2.1) * 10, y = HZ + H * (0.15 + hash(i, 5) * 0.32) + Math.sin(info.t * 0.7 + i) * 4, blink = Math.max(0, Math.sin(info.t * (1.2 + hash(i, 6)) + i * 3));
     glowAt(ctx, x, y, 2.2, 2.2, '200,255,120', 0.55 * blink * (L.night + L.twi * 0.5) * calm);
   }
+  // ゆらぎ（ふしぎな光の雨）：空にオーロラの帯がゆれて、色の粒がふる。しくみの mutagen が残っている間はうっすら続く
+  const mut = info.mut || 0;
+  if (mut > 0.02) {
+    const AUR = ['196,120,255', '110,240,214', '255,150,222'];
+    for (let k = 0; k < 3; k++) for (let i = 0; i < 12; i++) { // カーテンのように縦に長い光をならべ、ゆっくり波うたせる
+      const x = (i / 11) * W + Math.sin(info.t * 0.3 + k) * 8, y = HZ * (0.2 + 0.16 * k) + Math.sin(info.t * 0.5 + i * 0.8 + k * 2) * H * 0.035;
+      const a = 0.3 * mut * (0.6 + 0.4 * Math.sin(info.t * 0.9 + i * 1.3 + k));
+      glowAt(ctx, x, y, W * 0.07, H * 0.09, AUR[k], a);
+      glowAt(ctx, x, y + H * 0.05, W * 0.05, H * 0.05, '255,255,255', a * 0.25);
+    }
+    if (!info.lite) for (let i = 0; i < 30; i++) {
+      const sp = 8 + hash(i, 9) * 10, y = (hash(i, 7) * H + info.t * sp) % (H * 0.85), x = hash(i, 8) * W + Math.sin(info.t + i) * 3;
+      glowAt(ctx, x, y, 1.4, 1.4, AUR[i % 3], 0.6 * mut * (0.5 + 0.5 * Math.sin(info.t * 3 + i)));
+    }
+  }
   // 光る物
   for (const [x, y, c, r, a] of info.lite ? info.lights.slice(0, 12) : info.lights) glowAt(ctx, x + 0.5, y + 0.5, r, r, c, a);
   // ガラス：うっすら斜めのつや。夜は部屋の光の帯が窓にうつる（窓ごしに見ている感じ）

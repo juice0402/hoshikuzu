@@ -33,7 +33,7 @@ export function drawWindow(b, v, t, seed, opts = {}) {
   cam.x = (gx, z) => gx - M + cam.shift(0.35 + 0.65 * z);
   composeLand(geo, lit, b, vm, cam, L);
   const view = { W: b.W, H: b.H, HZ: geo.HZ, mask: vm }; // 空の天体・雲は画面の種類で「空の所」にだけ描く
-  const info = { W: b.W, H: b.H, HZ: geo.HZ, L, model, sun, phase, t, wx, lights: [], moons: [] };
+  const info = { W: b.W, H: b.H, HZ: geo.HZ, L, model, sun, phase, t, wx, lights: [], moons: [], mut: Math.max(wx.mutate, (v.planet.mutagen || 0) * 0.7) };
   info.moons = drawSkyBodies(b, view, model, L, sun, skyBodies(`${seed}:${v.planet.name}`), t);
   const ck = `${model.key}|${b.W}|${Math.round(wx.over * 4)}`;
   if (cloudKey !== ck) { clouds = makeClouds(model, b.W, geo.HZ, wx.over); cloudKey = ck; }

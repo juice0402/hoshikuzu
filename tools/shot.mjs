@@ -17,12 +17,14 @@ const vw = Number(process.argv[3] || 390), vh = Number(process.argv[4] || 844);
 const root = resolve(new URL('..', import.meta.url).pathname);
 
 // ---- 場面のセーブ ----
-function grow(seed, { gather = 0, collectors = 0, form = null, ticks = 0 }) {
+function grow(seed, { gather = 0, collectors = 0, form = null, pick = null, first = null, ticks = 0 }) {
   const s = createUniverse(seed);
   for (let i = 0; i < gather; i++) act(s, 'gather');
   step(s);
   for (let i = 0; i < collectors; i++) { s.stardust += 400; act(s, 'collector'); step(s); }
   if (form) { act(s, 'form', form); step(s); }
+  if (pick) { act(s, 'pick', pick[0]); act(s, 'pick', pick[1]); step(s); } // 材料を2つ（主＋まぜる物）
+  if (first) { act(s, 'pick', first); step(s); } // 1つめだけえらんだところ
   for (let left = ticks; left > 0;) left -= runFor(s, left);
   s.stardust = Math.max(s.stardust, 30);
   return s;
@@ -31,28 +33,37 @@ const ALL = [
   { name: '宇宙のはじめ', mode: 'space', s: grow('shot-a', { gather: 40 }) },
   { name: '惑星', mode: 'space', s: grow('shot-b', { gather: 200, collectors: 3, form: 'rock', ticks: 40 }) },
   { name: '地上（命）', mode: 'window', s: grow('shot-c', { gather: 400, collectors: 4, form: 'rock', ticks: 3000 }) },
-  { name: '地上（町）', mode: 'window', s: grow('shot-d', { gather: 600, collectors: 6, form: 'ice', ticks: 24000 }) },
+  { name: '地上（町）', mode: 'window', s: grow('land-rock-1', { gather: 300, form: 'rock', ticks: 10000 }) },
   { name: '宇宙（育った星）', mode: 'space', s: grow('shot-c', { gather: 400, collectors: 4, form: 'rock', ticks: 3000 }) },
   { name: '宇宙（氷の星）', mode: 'space', s: grow('shot-e', { gather: 300, collectors: 5, form: 'ice', ticks: 2000 }) },
   { name: '宇宙（ふしぎな石）', mode: 'space', s: grow('shot-f', { gather: 250, collectors: 2, form: 'mystic', ticks: 1500 }) },
   // 地上（7〜）：time は時間帯（0 日の出・0.33 昼・0.66 日の入り・0.83 夜）
   { name: '若い星・朝', mode: 'window', time: 0.12, s: grow('land-rock-0', { gather: 300, form: 'rock', ticks: 30 }) },
   { name: '緑の星・昼', mode: 'window', time: 0.33, s: grow('land-rock-0', { gather: 300, form: 'rock', ticks: 2000 }) },
-  { name: '町・夕方', mode: 'window', time: 0.635, s: grow('land-rock-2', { gather: 300, form: 'rock', ticks: 8000 }) },
-  { name: '町・夜', mode: 'window', time: 0.8, s: grow('land-rock-2', { gather: 300, form: 'rock', ticks: 8000 }) },
-  { name: '海の星（氷）・朝', mode: 'window', time: 0.22, s: grow('land-ice-2', { gather: 300, form: 'ice', ticks: 8000 }) },
-  { name: 'ふしぎな石・夜', mode: 'window', time: 0.78, s: grow('land-mystic-2', { gather: 300, form: 'mystic', ticks: 20000 }) },
+  { name: '町・夕方', mode: 'window', time: 0.635, s: grow('land-rock-1', { gather: 300, form: 'rock', ticks: 12000 }) },
+  { name: '水べの町・夜', mode: 'window', time: 0.8, s: grow('land-rock-8', { gather: 300, form: 'rock', ticks: 20000 }) },
+  { name: '海の星（氷）・朝', mode: 'window', time: 0.22, s: grow('land-ice-2', { gather: 300, form: 'ice', ticks: 16000 }) },
+  { name: 'ふしぎな石・夜', mode: 'window', time: 0.78, s: grow('land-mystic-2', { gather: 300, form: 'mystic', ticks: 26000 }) },
   // 13〜：天気とボタンの手ごたえ（wx：rain 雨・cool 冷やす・warm 温める）
   { name: '雨をふらせた', mode: 'window', time: 0.3, wx: 'rain', s: grow('land-rock-0', { gather: 300, form: 'rock', ticks: 2000 }) },
   { name: '冷やした', mode: 'window', time: 0.2, wx: 'cool', s: grow('land-rock-2', { gather: 300, form: 'rock', ticks: 8000 }) },
   { name: '温めた', mode: 'window', time: 0.4, wx: 'warm', s: grow('land-mystic-1', { gather: 300, form: 'mystic', ticks: 8000 }) },
-  { name: '遺跡と浮く島', mode: 'window', time: 0.45, s: grow('land-mystic-5', { gather: 300, form: 'mystic', ticks: 36000 }) },
-  { name: '町（大きい）・朝', mode: 'window', time: 0.1, s: grow('land-rock-4', { gather: 300, form: 'rock', ticks: 20000 }) },
+  { name: '遺跡と浮く島', mode: 'window', time: 0.45, s: grow('land-mystic-5', { gather: 300, form: 'mystic', ticks: 16000 }) },
+  { name: '町（大きい）・朝', mode: 'window', time: 0.1, s: grow('land-ice-6', { gather: 300, form: 'ice', ticks: 28000 }) },
+  // （ルール版2の seed で町ができる場面にした）
   // 18〜：はじめて降りるまでは窓の外いっぱいに寄る → 降りると、すっと引いて部屋が現れる（tap はおす文字・wait は撮るまでの時間）
   { name: '寄った宇宙', mode: 'space', revealed: false, s: grow('shot-a', { gather: 40 }) },
   { name: '寄った惑星', mode: 'space', revealed: false, s: grow('shot-b', { gather: 200, collectors: 3, form: 'rock', ticks: 600 }) },
   { name: '降りて引くとちゅう', mode: 'space', revealed: false, tap: '降りる', wait: 1500, s: grow('shot-b', { gather: 200, collectors: 3, form: 'rock', ticks: 600 }) },
   { name: '引きおわり', mode: 'space', revealed: false, tap: '降りる', wait: 3800, s: grow('shot-b', { gather: 200, collectors: 3, form: 'rock', ticks: 600 }) },
+  // 22〜：材料を2つ・ゆらぎ
+  { name: '1つめ（氷）をえらんだ', mode: 'space', s: grow('shot-a', { gather: 200, first: 'ice' }) },
+  { name: '岩＋氷', mode: 'space', s: grow('mix-1', { gather: 300, pick: ['rock', 'ice'], ticks: 1500 }) },
+  { name: '氷＋ふしぎな石', mode: 'space', s: grow('mix-2', { gather: 300, pick: ['ice', 'mystic'], ticks: 1500 }) },
+  { name: 'ふしぎな石×2', mode: 'space', s: grow('mix-3', { gather: 300, pick: ['mystic', 'mystic'], ticks: 1500 }) },
+  { name: '岩＋ふしぎな石・昼', mode: 'window', time: 0.3, s: grow('mix-4', { gather: 300, pick: ['rock', 'mystic'], ticks: 2500 }) },
+  { name: 'ゆらぎ・夜', mode: 'window', time: 0.8, wx: 'mutate', s: grow('land-rock-0', { gather: 300, form: 'rock', ticks: 2000 }) },
+  { name: '空にくらす町', mode: 'window', time: 0.4, s: grow('land-mystic-11', { gather: 300, form: 'mystic', ticks: 22000 }) },
 ];
 // SHOT_SCENES=2,3 のように、撮る場面をしぼれる
 const scenes = process.env.SHOT_SCENES ? process.env.SHOT_SCENES.split(',').map((i) => ALL[Number(i)]) : ALL;
