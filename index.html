@@ -11,7 +11,7 @@
 <title>星屑から、宇宙へ。</title>
 <style>
   /* スマホ縦持ちが基本。画面ぜんぶがコロニーの部屋（上の壁・大きな窓・下の壁・つやのある床）。数字は出さない。
-     ボタンの行は下の壁の光の帯の下（右）、「宇宙へ」は上の壁の右、知らせは上の壁のまんなか。
+     ボタンの行は画面のいちばん下（床）から上へつむ（右）、「宇宙へ」は上の壁の右、知らせは上の壁のまんなか。
      ボタンは枠なしの「1行：小さな絵＋ことば＋光の線」。右から左へすっと入り、光が線を左へ走りぬける。
      線は半透明でキラキラ揺らぐ。行は左のはしをそろえた1つの列。文字は Stick（OFL・同梱・星座の線のような形） */
   @font-face { font-family: 'Stick Hoshi'; src: url('./assets/fonts/stick-hoshi.woff2') format('woff2'); font-display: block; }
@@ -19,7 +19,7 @@
     color-scheme: dark;
     --ip: 2px;    /* ゲームの1ピクセル（JS が画面に合わせて入れる） */
     --px: 1px;    /* ボタンの小さな絵の1ピクセル */
-    --rowh: 30px; --gap: 6px; --dock-r: 24px; --dock-t: 70%; --corner-t: 16px; --toast-t: 16px; --colw: 132px;
+    --rowh: 30px; --gap: 6px; --dock-r: 24px; --dock-b: 24px; --corner-t: 16px; --toast-t: 16px; --colw: 132px;
     --ink: #eef0ff; --ink-off: #8a90c0; --rule: #dfe4ff; --glow: #8fa2ff; --spark: #cdd6ff;
   }
   html, body { margin: 0; height: 100%; background: #1e1e40; color: var(--ink); overflow: hidden; overscroll-behavior: none;
@@ -32,12 +32,12 @@
 
   /* 1行：左のはしは全部の行でそろう（--colw）。光の線は画面の右はしまで */
   .pb { position: absolute; right: 0; box-sizing: border-box; height: var(--rowh); width: calc(var(--dock-r) + var(--colw));
-    top: calc(var(--dock-t) + var(--slot, 0) * (var(--rowh) + var(--gap)));
+    bottom: calc(var(--dock-b) + var(--slot, 0) * (var(--rowh) + var(--gap)));
     display: flex; align-items: center; justify-content: flex-start; padding: 0 var(--dock-r) var(--ip) 0;
     border: 0; background: none; color: inherit; font: normal 17px/1 'Stick Hoshi', 'Hiragino Sans', system-ui, sans-serif;
     font-synthesis: none; letter-spacing: .14em; pointer-events: none; touch-action: manipulation; }
   .pb.in { pointer-events: auto; }
-  .pb.corner { top: var(--corner-t); }
+  .pb.corner { top: var(--corner-t); bottom: auto; }
   .pb.gold { --rule: #ffe2a3; --glow: #f0b950; --spark: #fff0c8; }
   .txt { display: flex; align-items: center; gap: 10px; padding-left: 14px; white-space: nowrap; color: var(--ink-off);
     text-shadow: 0 1px 0 #000d, 0 0 10px #000c; opacity: 0; transform: translateX(44px);

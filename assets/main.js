@@ -4,8 +4,8 @@
 // セーブのキーは hoshikuzu.v1（前の形 {dust, auto} から移しかえる）
 import { makeRng } from '../src/core/rng.js';
 import { createUniverse, act, step, view, catchUp, canAct } from '../src/sim/world.js';
-import { makeBuffer, clear, clearT, px, mix } from '../src/view/pixels.js';
-import { drawPlanet, makeNoise } from '../src/view/planet.js';
+import { makeBuffer, clear, clearT } from '../src/view/pixels.js';
+import { makeSpace, drawSpaceScene, drawSpaceGlow } from '../src/view/space.js';
 import { drawWindow } from '../src/view/scene.js';
 import { roomLayout, ROOM, drawRoomBack, drawRoomFront, drawRoomGlow, drawRoomShade } from '../src/view/room.js';
 import { makeDock, makeToast, eventIcon } from '../src/view/ui.js';
@@ -35,8 +35,8 @@ load();
 
 // ---- コロニーの部屋の割りつけ（上の壁・窓・下の壁・つやのある床）と、動かない層 ----
 // ドット絵の層は低い解像度で整数倍（にじませない）。光の層は半分の解像度でなめらか（room.js）
-let L, pix, back, front, scene, glow, shade, stars = [];
-const canvasOf = (w, h) => { const c = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h }); return { c, ctx: c.getContext('2d') }; };
+let L, pix, back, front, scene, glow, shade, fx;
+const canvasOf = (w, h) => { const c = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h }); return { c, ctx: c.getContext('2d'), w, h }; };
 function resize() {
   const dpr = devicePixelRatio || 1, safe = getComputedStyle($('safe'));
   L = roomLayout({ cssW: innerWidth, cssH: innerHeight, dpr, safeTop: parseFloat(safe.paddingTop) || 0, safeBottom: parseFloat(safe.paddingBottom) || 0 });
@@ -45,20 +45,19 @@ function resize() {
   back = makeBuffer(L.W, L.H); clear(back, ROOM.wall); drawRoomBack(back, L); back.ctx.putImageData(back.img, 0, 0);
   front = makeBuffer(L.W, L.H); clearT(front); drawRoomFront(front, L); front.ctx.putImageData(front.img, 0, 0);
   scene = makeBuffer(L.win.w, L.win.h);
-  const r = makeRng('sky', 'stars', L.win.w, L.win.h);
-  stars = Array.from({ length: Math.round((L.win.w * L.win.h) / 360) }, () => [r.int(0, L.win.w - 1), r.int(0, L.win.h - 1), r.range(0.25, 0.9), r.range(0, 6)]);
+  fx = canvasOf(Math.ceil((L.win.w * L.scale) / 2), Math.ceil((L.win.h * L.scale) / 2)); // 窓の中のなめらかな光（半分の解像度）
   const gw = Math.ceil(cv.width / 2), gh = Math.ceil(cv.height / 2), k = L.scale / 2;
   glow = canvasOf(gw, gh); glow.ctx.setTransform(k, 0, 0, k, L.ox / 2, L.oy / 2); drawRoomGlow(glow.ctx, L);
   shade = canvasOf(gw, gh); shade.ctx.setTransform(k, 0, 0, k, L.ox / 2, L.oy / 2); drawRoomShade(shade.ctx, L);
   // ボタン（1行の文字と光の線）と知らせの大きさ・場所。ドット絵の1ピクセルは画面の点の整数倍（にじまない）
   const st = document.documentElement.style, ui = L.ui;
-  for (const [k2, val] of [['--ip', ui.ip], ['--px', ui.px], ['--rowh', ui.rowh], ['--gap', ui.gap], ['--dock-r', ui.dockR], ['--dock-t', ui.dockT], ['--corner-t', ui.cornerT], ['--toast-t', ui.toastT]]) st.setProperty(k2, `${val}px`);
+  for (const [k2, val] of [['--ip', ui.ip], ['--px', ui.px], ['--rowh', ui.rowh], ['--gap', ui.gap], ['--dock-r', ui.dockR], ['--dock-b', ui.dockB], ['--corner-t', ui.cornerT], ['--toast-t', ui.toastT]]) st.setProperty(k2, `${val}px`);
 }
 addEventListener('resize', resize); resize();
 
 // ---- ボタン（原則3つまで・右からすっと入る）----
 const parts = [];
-const center = () => [L.win.w >> 1, Math.round(L.win.h * 0.47)]; // 窓の中の宇宙のまんなか（星屑・惑星）
+const center = () => (sp ? sp.center : [L.win.w >> 1, Math.round(L.win.h * 0.52)]); // 窓の中の宇宙のまんなか（星屑・惑星）
 function burst(n) {
   const r = makeRng('burst', s.totalGathered, n);
   for (let i = 0; i < n; i++) parts.push({ a: r.range(0, Math.PI * 2), d: r.range(50, 85), t: 0 });
@@ -79,22 +78,22 @@ const ACTIONS = {
 const dock = makeDock($('dock'), ACTIONS, (k) => ACTIONS[k].run());
 addEventListener('resize', () => dock.fit());
 drawIcon($('turn').querySelector('canvas'), 'turn'); // 横持ちのときの「縦にしてね」の絵
-// いまの場面で出すボタン：[key, 上からの行, たまり具合 0〜1]。たまり具合は星屑÷かかる量（数字では見せない）
-// 行は下の壁の光の帯の下に、上からつめて並べる
+// いまの場面で出すボタン：[key, 下からの行, たまり具合 0〜1]。たまり具合は星屑÷かかる量（数字では見せない）
+// 行は画面のいちばん下（床）から上へつむ（3つより多くてもよい）
 function buttons(v) {
   const charge = (k) => Math.min(1, v.stardust / (k === 'collector' ? v.collectorCost : v.costs[k]));
   const want = [];
   if (mode === 'window' && v.planet) {
-    ['warm', 'cool', 'rain'].forEach((k, i) => want.push([k, i, canAct(s, k) ? 1 : charge(k)]));
+    ['rain', 'cool', 'warm'].forEach((k, i) => want.push([k, i, canAct(s, k) ? 1 : charge(k)]));
     want.push(['back', 0, 1]);
   } else if (!v.planet && v.canForm) {
-    ['rock', 'ice', 'mystic'].forEach((k, i) => want.push([k, i, 1]));
+    ['mystic', 'ice', 'rock'].forEach((k, i) => want.push([k, i, 1]));
   } else {
     let i = 0;
+    if (v.planet) want.push(['down', i++, 1]);
     want.push(['gather', i++, 1]);
     // 引き寄せるは、はじめて手がとどいた時から出す（それまでは出さない）
     if (s.collectors > 0 || canAct(s, 'collector')) want.push(['collector', i++, canAct(s, 'collector') ? 1 : charge('collector')]);
-    if (v.planet) want.push(['down', i++, 1]);
   }
   dock.update(want);
 }
@@ -120,33 +119,20 @@ function news(v) {
   for (const ev of fresh.slice(-2)) { const icon = eventIcon(ev); if (icon) toast(icon); }
 }
 
-// ---- 窓の外の宇宙 ----
-let noise = null, noiseKey = '', formAt = 0;
-function drawSpace(v, t) {
-  const buf = scene, [cx, cy] = center();
-  clear(buf, [4, 5, 11]);
-  for (const [x, y, a, ph] of stars) px(buf, x, y, mix([4, 5, 11], [210, 220, 255], a * (0.7 + 0.3 * Math.sin(t * 1.3 + ph))));
-  if (!v.planet) {
-    const R = Math.min(26, 2 + Math.sqrt(v.totalGathered) * 0.95);
-    for (let y = -R * 2; y <= R * 2; y++) for (let x = -R * 2; x <= R * 2; x++) {
-      const d = Math.sqrt(x * x + y * y);
-      if (d > R * 2) continue;
-      const edge = (x + y) & 1; // 市松でにじませる
-      const col = d < R * 0.45 ? [255, 246, 224] : d < R ? [255, 206, 150] : d < R * 1.5 ? (edge ? [120, 110, 220] : null) : (edge && d < R * 1.7 ? [50, 50, 120] : null);
-      if (col) px(buf, cx + x, cy + y, col);
-    }
-  } else {
-    const key = `${s.seed}:${v.planet.name}`;
-    if (key !== noiseKey) { noise = makeNoise(key); noiseKey = key; }
-    const grow = Math.min(1, (performance.now() - formAt) / 2500);
-    const R = Math.round(40 * (formAt ? grow : 1));
-    if (R > 1) drawPlanet(buf, v.planet, noise, cx, cy, R, t * 0.01, v.civs.filter((c) => c.state === 'alive').length);
-  }
-  for (let i = 0; i < Math.min(v.collectors, 12); i++) {
-    const a = t * (0.6 + i * 0.07) + i * 2.1, rr = (v.planet ? 52 : 34) + i * 3;
-    px(buf, cx + Math.cos(a) * rr, cy + Math.sin(a) * rr * 0.45, [180, 200, 255]);
-  }
-  for (const p of parts) { const d = p.d * (1 - p.t); px(buf, cx + Math.cos(p.a) * d, cy + Math.sin(p.a) * d, mix([220, 230, 255], [4, 5, 11], p.t)); }
+// ---- 窓の外の宇宙（src/view/space.js）----
+let sp = null, formAt = 0;
+function spaceState(v) {
+  const grow = v.planet ? (formAt ? Math.min(1, (performance.now() - formAt) / 2500) : 1) : 0;
+  return {
+    parts, grow, collectors: v.collectors, key: v.planet ? `${s.seed}:${v.planet.name}` : '',
+    civLights: v.civs.filter((c) => c.state === 'alive').length,
+    heat: v.planet ? Math.max(0, 1 - v.planet.age / 60) : 0,
+    sunK: v.planet ? 1 : 0.55 + 0.45 * Math.min(1, v.totalGathered / 150),
+  };
+}
+function drawSpace(v, t, st) {
+  if (!sp || sp.w !== L.win.w || sp.h !== L.win.h || sp.seed !== s.seed) sp = makeSpace(L.win.w, L.win.h, s.seed);
+  return drawSpaceScene(scene, sp, v, t, st);
 }
 
 // ---- くり返し：シミュレーションは固定の tick、描画は毎こま ----
@@ -160,8 +146,9 @@ function frame(now) {
   for (const p of parts) p.t += dt * 1.8;
   while (parts.length && parts[0].t >= 1) parts.shift();
   const v = view(s), t = now / 1000;
-  if (mode === 'window' && v.planet) { clear(scene, [0, 0, 0]); drawWindow(scene, v, t, s.seed); }
-  else drawSpace(v, t);
+  const inSpace = !(mode === 'window' && v.planet), st = inSpace ? spaceState(v) : null;
+  const info = inSpace ? drawSpace(v, t, st) : null;
+  if (!inSpace) { clear(scene, [0, 0, 0]); drawWindow(scene, v, t, s.seed); }
   // 重ねる：部屋のうしろ → 窓の外 → 窓わく・つる（ドット絵は低い解像度で重ねてから整数倍）→ 光を足す → まわりを暗く
   scene.ctx.putImageData(scene.img, 0, 0);
   const p = pix.ctx;
@@ -170,6 +157,12 @@ function frame(now) {
   ctx.drawImage(pix.c, L.ox, L.oy, L.W * L.scale, L.H * L.scale);
   ctx.imageSmoothingEnabled = true;
   ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(glow.c, 0, 0, cv.width, cv.height);
+  if (inSpace) { // 窓の中のなめらかな光（太陽のにじみ・光の筋・空気の輪など）
+    const k = L.scale / 2;
+    fx.ctx.setTransform(1, 0, 0, 1, 0, 0); fx.ctx.clearRect(0, 0, fx.w, fx.h);
+    fx.ctx.setTransform(k, 0, 0, k, 0, 0); drawSpaceGlow(fx.ctx, sp, info, t, st);
+    ctx.drawImage(fx.c, L.ox + L.win.x0 * L.scale, L.oy + L.win.y0 * L.scale, fx.w * 2, fx.h * 2);
+  }
   ctx.globalCompositeOperation = 'source-over'; ctx.drawImage(shade.c, 0, 0, cv.width, cv.height);
   buttons(v); news(v);
   requestAnimationFrame(frame);

@@ -32,6 +32,9 @@ const ALL = [
   { name: '惑星', mode: 'space', s: grow('shot-b', { gather: 200, collectors: 3, form: 'rock', ticks: 40 }) },
   { name: '地上（命）', mode: 'window', s: grow('shot-c', { gather: 400, collectors: 4, form: 'rock', ticks: 3000 }) },
   { name: '地上（町）', mode: 'window', s: grow('shot-d', { gather: 600, collectors: 6, form: 'ice', ticks: 24000 }) },
+  { name: '宇宙（育った星）', mode: 'space', s: grow('shot-c', { gather: 400, collectors: 4, form: 'rock', ticks: 3000 }) },
+  { name: '宇宙（氷の星）', mode: 'space', s: grow('shot-e', { gather: 300, collectors: 5, form: 'ice', ticks: 2000 }) },
+  { name: '宇宙（ふしぎな石）', mode: 'space', s: grow('shot-f', { gather: 250, collectors: 2, form: 'mystic', ticks: 1500 }) },
 ];
 // SHOT_SCENES=2,3 のように、撮る場面をしぼれる
 const scenes = process.env.SHOT_SCENES ? process.env.SHOT_SCENES.split(',').map((i) => ALL[Number(i)]) : ALL;

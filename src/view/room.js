@@ -1,5 +1,6 @@
 // コロニーの部屋（ずっと同じ部屋。窓の外だけが 暗い宇宙 → 星屑 → 惑星 → 地上 と変わる）
 // 縦の割りつけ：上の壁 約1割・窓 約6割（横いっぱい）・下の壁 約1割・つやのある床（のこり。縦長のスマホほど広い）
+// ボタンの行は画面のいちばん下（床）から上へつむ（3つより多くてもよい）
 // 描き方は2枚がさね：
 //   ドット絵の層（低い解像度・整数倍・にじませない）… drawRoomBack（壁・床・鉢植え）／drawRoomFront（窓わく・光の帯・つる）
 //   光の層（なめらか・半分の解像度）… drawRoomGlow（光の帯のにじみ・壁と床にうつる光）／drawRoomShade（まわりをほんのり暗く）
@@ -23,8 +24,7 @@ export function roomLayout({ cssW, cssH, dpr, safeTop = 0, safeBottom = 0 }) {
   const F = FRAME, LEDGE = 6;
   // 上の壁：知らせの札と「宇宙へ」が、ノッチより下におさまる高さ
   const top = Math.max(Math.round(H * 0.1), Math.ceil((safeTop + Math.max(toastH, rowh) + 10) / u) + LEDGE);
-  // 下の壁：光の帯の下に、ボタンの行が3つおさまる高さ
-  const low = Math.max(Math.round(H * 0.1), Math.ceil((3 * rowh + 2 * gap + 12) / u) + LEDGE);
+  const low = Math.max(Math.round(H * 0.1), 26); // 下の壁
   let winH = Math.min(260, Math.max(150, Math.round(H * 0.6)));
   const floorMin = Math.max(10, Math.round(H * 0.06));
   const over = top + F + winH + F + low + floorMin - H;
@@ -44,7 +44,7 @@ export function roomLayout({ cssW, cssH, dpr, safeTop = 0, safeBottom = 0 }) {
     ui: {
       ip, px: Math.max(1, Math.round(dpr)) / dpr, rowh, gap,
       dockR: Math.round(Math.max(12, 9 * u)),
-      dockT: Math.round(css(lowTop + LEDGE + 2) + oy / dpr), // 下の壁の光の帯のすぐ下から
+      dockB: Math.round(Math.max(14, safeBottom + 8)), // 画面のいちばん下（床）から上へ
       cornerT: Math.round(safeTop + Math.max(4, (ledgeTopCss - safeTop - rowh) / 2)),
       toastT: Math.round(safeTop + Math.max(2, (ledgeTopCss - safeTop - toastH) / 2)),
     },
@@ -211,7 +211,7 @@ function vine(b, key, x, y1) {
 }
 
 // ---- 光の層（なめらか）：ctx はゲームの1ピクセル＝k の大きさに合わせて描く ----
-const glowAt = (ctx, cx, cy, rx, ry, rgb, a) => {
+export const glowAt = (ctx, cx, cy, rx, ry, rgb, a) => {
   ctx.save();
   ctx.translate(cx, cy); ctx.scale(rx, ry);
   const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
