@@ -1,0 +1,330 @@
+// 宇宙のシミュレーション（03 の 3）：固定の tick・同じ seed と操作の列なら同じ結果。描画とは分ける
+import { makeRng, clamp } from '../core/rng.js';
+import { COEF, REGIONS, NEIGHBORS, RULE_VERSION, SCHEMA_VERSION } from './params.js';
+import { firstGenome, mutateGenome, traits } from './genome.js';
+import { updateCivs } from './civ.js';
+import { addEvent, eventText } from './events.js';
+
+export { eventText };
+const r3 = (v) => Math.round(v * 1000) / 1000;
+
+export function createUniverse(seed) {
+  return {
+    schemaVersion: SCHEMA_VERSION, ruleVersion: RULE_VERSION, seed: String(seed), tick: 0,
+    stardust: 0, totalGathered: 0, collectors: 0, phase: 'dust',
+    planet: null, lineages: [], civs: [], events: [], history: [], log: [], queue: [],
+    nextLineage: 1, nextCiv: 1, civProgress: {}, tempMark: null,
+  };
+}
+
+// ---- 操作（03 の 3 の 1）：すぐには変えず、次の tick のはじめに入れる。操作の列は log に残す ----
+export function collectorCost(s) { return Math.round(COEF.costs.collector * 1.45 ** s.collectors); }
+export function canAct(s, type) {
+  if (type === 'gather') return true;
+  if (type === 'collector') return s.stardust >= collectorCost(s);
+  if (type === 'form') return !s.planet && s.totalGathered >= COEF.formAt;
+  if (['warm', 'cool', 'rain', 'enrich'].includes(type)) return !!s.planet && s.stardust >= COEF.costs[type];
+  return false;
+}
+export function act(s, type, arg = null) {
+  if (!canAct(s, type)) return false;
+  s.queue.push({ type, arg });
+  s.log.push({ t: s.tick, type, arg });
+  return true;
+}
+
+function apply(s, a) {
+  const p = s.planet;
+  if (a.type === 'gather') { s.stardust += 1; s.totalGathered += 1; }
+  else if (a.type === 'collector' && s.stardust >= collectorCost(s)) { s.stardust -= collectorCost(s); s.collectors++; }
+  else if (a.type === 'form' && !p) formPlanet(s, a.arg);
+  else if (p && s.stardust >= (COEF.costs[a.type] ?? Infinity)) {
+    s.stardust -= COEF.costs[a.type];
+    if (a.type === 'warm') p.heatBias = clamp(p.heatBias + COEF.actionHeat, -COEF.heatBiasMax, COEF.heatBiasMax);
+    if (a.type === 'cool') p.heatBias = clamp(p.heatBias - COEF.actionHeat, -COEF.heatBiasMax, COEF.heatBiasMax);
+    if (a.type === 'rain') p.water = clamp(p.water + COEF.actionRain, 0, 2);
+    if (a.type === 'enrich') p.regions.forEach((r) => { r.nutrient = clamp(r.nutrient + COEF.actionEnrich, 0, 1); });
+  }
+}
+
+// ---- 惑星の誕生：えらんだ材料と集めた星屑の量で変わる（01 の最初の5分）----
+const KANA = ['ア', 'ル', 'ミ', 'ナ', 'セ', 'オ', 'リ', 'ト', 'ヴ', 'エ', 'ソ', 'ラ', 'ノ', 'キ', 'ユ', 'カ', 'シ', 'メ'];
+export const CHOICES = ['rock', 'ice', 'mystic'];
+
+export function formPlanet(s, choice) {
+  if (!CHOICES.includes(choice)) choice = 'rock';
+  const r = makeRng('planet', s.seed, choice);
+  const bonus = clamp(s.totalGathered / 800, 0, 0.6);
+  const base = {
+    rock: { mass: 1.05 + bonus, rad: 1.0, heat: 0.75, water: 0.38, co2: 0.95, n2: 0.55, fm: 0.05, mag: 0.7 },
+    ice: { mass: 0.85 + bonus, rad: 1.08, heat: 0.4, water: 0.95, co2: 0.55, n2: 0.6, fm: 0.08, mag: 0.5 },
+    mystic: { mass: 0.5 + bonus * 0.5, rad: 0.95, heat: 0.55, water: 0.62, co2: 0.7, n2: 0.4, fm: 0.65, mag: 0.3 },
+  }[choice];
+  const name = Array.from({ length: r.int(2, 3) }, () => r.pick(KANA)).join('') + (r.chance(0.3) ? 'ン' : '');
+  const p = {
+    name, choice, formedAt: s.tick,
+    mass: r3(base.mass + r.range(0, 0.2)), radius: r3(base.rad + r.range(-0.05, 0.08)),
+    luminosity: r3(r.range(0.9, 1.1)), distance: 1, internalHeat: base.heat, magnetic: base.mag,
+    oxygen: 0, co2: base.co2, nitrogen: base.n2, water: base.water, floatMineral: base.fm,
+    pollution: 0, heatBias: 0, temperature: 0, prevTemp: 0,
+    regions: REGIONS.map((g) => ({ id: g.id, name: g.name, offset: g.offset, ocean: g.ocean, temperature: 0, nutrient: g.ocean ? 0.35 : 0.2, plantBiomass: 0, plantCenter: 20 })),
+  };
+  s.planet = p;
+  s.phase = 'planet';
+  const d = derive(p);
+  p.temperature = p.prevTemp = r3(targetTemp(p, d));
+  p.regions.forEach((g) => { g.temperature = regionTemp(p, g); g.plantCenter = g.temperature; });
+  s.tempMark = p.temperature;
+  addEvent(s, 'planet', 'p0', { name, choice }, true);
+}
+
+// 派生値（D）：毎回ここから計算し、保存しない
+export function derive(p) {
+  const gravity = p.mass / (p.radius * p.radius);
+  const light = p.luminosity / (p.distance * p.distance);
+  const atmos = p.oxygen + p.co2 + p.nitrogen;
+  const pressure = atmos * gravity;
+  const T = p.temperature;
+  const retention = clamp(0.55 + 0.4 * gravity + 0.1 * p.magnetic - 0.15 * Math.max(0, T - 60) / 60, 0, 0.998);
+  const greenhouse = clamp(p.co2 * 0.9 + pressure * 0.08, 0, 3);
+  const lf = clamp((T + 12) / 14, 0, 1) * clamp((115 - T) / 25, 0, 1);
+  const liquidCover = clamp(p.water * lf, 0, 0.95);
+  const iceCover = clamp(p.water * (1 - clamp((T + 12) / 14, 0, 1)), 0, 0.95);
+  const humidity = clamp(liquidCover * clamp((T + 10) / 40, 0, 1) + 0.05, 0, 1);
+  const o2ratio = atmos > 0 ? p.oxygen / atmos : 0;
+  const area = { r3: Math.max(liquidCover, 0.001) };
+  ['r0', 'r1', 'r2'].forEach((id) => { area[id] = (1 - area.r3) / 3; });
+  return { gravity, light, atmos, pressure, retention, greenhouse, liquidCover, iceCover, humidity, o2ratio, area };
+}
+function targetTemp(p, d) {
+  return COEF.tempBase + COEF.tempLight * d.light + COEF.tempGreenhouse * d.greenhouse + COEF.tempInternal * p.internalHeat + p.heatBias;
+}
+function regionTemp(p, g) { return r3(g.ocean ? p.temperature * 0.85 + g.offset : p.temperature + g.offset); }
+
+// 適応度（03 の 4）：気温・空気・住む場所・食べ物・重力・汚れ。いちばん低い項目が「理由」
+function fitness(g, t, reg, d, p) {
+  const f = {
+    temp: clamp(1 - Math.abs(reg.temperature - g.tempCenter) / (g.tempWidth * (1 + 0.6 * g.brainPotential * (0.5 + g.cooperation))), 0, 1), // 知恵と協力で暑さ寒さをしのぐ
+    air: g.respiration === 'oxygen' ? clamp(d.o2ratio / 0.16, 0, 1) * clamp(d.pressure / 0.25, 0, 1) : clamp(0.45 + reg.nutrient * 2, 0, 1) * 0.85,
+    habitat: reg.ocean ? clamp(0.25 + 0.75 * t.aquatic, 0, 1) : clamp(1 - 0.75 * t.aquatic * (1 - Math.max(t.legs, t.buoyancy)), 0, 1),
+    food: (g.respiration === 'chemo' ? clamp(0.35 + reg.nutrient * 2.5, 0, 1) : g.diet === 'plant' ? clamp(reg.plantBiomass * 1.6, 0, 1) : 0.45 + 0.55 * clamp(reg.plantBiomass * 1.6, 0, 1)) * clamp(0.8 + 0.4 * g.brainPotential, 0, 1),
+    grav: t.buoyancy > 0.5 ? clamp(1.5 - 0.6 * d.gravity, 0, 1) : clamp(1.3 - 0.25 * d.gravity * (0.5 + t.size), 0, 1),
+    tox: 1 - clamp(p.pollution * 0.3, 0, 0.9),
+  };
+  const v = Math.sqrt(f.temp * f.air * f.habitat * (0.35 + 0.65 * f.food) * f.grav * f.tox); // 掛け算だと低くなりすぎるので平方根
+  let why = 'temp';
+  for (const k of Object.keys(f)) if (f[k] < f[why]) why = k;
+  return { v, why };
+}
+
+export function total(L) { return REGIONS.reduce((a, g) => a + (L.pops[g.id] || 0), 0); }
+const living = (s) => s.lineages.filter((L) => !L.extinct);
+
+function newLineage(s, genome, parent, pops) {
+  const id = `L${s.nextLineage++}`;
+  genome = { ...genome, dna: { ...genome.dna, seed: `${s.seed}-${id}`, parentIds: parent ? [parent.genome.dna.seed] : [] } };
+  const L = { id, parentId: parent ? parent.id : null, gen: parent ? parent.gen + 1 : 0, born: s.tick, extinct: null, genome, pops, low: 0, peak: 0, why: null };
+  s.lineages.push(L);
+  return L;
+}
+
+// ---- 1 tick（03 の 3 の 1〜8）----
+export function step(s) {
+  s.tick++;
+  const q = s.queue; s.queue = [];
+  q.forEach((a) => apply(s, a));
+  s.stardust = r3(s.stardust + s.collectors * 0.4);
+  const p = s.planet;
+  if (!p) return s;
+  const R = makeRng('sim', s.seed, s.tick);
+  let d = derive(p);
+  const alive = living(s);
+  const tr = new Map(alive.map((L) => [L.id, traits(L.genome)]));
+  const tot = new Map(alive.map((L) => [L.id, total(L)]));
+  const breathers = alive.reduce((a, L) => a + (L.genome.respiration === 'oxygen' ? tot.get(L.id) : 0), 0);
+
+  // 2. 大気と資源の収支（生成 − 消費 − 散逸。マイナスにしない）
+  const photo = p.regions.reduce((a, g) => a + g.plantBiomass * d.area[g.id], 0) * d.light * COEF.photosynthesis * (p.co2 / (p.co2 + 0.05));
+  const resp = Math.min(p.oxygen, breathers * COEF.respiration);
+  const loss = (1 - d.retention) * COEF.atmosLoss;
+  const hadO2 = d.o2ratio;
+  p.co2 = r3(Math.max(0, p.co2 + p.internalHeat * COEF.volcanism + resp + p.pollution * 0.0004 - photo) * (1 - loss));
+  p.oxygen = r3(Math.max(0, p.oxygen + photo - resp - p.oxygen * 0.0015) * (1 - loss)); // 岩が酸素を吸う
+  p.nitrogen = r3(p.nitrogen * (1 - loss * 0.5));
+  p.internalHeat = r3(Math.max(0.15, p.internalHeat * 0.99997));
+  p.pollution = r3(Math.max(0, p.pollution * 0.999));
+  p.water = r3(Math.max(0, p.water - p.water * (1 - d.retention) * 0.0008 * (p.temperature > 70 ? 3 : 1)));
+
+  // 3. 気温（目標へ少しずつ）・地域の気温
+  d = derive(p);
+  p.prevTemp = p.temperature;
+  p.temperature = r3(p.temperature + (targetTemp(p, d) - p.temperature) * COEF.tempFollow);
+  p.heatBias = r3(p.heatBias * (1 - COEF.heatBiasDecay));
+  const prevRegT = Object.fromEntries(p.regions.map((g) => [g.id, g.temperature]));
+  p.regions.forEach((g) => { g.temperature = regionTemp(p, g); });
+  d = derive(p);
+  if (Math.abs(p.temperature - s.tempMark) >= 12) { addEvent(s, 'climate', 'p0', { dir: Math.sign(p.temperature - s.tempMark), temp: Math.round(p.temperature) }, true); s.tempMark = p.temperature; }
+  if (hadO2 < 0.12 && d.o2ratio >= 0.12) addEvent(s, 'oxygen', 'p0', {}, true);
+
+  // 4. 植物（成長・枯れる・食べられる・分解して栄養にもどる）
+  const eaters = Object.fromEntries(p.regions.map((g) => [g.id, alive.reduce((a, L) => a + (L.pops[g.id] || 0) * (L.genome.diet === 'plant' ? 1 : 0.5), 0)]));
+  const bioPrev = Object.fromEntries(p.regions.map((g) => [g.id, g.plantBiomass]));
+  for (const g of p.regions) {
+    if (!alive.length && !bioPrev[g.id]) continue;
+    const near = Math.max(...NEIGHBORS[g.id].map((n) => bioPrev[n]));
+    const b = Math.max(g.plantBiomass, near * 0.02);
+    const tf = clamp(1 - Math.abs(g.temperature - g.plantCenter) / COEF.plantWidth, 0, 1);
+    const wf = g.ocean ? (d.liquidCover > 0.02 ? 1 : 0) : clamp(d.humidity * 1.6, 0, 1);
+    const grow = COEF.plantGrowth * clamp(d.light * 1.2, 0, 1) * wf * clamp(g.nutrient * 2, 0, 1) * tf * b * (1 - b);
+    const cap = (COEF.capBase + COEF.capPlants * g.plantBiomass) * d.area[g.id] * 4;
+    const graze = clamp(eaters[g.id] / Math.max(cap, 1), 0, 1) * 0.02 * g.plantBiomass;
+    const die = COEF.plantDeath * g.plantBiomass * (tf < 0.2 ? 3 : 1);
+    g.plantBiomass = r3(clamp(g.plantBiomass + grow - die - graze, 0, 1));
+    g.plantCenter = r3(g.plantCenter + (g.temperature - g.plantCenter) * COEF.plantAdapt);
+    g.nutrient = r3(clamp(g.nutrient - grow * 0.5 + die * 0.4 + p.internalHeat * 0.0012 + (g.ocean ? 0.0015 : 0.0006), 0, 1));
+  }
+
+  // 5. 個体群（適応・繁殖・死・移動）。前の tick の値を読み、次へ書く＝処理の順で結果が変わらない
+  const regTot = Object.fromEntries(p.regions.map((g) => [g.id, alive.reduce((a, L) => a + (L.pops[g.id] || 0), 0)]));
+  const next = new Map(alive.map((L) => [L.id, { ...L.pops }]));
+  for (const L of alive) {
+    const g = L.genome, t = tr.get(L.id);
+    const fit = Object.fromEntries(p.regions.map((reg) => [reg.id, fitness(g, t, reg, d, p)]));
+    let best = null;
+    for (const reg of p.regions) {
+      const P = L.pops[reg.id] || 0;
+      if (best === null || P > (L.pops[best] || 0)) best = reg.id;
+      if (P <= 0) continue;
+      const f = fit[reg.id].v;
+      const cap = (COEF.capBase + COEF.capPlants * reg.plantBiomass) * d.area[reg.id] * 4;
+      const room = Math.max(0, 1 - regTot[reg.id] / Math.max(cap, 1));
+      const births = P * g.birthRate * f * room * (1 - t.organCost * COEF.organCost) * (1 - 0.1 * g.brainPotential) * (0.9 + 0.2 * g.cooperation);
+      const shock = clamp(Math.abs(reg.temperature - prevRegT[reg.id]) * COEF.shockDeath, 0, 0.5);
+      const deaths = P * (COEF.baseDeath + COEF.misfitDeath * (1 - f) ** 2 + shock);
+      const n = next.get(L.id);
+      n[reg.id] = (n[reg.id] || 0) + births - deaths;
+      if (t.mobility > 0.2) {
+        for (const nb of NEIGHBORS[reg.id]) {
+          if (fit[nb].v > f + 0.1) { const out = P * COEF.migrate * t.mobility; n[reg.id] -= out; n[nb] = (n[nb] || 0) + out; }
+        }
+      }
+    }
+    L.why = Math.abs(p.temperature - p.prevTemp) > 1.5 ? 'shock' : fit[best].why;
+  }
+  for (const L of alive) {
+    const n = next.get(L.id);
+    for (const id of Object.keys(n)) n[id] = r3(Math.max(0, n[id]));
+    L.pops = n;
+    const T = total(L);
+    tot.set(L.id, T);
+    L.peak = Math.max(L.peak, Math.round(T));
+  }
+
+  // 6. 世代：絶滅の判定・変異と分岐・命の発生
+  for (const L of alive) {
+    if (tot.get(L.id) < 1) {
+      L.low++;
+      if (L.low >= COEF.extinctGrace) {
+        L.extinct = s.tick;
+        const others = alive.some((o) => o !== L && !o.extinct);
+        addEvent(s, 'extinct', L.id, { cause: L.why || 'compete', peak: L.peak }, L.peak >= 150 || !others);
+      }
+    } else L.low = 0;
+  }
+  if (s.tick % COEF.generation === 0) {
+    for (const L of alive) {
+      if (L.extinct || tot.get(L.id) < 15 || living(s).length >= COEF.maxLineages) continue;
+      const boost = 1 + p.pollution * 0.5;
+      if (!R.chance(COEF.speciationChance * (L.genome.mutationRate / 0.06) * boost)) continue;
+      const where = p.regions.map((g) => g.id).sort((a, b) => (L.pops[b] || 0) - (L.pops[a] || 0))[R.int(0, 1)];
+      const share = (L.pops[where] || 0) * 0.15;
+      if (share < 2) continue;
+      L.pops[where] = r3(L.pops[where] - share);
+      const child = newLineage(s, mutateGenome(L.genome, `L${s.nextLineage}`, boost), L, { [where]: r3(share) });
+      addEvent(s, 'speciation', child.id, { parent: L.id, plan: child.genome.dna.bodyPlan !== L.genome.dna.bodyPlan ? child.genome.dna.bodyPlan : '' }, false);
+    }
+  }
+  if (!living(s).length) {
+    const sea = p.regions.find((g) => g.ocean);
+    if (d.liquidCover > 0.05 && sea.temperature > -5 && sea.temperature < 75 && sea.nutrient > 0.08 && R.chance(COEF.lifeChance)) {
+      const first = !s.lineages.length;
+      newLineage(s, firstGenome(`${s.seed}-${s.tick}`, { temperature: sea.temperature, o2ratio: d.o2ratio }), null, { r3: 20 });
+      sea.plantBiomass = Math.max(sea.plantBiomass, 0.05);
+      addEvent(s, first ? 'life' : 'revival', 'p0', {}, true);
+      s.phase = s.civs.some((c) => c.state === 'alive') ? 'civ' : 'life';
+    }
+  }
+
+  // 7. 文明
+  const alive2 = living(s);
+  updateCivs(s, d, { alive: alive2, traits: new Map(alive2.map((L) => [L.id, tr.get(L.id) || traits(L.genome)])), total: new Map(alive2.map((L) => [L.id, total(L)])) });
+  s.phase = s.civs.some((c) => c.state === 'alive') ? 'civ' : alive2.length ? 'life' : 'planet';
+
+  // 8. 制約の検証（有限・マイナスなし）。古い絶滅系統は少しずつ整理
+  const bad = checkInvariants(s);
+  if (bad.length) { sanitize(s); addEvent(s, 'error', 'p0', { what: bad[0] }, false); }
+  const dead = s.lineages.filter((L) => L.extinct);
+  if (dead.length > 80) { const drop = new Set(dead.slice(0, dead.length - 80).map((L) => L.id)); s.lineages = s.lineages.filter((L) => !drop.has(L.id)); }
+  return s;
+}
+
+export function runFor(s, n) { const m = Math.min(Math.max(0, Math.floor(n)), COEF.maxCatchUp); for (let i = 0; i < m; i++) step(s); return m; }
+
+// 放置のあと：経った時間ぶん（上限あり・時計がもどっていたら進めない）
+export function catchUp(s, elapsedMs, tickMs) { return elapsedMs > 0 ? runFor(s, elapsedMs / tickMs) : 0; }
+
+// 同じ seed と操作の列から、同じ世界をもう一度
+export function replay(seed, log, ticks) {
+  const s = createUniverse(seed);
+  let i = 0;
+  while (s.tick < ticks) {
+    while (i < log.length && log[i].t === s.tick) { act(s, log[i].type, log[i].arg); i++; }
+    step(s);
+  }
+  return s;
+}
+
+const NONNEG = ['oxygen', 'co2', 'nitrogen', 'water', 'floatMineral', 'pollution', 'internalHeat'];
+export function checkInvariants(s) {
+  const bad = [];
+  if (!Number.isFinite(s.stardust) || s.stardust < 0) bad.push('stardust');
+  const p = s.planet;
+  if (!p) return bad;
+  for (const k of NONNEG) if (!Number.isFinite(p[k]) || p[k] < 0) bad.push(k);
+  if (!Number.isFinite(p.temperature)) bad.push('temperature');
+  for (const g of p.regions) for (const k of ['nutrient', 'plantBiomass']) if (!Number.isFinite(g[k]) || g[k] < 0 || g[k] > 1) bad.push(`${g.id}.${k}`);
+  for (const L of s.lineages) for (const v of Object.values(L.pops)) if (!Number.isFinite(v) || v < 0) { bad.push(`${L.id}.pops`); break; }
+  return bad;
+}
+function sanitize(s) {
+  const p = s.planet;
+  const fix = (v, lo = 0, hi = 1e9) => (Number.isFinite(v) ? clamp(v, lo, hi) : lo);
+  s.stardust = fix(s.stardust);
+  for (const k of NONNEG) p[k] = fix(p[k]);
+  p.temperature = fix(p.temperature, -150, 250);
+  p.regions.forEach((g) => { g.nutrient = fix(g.nutrient, 0, 1); g.plantBiomass = fix(g.plantBiomass, 0, 1); });
+  s.lineages.forEach((L) => { for (const k of Object.keys(L.pops)) L.pops[k] = fix(L.pops[k]); });
+}
+
+// ---- 描画やシェアに渡す形（数字の管理画面には出さない。開発者の観測とシェアの文に使う）----
+export function view(s) {
+  const p = s.planet;
+  const d = p ? derive(p) : null;
+  const alive = living(s).map((L) => ({ id: L.id, parentId: L.parentId, gen: L.gen, dna: L.genome.dna, genome: L.genome, pop: Math.round(total(L)), pops: L.pops, why: L.why, traits: traits(L.genome) })).sort((a, b) => b.pop - a.pop);
+  return {
+    tick: s.tick, phase: s.phase, stardust: Math.floor(s.stardust), collectors: s.collectors, collectorCost: collectorCost(s),
+    canForm: canAct(s, 'form'), formAt: COEF.formAt, totalGathered: s.totalGathered, costs: COEF.costs,
+    planet: p && {
+      name: p.name, choice: p.choice, age: s.tick - p.formedAt, temperature: p.temperature, gravity: d.gravity, light: d.light,
+      o2ratio: d.o2ratio, pressure: d.pressure, co2: p.co2, liquidCover: d.liquidCover, iceCover: d.iceCover, humidity: d.humidity,
+      pollution: p.pollution, floatMineral: p.floatMineral, heatBias: p.heatBias,
+      plant: p.regions.reduce((a, g) => a + g.plantBiomass * d.area[g.id], 0),
+      regions: p.regions.map((g) => ({ id: g.id, name: g.name, ocean: g.ocean, temperature: g.temperature, plant: g.plantBiomass, nutrient: g.nutrient, area: d.area[g.id] })),
+    },
+    lineages: alive,
+    extinctCount: s.lineages.filter((L) => L.extinct).length,
+    civs: s.civs.map((c) => ({ ...c })),
+    events: s.events.slice(-20).map((e) => ({ ...e, text: eventText(e) })),
+    history: s.history.map((e) => ({ ...e, text: eventText(e) })),
+  };
+}

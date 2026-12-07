@@ -1,0 +1,55 @@
+"""ボタンの文字のフォント（Stick・OFL）を、使う文字だけの小さな1ファイルに作りなおす。
+
+ボタンのことばに新しい漢字を足したときに使う（かな・カナはぜんぶ入っている）。
+  npm pack @fontsource/stick && tar -xzf fontsource-stick-*.tgz
+  pip install fonttools brotli
+  python3 tools/font_subset.py package assets/fonts/stick-hoshi.woff2 "足した漢字"
+assets/main.js の ACTIONS の label の漢字は、下の KANJI に入れておく。ライセンスは assets/fonts/OFL-Stick.txt
+"""
+import re, sys, os
+from fontTools.ttLib import TTFont
+from fontTools import subset
+from fontTools.merge import Merger
+
+KANA = ''.join(chr(c) for c in range(0x3041, 0x3097)) + ''.join(chr(c) for c in range(0x30A1, 0x30FB)) + 'ー、。・「」！？'
+KANJI = '集引寄降岩氷石温冷雨宇宙星屑'
+
+def main(pkg, out, extra=''):
+    need = {ord(c) for c in KANA + KANJI + extra}
+    css = open(os.path.join(pkg, 'index.css'), encoding='utf-8').read()
+    parts = []
+    for block in re.findall(r'@font-face\s*{(.*?)}', css, re.S):
+        m = re.search(r"url\(\./files/([^)]+?\.woff2)\)", block)
+        u = re.search(r'unicode-range:\s*([^;]+);', block)
+        if not m or not u:
+            continue
+        cps = set()
+        for part in u.group(1).split(','):
+            a, _, b = part.strip()[2:].partition('-')
+            cps |= set(range(int(a, 16), int(b or a, 16) + 1))
+        hit = cps & need
+        if not hit:
+            continue
+        f = TTFont(os.path.join(pkg, 'files', m.group(1)))
+        f.flavor = None
+        opt = subset.Options()
+        opt.layout_features = ['*']
+        opt.notdef_outline = True
+        opt.name_IDs = ['*']
+        s = subset.Subsetter(opt)
+        s.populate(unicodes=sorted(hit))
+        s.subset(f)
+        p = f'{out}.part{len(parts)}.ttf'
+        f.save(p)
+        parts.append(p)
+    merged = Merger().merge(parts)
+    merged.flavor = 'woff2'
+    merged.save(out)
+    for p in parts:
+        os.remove(p)
+    cmap = TTFont(out).getBestCmap()
+    missing = ''.join(chr(c) for c in sorted(need) if c not in cmap)
+    print(f'{out}: {os.path.getsize(out)} bytes' + (f' / フォントにない文字: {missing}' if missing else ''))
+
+if __name__ == '__main__':
+    main(sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else '')

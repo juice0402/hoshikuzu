@@ -1,16 +1,38 @@
 # 地図（どこに何があるか）
 
+出口は index.html＋assets/（D）。いまは src/ をそのまま読む（工房に出す前に、まとめる形を決める）。
+
 | 場所 | 中身 |
 | --- | --- |
-| index.html | 遊ぶ人が開く画面（いまは「暗い宇宙に光と集める」の芽だけ） |
-| assets/main.js | index.html の動き（星屑の数・光の育ち・粒子・localStorage の hoshikuzu.v1） |
+| index.html | 遊ぶ人が開く画面（スマホ縦持ちが基本・横持ちは「縦にしてね」の絵だけ）。数字は出さない（年数・星屑の数・かかる量）。ボタンと知らせの見た目（CSS）：枠なしの1行（小さな絵＋ことば＋光の線）・左のはしをそろえた1列・右から左へすっと入る・光が線を左へ走りぬける・線は半透明でキラキラ揺らぐ・足りない間は線に光が右からたまる |
+| assets/main.js | 最初の5分と観測の窓：セーブ hoshikuzu.v1（前の {dust, auto} から移しかえ）・180×320 の画面を整数倍・画面のふち（縦長のスマホであまる所）も宇宙か船の壁でうめる（drawEdge）・ボタンの大きさと場所もそれに合わせる（--ip など）・場面ごとに出すボタン（buttons）・宇宙ではどこをさわっても集める・tick を1秒に1（生まれたての星は5倍）・放置の追いつき |
+| assets/fonts/ | ボタンの文字 Stick（OFL・stick-hoshi.woff2＝かな・カナ全部＋使う漢字だけ・17KB）と OFL-Stick.txt。漢字を足したら tools/font_subset.py で作りなおす |
+| src/view/ui.js | makeDock（ボタンの行：場所・たまり具合・入る／帰る・光の筋 sweep）・makeToast（できごとを絵だけで）・eventIcon |
+| src/view/icons.js | ボタンと知らせのドット絵 16×16（集める・磁石・降りる・宇宙へ・太陽・雪・雨・岩・氷・ふしぎな石・惑星・芽・家ほか） |
 | src/core/rng.js | seed つきの乱数 makeRng(...keys)・clamp |
-| src/art/palette.js | 色の役わり ROLE（輪郭・影・主・明・差し・発光・目）と makePalette |
-| src/art/creature.js | 生き物の DNA（randomDNA・mutate）・32×32 の描画 drawCreature・検査 inspect |
-| lab/ | Phase A ドット絵ラボ（seed から100体・親子の世代くらべ・破綻の数） |
-| tests/ | node --test（同じ seed で同じ姿・400体の破綻なし・親子の面影） |
+| src/art/palette.js | 色の役わり ROLE と makePalette |
+| src/art/creature.js | 生き物 32×32：randomDNA・mutate・drawCreature(dna, frame)・FRAMES・motionOf・isGrounded・inspect（島・枠切れ・足もと）。体型6つ・頭の形4つ・ヒレ・角・多腕 |
+| src/art/creature-plans.js | 体型ごとの描き方と4こまの動き（walk・crawl・float・sway・pulse） |
+| src/art/raster.js | 大きさを選べる描く道具・inspectPixels（島・透過の穴） |
+| src/art/plant.js | 植物 16×16：randomPlant(seed, env)・drawPlant(dna, frame) |
+| src/art/building.js | 建物 64×64：makeCulture（文明ごとの素材・色）・randomBuilding・drawBuilding |
+| src/sim/params.js | パラメータの辞書（02 の最小セット）・仮の係数 COEF・地域4つ |
+| src/sim/world.js | シミュレーション：createUniverse・act（操作は次の tick に入る・log に残る）・step（03 の 3 の 1〜8）・runFor・catchUp・replay・checkInvariants・view |
+| src/sim/genome.js | 系統のゲノム（見た目の DNA＋耐性・呼吸・食性・脳・協調・共生）・mutateGenome・traits（派生値） |
+| src/sim/civ.js | 文明：成り立つ条件・手のかわりの手段・浮く町の条件・技術・汚れ・遺跡 |
+| src/sim/events.js | できごと（主なものは history に）・eventText（短い日本語） |
+| src/view/pixels.js | 低い解像度の画面に置く道具（blit・hsl・present） |
+| src/view/planet.js | 宇宙から見た惑星（陸と海・氷・雲・植物の色・空気のふち・町あかり） |
+| src/view/scene.js | 観測船の窓：空 → 山 → 地面と水 → 建物 → 植物 → 生き物 → 窓枠 |
+| lab/index.html・lab.js | ドット絵ラボ（生き物100体と親子・動き・建物・植物・ならべる） |
+| lab/sim.html・sim.js | シミュレーションラボ（時間倍率・推移・地域・系統と死因・文明・操作の記録） |
+| tests/ | node --test：creature（絵）・world（建物と植物）・sim（再現・非負・寒冷化の選択・絶滅と再生・手なしの文明・浮く町・遺跡） |
+
+## 係数の目安（仮・試して直す）
+- 1 tick ＝ 画面の「1万年」。惑星は星屑を150集めるとえらべる。命は誕生から1分ほど、町はおよそ 1〜3万 tick
+- 係数はぜんぶ src/sim/params.js の COEF。表示の色は src/view/
 
 ## 次（05 のロードマップ）
-- Phase A の残り：64×64 の建築（BuildingDNA）・16×16 の植物・体型と器官の種類をふやす・歩く／浮く動き
-- Phase B：最小のシミュレーション（02 の 4 の最小セット）・時間倍率・操作ログ
-- 公開の形：src/ を assets/ にまとめるか（工房の取りこみの前に決める）
+- Phase C の手ざわり：実機で最初の5分を見て時間を直す・音
+- Phase D：天気・季節・夜・泳ぐ動き・特殊建築 128×128・遺跡の絵
+- Phase E：シェア画像（惑星名・景色・経過時間・特徴・歴史の短文）・設定・音量

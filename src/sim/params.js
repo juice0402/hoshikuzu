@@ -1,0 +1,66 @@
+// パラメータの辞書（02 の 4 の最小セット）と仮の係数（03 の 4）。係数は試作で直す前提の「おすすめ」
+// 凡例：F 固有値・S 変動状態・G 遺伝・D 派生・T 閾値。scope は保存の単位（planet / region / lineage / civ / universe）
+export const RULE_VERSION = 1;
+export const SCHEMA_VERSION = 1;
+
+export const PARAMS = [
+  { id: 'A01', key: 'mass', name: '質量', kind: 'F', scope: 'planet', min: 0.3, max: 3 },
+  { id: 'A02', key: 'radius', name: '半径', kind: 'F', scope: 'planet', min: 0.4, max: 2 },
+  { id: 'A03', key: 'gravity', name: '重力', kind: 'D', scope: 'planet', min: 0.1, max: 4 },
+  { id: 'C08', key: 'light', name: '地表光量', kind: 'D', scope: 'planet', min: 0, max: 2 },
+  { id: 'C01', key: 'temperature', name: '平均気温', kind: 'S', scope: 'planet', min: -150, max: 250 },
+  { id: 'B02', key: 'oxygen', name: '酸素量', kind: 'S', scope: 'planet', min: 0, max: 5 },
+  { id: 'B04', key: 'carbonDioxide', name: '二酸化炭素量', kind: 'S', scope: 'planet', min: 0, max: 5 },
+  { id: 'B01', key: 'atmosMass', name: '大気総量', kind: 'D', scope: 'planet', min: 0, max: 10 },
+  { id: 'E04', key: 'water', name: '水資源', kind: 'S', scope: 'planet', min: 0, max: 2 },
+  { id: 'D01', key: 'liquidCover', name: '液体被覆率', kind: 'D', scope: 'planet', min: 0, max: 0.95 },
+  { id: 'E09', key: 'nutrient', name: '栄養塩', kind: 'S', scope: 'region', min: 0, max: 1 },
+  { id: 'F01', key: 'plantBiomass', name: '植物量', kind: 'S', scope: 'region', min: 0, max: 1 },
+  { id: 'E06', key: 'floatMineral', name: '浮遊鉱石', kind: 'S', scope: 'planet', min: 0, max: 1 },
+  { id: 'H01', key: 'population', name: '個体群数', kind: 'S', scope: 'lineage', min: 0, max: 1e7 },
+  { id: 'H02', key: 'birthRate', name: '繁殖速度', kind: 'G', scope: 'lineage', min: 0.02, max: 0.3 },
+  { id: 'H16', key: 'fitness', name: '適応度', kind: 'D', scope: 'lineage', min: 0, max: 1 },
+  { id: 'H17', key: 'mutationRate', name: '変異率', kind: 'G', scope: 'lineage', min: 0.01, max: 0.3 },
+  { id: 'G01', key: 'bodyPlan', name: '基本体型', kind: 'G', scope: 'lineage' },
+  { id: 'G07', key: 'armDevelopment', name: '腕発達度', kind: 'G', scope: 'lineage', min: 0, max: 1 },
+  { id: 'G09', key: 'legDevelopment', name: '脚発達度', kind: 'G', scope: 'lineage', min: 0, max: 1 },
+  { id: 'G05', key: 'brainPotential', name: '脳発達度', kind: 'G', scope: 'lineage', min: 0, max: 1 },
+  { id: 'G19', key: 'respiration', name: '呼吸方式', kind: 'G', scope: 'lineage', values: ['oxygen', 'chemo'] },
+  { id: 'H04', key: 'diet', name: '食性', kind: 'G', scope: 'lineage', values: ['plant', 'omni'] },
+  { id: 'I05', key: 'cooperation', name: '協調', kind: 'G', scope: 'lineage', min: 0, max: 1 },
+  { id: 'I14', key: 'knowledge', name: '知識蓄積', kind: 'S', scope: 'civ', min: 0, max: 1e9 },
+  { id: 'J03', key: 'techLevel', name: '技術蓄積', kind: 'S', scope: 'civ', min: 0, max: 6 },
+  { id: 'J07', key: 'material', name: '建材傾向', kind: 'G', scope: 'civ' },
+  { id: 'J18', key: 'pollution', name: '汚染量', kind: 'S', scope: 'planet', min: 0, max: 5 },
+  { id: 'E20', key: 'creationEnergy', name: '創造エネルギー（星屑）', kind: 'S', scope: 'universe', min: 0, max: 1e12 },
+  // 閉じた最小モデルのために足したもの
+  { id: 'H11', key: 'tempCenter', name: '快適な気温（耐寒・耐熱）', kind: 'G', scope: 'lineage', min: -80, max: 150 },
+  { id: 'H10', key: 'tempWidth', name: '耐えられる気温の幅', kind: 'G', scope: 'lineage', min: 8, max: 60 },
+  { id: 'F18', key: 'symbiosis', name: '共生能力', kind: 'G', scope: 'lineage', min: 0, max: 1 },
+  { id: 'A12', key: 'internalHeat', name: '内部熱', kind: 'S', scope: 'planet', min: 0, max: 1 },
+  { id: 'I15', key: 'sapience', name: '知性成立度', kind: 'D', scope: 'lineage', min: 0, max: 1 },
+  { id: 'G27', key: 'manipulation', name: '物体操作能力', kind: 'D', scope: 'lineage', min: 0, max: 1 },
+];
+
+// 仮の係数（おすすめ）。1 tick ＝ ゲームの中の「1期」
+export const COEF = {
+  tempBase: -80, tempLight: 85, tempGreenhouse: 30, tempInternal: 8, tempFollow: 0.04,
+  heatBiasMax: 45, heatBiasDecay: 0.004, actionHeat: 7, actionRain: 0.06, actionEnrich: 0.15,
+  photosynthesis: 0.004, respiration: 0.0000025, volcanism: 0.0006, atmosLoss: 0.0012,
+  plantGrowth: 0.09, plantDeath: 0.012, plantAdapt: 0.01, plantWidth: 38,
+  baseDeath: 0.03, misfitDeath: 0.15, shockDeath: 0.06, migrate: 0.02,
+  capBase: 120, capPlants: 1400, organCost: 0.035,
+  generation: 12, speciationChance: 0.18, maxLineages: 24, extinctGrace: 6,
+  lifeChance: 0.03, civSapience: 0.5, civPopulation: 150, civTicks: 30,
+  pollutionRate: 0.00035, maxCatchUp: 6000,
+  costs: { warm: 25, cool: 25, rain: 30, enrich: 30, collector: 20 },
+  formAt: 150,
+};
+
+export const REGIONS = [
+  { id: 'r0', name: '極地', offset: -32, ocean: false },
+  { id: 'r1', name: '温帯', offset: 0, ocean: false },
+  { id: 'r2', name: '赤道', offset: 14, ocean: false },
+  { id: 'r3', name: '海', offset: -3, ocean: true },
+];
+export const NEIGHBORS = { r0: ['r1', 'r3'], r1: ['r0', 'r2', 'r3'], r2: ['r1', 'r3'], r3: ['r0', 'r1', 'r2'] };

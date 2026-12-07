@@ -1,0 +1,77 @@
+// ボタンとできごとの小さなドット絵（16×16 の中にまんなか寄せ）。文字が読めなくても形で分かるように
+// 1文字＝1ピクセル。'.' は透明。光は左上
+const C = {
+  w: [240, 244, 255], s: [196, 208, 255], y: [255, 214, 90], o: [255, 150, 60], r: [220, 84, 64],
+  b: [168, 220, 255], B: [84, 144, 228], c: [128, 232, 240], g: [156, 158, 176], G: [92, 94, 112], k: [34, 38, 62],
+  p: [176, 120, 255], P: [104, 60, 178], m: [244, 186, 255], n: [112, 212, 124], N: [58, 140, 82], e: [156, 112, 80],
+};
+
+export const ICONS = {
+  gather: [ // 集める：まわりの粒がまんなかの光へ
+    '................', '.s............s.', '..s..........s..', '...s...w....s...', '.......w........', '......wyw.......',
+    '...wwwyyywww....', '......wyw.......', '.......w........', '...s...w....s...', '..s..........s..', '.s............s.',
+  ],
+  collector: [ // 引き寄せる：磁石と、すいよせられる粒（どこの国でも「引きつける」の形）
+    '.s....s....s.', '...s.....s...', '.............', '.ww.......ww.', '.ww.......ww.', '.or.......or.',
+    '.or.......or.', '.or.......or.', '.orr.....rrr.', '..orr...rrr..', '...orrrrrr...', '....rrrrr....',
+  ],
+  down: [ // 降りる：星へ向かう下の矢印
+    '......ww......', '......ww......', '......ww......', '...wwwwwwww...', '....wwwwww....', '.....wwww.....', '......ww......',
+    '..............', '.....BBBB.....', '...BBnnBBBB...', '.BBBBBnnBBBBB.', 'BBBnnBBBBBnnBB',
+  ],
+  back: [ // 宇宙へ：星から上の矢印
+    '......ww......', '.....wwww.....', '....wwwwww....', '...wwwwwwww...', '......ww...s..', '.s....ww......', '......ww......',
+    '..............', '.....BBBB.....', '...BBnnBBBB...', '.BBBBBnnBBBBB.', 'BBBnnBBBBBnnBB',
+  ],
+  warm: [ // 温める：太陽
+    '.......y.......', '..y....y....y..', '...y.......y...', '.....ooooo.....', '....oyyyyyo....', '...oyyyyyyyo...', 'yy.oyyyyyyyo.yy',
+    '...oyyyyyyyo...', '....oyyyyyo....', '.....ooooo.....', '...y.......y...', '..y....y....y..', '.......y.......',
+  ],
+  cool: [ // 冷やす：雪の結晶
+    '......b......', '..b..bbb..b..', '...b..b..b...', '....b.b.b....', 'b....bwb....b', 'bbbbbwwwbbbbb',
+    'b....bwb....b', '....b.b.b....', '...b..b..b...', '..b..bbb..b..', '......b......',
+  ],
+  rain: [ // 雨：雲としずく
+    '....wwww......', '...wwwwwww....', '.wwwwwwwwwwww.', 'wwwwwwwwwwwwww', 'wwwwwwwwwwwwww', '.gggggggggggg.',
+    '..............', '..b...b...b...', '.b...b...b....', '..............', '...b...b...b..', '..b...b...b...',
+  ],
+  rock: [ // 岩
+    '....GGGG......', '...GgggGGG....', '..GgwggggGG...', '.GgwgggggggG..', '.GggggggggggG.',
+    'GgggggggGgggGG', 'GggggggGggggGG', 'GgggggGgggggGG', '.GGGGGGGGGGGG.',
+  ],
+  ice: [ // 氷
+    '.bbbbbbbbbbbb.', 'bwwbbbbbbbbbbB', 'bwbbbbbbbbbbbB', 'bbbbbbbbbwbbbB', 'bbbbbbbbwbbbbB',
+    'bbbbbbbbbbbbbB', 'bbbwbbbbbbbbbB', 'bbwbbbbbbbbbbB', 'bbbbbbbbbbbbBB', '.BBBBBBBBBBBB.',
+  ],
+  mystic: [ // ふしぎな石：光る紫の石
+    '......pp......', 'm....pmmP.....', '....pmmpPP....', '...pmmppPPP..m', '..pmppppPPPP..',
+    '..pppppPPPPP..', '...pppPPPPP...', '....ppPPPP....', '.m...pPPP.....', '......PP......',
+  ],
+  // ---- できごとの知らせ ----
+  planet: ['....BBBB....', '..BBnnBBBB..', '.BBBBnnBBBB.', 'wwBnnBBBBBww', '.BBBBBBnnBB.', '..BBBBBBBB..', '....BBBB....'],
+  sprout: ['......nn..', '.nn..nnnn.', 'nnnn.nnN..', '.nNn.nN...', '...NnN....', '....N.....', '....N.....', '.eeeeeee..', 'eeeeeeeee.'],
+  gone: ['...gggg...', '..gggggg..', '.ggkggkgg.', '.gggggggg.', '.gggggggg.', '.g.g..g.g.'],
+  house: ['.....o.....', '....ooo....', '...ooooo...', '..ooooooo..', '.ooooooooo.', 'ooooooooooo', '.wwwwwwwww.', '.wwyywwkkw.', '.wwyywwkkw.', '.wwwwwwkkw.'],
+  float: ['...wwww...', '...wkkw...', '.nnnnnnnn.', 'eeeeeeeeee', '.eeeeeeee.', '..eeeeee..', '...eeee...', '....ee....', '..........', '..s....s..'],
+  ruin: ['..G.......', '.GgG...G..', '.GgG..GgG.', '.GgG..GgG.', '.GgG..GgG.', '.GgG..GgG.', 'GGGGGGGGGG'],
+  bubble: ['......bb..', '.....b..b.', '.....b..b.', '......bb..', '.bbb......', 'b...b.....', 'b...b..b..', 'b...b.b.b.', '.bbb...b..'],
+  // 横持ちのとき：縦にしてね（スマホの形）
+  turn: ['.gggggggg.', 'gGGGGGGGGg', 'gGbbbbbbGg', 'gGbbbbbbGg', 'gGbbbbbbGg', 'gGbbbbbbGg', 'gGbbbbbbGg', 'gGbbbbbbGg',
+    'gGbbbbbbGg', 'gGbbbbbbGg', 'gGbbbbbbGg', 'gGGGGGGGGg', 'gGGGwwGGGg', '.gggggggg.'],
+};
+ICONS.spark = ICONS.gather;
+
+// canvas（16×16）に描く。dim のときは色をうすく
+export function drawIcon(cv, key, dim = false) {
+  const rows = ICONS[key] || ICONS.gather;
+  const ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const h = rows.length, w = rows[0].length, x0 = Math.floor((cv.width - w) / 2), y0 = Math.floor((cv.height - h) / 2);
+  rows.forEach((row, y) => [...row].forEach((ch, x) => {
+    const c = C[ch];
+    if (!c) return;
+    const k = dim ? (v) => Math.round(v * 0.45 + 40) : (v) => v;
+    ctx.fillStyle = `rgb(${k(c[0])},${k(c[1])},${k(c[2])})`;
+    ctx.fillRect(x0 + x, y0 + y, 1, 1);
+  }));
+}

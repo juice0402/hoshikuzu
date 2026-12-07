@@ -7,30 +7,67 @@
 <style>
   :root { color-scheme: dark; }
   body { margin: 0; background: #0b0d16; color: #d8dcf0; font: 14px/1.6 system-ui, sans-serif; }
-  header { position: sticky; top: 0; background: #0b0d16ee; padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border-bottom: 1px solid #22263a; }
+  header { position: sticky; top: 0; z-index: 2; background: #0b0d16ee; padding: 10px 16px 0; border-bottom: 1px solid #22263a; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   input, select, button { font: inherit; background: #1a1e2e; color: inherit; border: 1px solid #333a55; border-radius: 6px; padding: 4px 8px; }
-  main { padding: 12px 16px; }
+  nav { display: flex; gap: 2px; margin-top: 8px; overflow-x: auto; }
+  nav button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 6px 10px; color: #8a90ad; white-space: nowrap; }
+  nav button[aria-selected="true"] { color: #f3f4ff; border-bottom-color: #7fa8ff; }
+  main { padding: 12px 16px 40px; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; }
-  .cell { background: #141827; border-radius: 6px; padding: 4px; text-align: center; cursor: pointer; }
-  .cell canvas { image-rendering: pixelated; width: 96px; height: 96px; }
-  .cell small { display: block; color: #8a90ad; font-size: 11px; }
+  .grid.wide { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+  .cell { background: #141827; border-radius: 6px; padding: 4px; text-align: center; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+  .cell canvas { image-rendering: pixelated; }
+  .cell small { display: block; color: #8a90ad; font-size: 11px; line-height: 1.4; }
   .bad { outline: 2px solid #e5484d; }
   h2 { font-size: 15px; margin: 20px 0 8px; }
+  h3 { font-size: 13px; margin: 16px 0 6px; color: #b9bfdc; font-weight: 600; }
   .row { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; }
+  .note { color: #8a90ad; font-size: 12px; margin: 0 0 10px; }
+  .swatch { display: inline-block; width: 12px; height: 12px; vertical-align: -2px; margin-right: 2px; border-radius: 2px; }
+  #scene { width: 100%; image-rendering: pixelated; background: #05060c; border-radius: 6px; display: block; }
 </style>
 </head>
 <body>
 <header>
-  <strong>ドット絵ラボ</strong>
-  <label>seed <input id="seed" value="hoshi" size="8"></label>
-  <label>大きさ <select id="scale"><option value="2">2倍</option><option value="3" selected>3倍</option><option value="4">4倍</option><option value="1">原寸</option></select></label>
-  <button id="go">100体つくる</button>
-  <span id="stat"></span>
+  <div class="bar">
+    <strong>ドット絵ラボ</strong>
+    <label>seed <input id="seed" value="hoshi" size="8"></label>
+    <label>大きさ <select id="scale"><option value="2">2倍</option><option value="3" selected>3倍</option><option value="4">4倍</option><option value="1">原寸</option></select></label>
+    <button id="go">作りなおす</button>
+    <span id="stat"></span>
+    <a href="sim.html" style="color:#7fa8ff">シミュレーションラボへ</a>
+  </div>
+  <nav id="tabs">
+    <button data-tab="creature" aria-selected="true">生き物</button>
+    <button data-tab="motion">動き</button>
+    <button data-tab="building">建物</button>
+    <button data-tab="plant">植物</button>
+    <button data-tab="scene">ならべる</button>
+  </nav>
 </header>
 <main>
-  <div id="grid" class="grid"></div>
-  <h2>親子の世代（いちばん上の1体を押すと、その子と孫）</h2>
-  <div id="family"></div>
+  <section id="tab-creature">
+    <div id="grid" class="grid"></div>
+    <h2>親子の世代（上の100体のどれかを押すと、その子と孫）</h2>
+    <div id="family"></div>
+  </section>
+  <section id="tab-motion" hidden>
+    <p class="note">体型ごとの4こまの動き（歩く・はう・ただよう・ゆれる・光る）</p>
+    <div id="motion"></div>
+  </section>
+  <section id="tab-building" hidden>
+    <p class="note">1つの文明は素材・色・窓・飾りが同じ。役目ごとに形が変わる</p>
+    <div id="buildings"></div>
+  </section>
+  <section id="tab-plant" hidden>
+    <p class="note">16×16。下の段は惑星の色に寄せたもの</p>
+    <div id="plants"></div>
+  </section>
+  <section id="tab-scene" hidden>
+    <p class="note">1つの文明の建物・植物・生き物を、原寸の比のまま地面にならべた絵（4倍）</p>
+    <canvas id="scene"></canvas>
+  </section>
 </main>
 <script type="module" src="./lab.js"></script>
 </body>
