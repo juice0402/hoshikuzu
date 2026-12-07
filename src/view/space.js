@@ -152,7 +152,7 @@ function drawDust(b, sp, g, t, collapse, tint) {
     const p = sp.dust[i], r = rc * 1.5 + p.u * outer, w = 0.7 * (12 / Math.max(4, r)) ** 1.5, a = p.a + t * w;
     const x = Math.cos(a) * r, y = Math.sin(a) * r * 0.32 + p.j;
     const k = p.u, c0 = k < 0.35 ? mix([255, 230, 176], [246, 156, 128], k / 0.35) : mix([246, 156, 128], [140, 136, 236], Math.min(1, (k - 0.35) / 0.5));
-    const col = tint ? mix(c0, tint, 0.55) : c0;
+    const col = tint ? mix(c0, tint, 0.8) : c0;
     (Math.sin(a) < 0 ? back : front).push([cx + x * ca - y * sa, cy + x * sa + y * ca, col, p.b * (0.7 + 0.5 * (1 - k))]);
   }
   for (const [x, y, c, a] of back) add(b, x, y, c, a);
