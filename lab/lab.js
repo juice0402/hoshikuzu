@@ -1,36 +1,56 @@
-// Phase A ドット絵ラボ（05 の 2）：seed から100体・親子の世代くらべ
-import { randomDNA, mutate, drawCreature, inspect, SIZE } from '../src/art/creature.js';
+// Phase A ドット絵ラボ（05 の 2）：生き物100体と親子・4こまの動き・文明ごとの建物・植物・ならべた景色
+import { randomDNA, mutate, drawCreature, inspect, SIZE, FRAMES, motionOf, BODY_PLANS } from '../src/art/creature.js';
+import { makeCulture, randomBuilding, drawBuilding, B_SIZE, FUNCTIONS } from '../src/art/building.js';
+import { randomPlant, drawPlant, P_SIZE, PLANT_FORMS } from '../src/art/plant.js';
+import { inspectPixels } from '../src/art/raster.js';
 
 const $ = (id) => document.getElementById(id);
+const scale = () => Number($('scale').value);
+const seedBase = () => $('seed').value || 'hoshi';
+const NAMES = {
+  biped: '二足', quad: '四足', blob: '軟体', floater: '浮遊', plantoid: '植物状', crystal: '結晶',
+  walk: '歩く', crawl: 'はう', float: 'ただよう', sway: 'ゆれる', pulse: '光る',
+  home: '住まい', store: '倉', shrine: '祈りの塔', workshop: '工房', power: '発電', tower: '見張り',
+};
+const jp = (k) => NAMES[k] || k;
 
-function canvasFor(dna) {
-  const { pixels, palette } = drawCreature(dna);
-  const c = document.createElement('canvas');
-  c.width = SIZE; c.height = SIZE;
+// 色の役わりの配列 → canvas（整数倍・補間なし）
+function paint(c, pixels, palette, px) {
+  const n = pixels.length;
+  if (c.width !== n) { c.width = n; c.height = n; }
   const ctx = c.getContext('2d');
-  const img = ctx.createImageData(SIZE, SIZE);
-  for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
+  const img = ctx.createImageData(n, n);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     const col = palette[pixels[y][x]];
     if (!col) continue;
-    const i = (y * SIZE + x) * 4;
+    const i = (y * n + x) * 4;
     img.data[i] = col[0]; img.data[i + 1] = col[1]; img.data[i + 2] = col[2]; img.data[i + 3] = 255;
   }
   ctx.putImageData(img, 0, 0);
-  const s = Number($('scale').value) * SIZE;
-  c.style.width = c.style.height = `${s}px`;
-  return { canvas: c, check: inspect(pixels) };
+  c.style.width = c.style.height = `${px}px`;
+  return c;
 }
 
-function cell(dna, onClick) {
+function cell(label, pixels, palette, px, ok, onClick) {
   const d = document.createElement('div');
   d.className = 'cell';
-  const { canvas, check } = canvasFor(dna);
-  if (!check.ok) d.classList.add('bad');
+  if (!ok) d.classList.add('bad');
+  const c = paint(document.createElement('canvas'), pixels, palette, px);
   const s = document.createElement('small');
-  s.textContent = `${dna.bodyPlan} ${dna.seed}`;
-  d.append(canvas, s);
-  if (onClick) d.onclick = () => onClick(dna);
-  return { el: d, ok: check.ok };
+  s.textContent = label;
+  d.append(c, s);
+  if (onClick) d.onclick = () => onClick();
+  return d;
+}
+
+let bad = { creature: 0, building: 0, plant: 0 };
+const showStat = () => { $('stat').textContent = `破綻 生き物${bad.creature}・建物${bad.building}・植物${bad.plant}`; };
+
+// ---- 生き物 ----
+function creatureCell(dna, onClick) {
+  const { pixels, palette } = drawCreature(dna, 0);
+  const ok = inspect(pixels).ok;
+  return { el: cell(`${jp(dna.bodyPlan)} ${dna.seed}`, pixels, palette, SIZE * scale(), ok, onClick), ok };
 }
 
 function family(root) {
@@ -40,26 +60,161 @@ function family(root) {
   for (let g = 0; g < 3; g++) {
     const row = document.createElement('div');
     row.className = 'row';
-    gen.forEach((d) => row.append(cell(d).el));
+    gen.forEach((d) => row.append(creatureCell(d).el));
     box.append(row);
     gen = gen.flatMap((d) => [1, 2, 3].map((k) => mutate(d, k))).slice(0, 9);
   }
 }
 
-function run() {
-  const base = $('seed').value || 'hoshi';
+function runCreatures() {
   const grid = $('grid');
   grid.textContent = '';
-  let bad = 0;
+  bad.creature = 0;
   for (let i = 0; i < 100; i++) {
-    const { el, ok } = cell(randomDNA(`${base}-${i}`), family);
-    if (!ok) bad++;
+    const dna = randomDNA(`${seedBase()}-${i}`);
+    const { el, ok } = creatureCell(dna, () => { family(dna); $('family').scrollIntoView({ behavior: 'smooth' }); });
+    if (!ok) bad.creature++;
     grid.append(el);
   }
-  $('stat').textContent = `破綻 ${bad} / 100`;
-  family(randomDNA(`${base}-0`));
+  family(randomDNA(`${seedBase()}-0`));
 }
 
-$('go').onclick = run;
-$('scale').onchange = run;
-run();
+// ---- 動き（体型ごとに4体・4こまをくり返す）----
+let anim = [];
+function runMotion() {
+  const box = $('motion');
+  box.textContent = '';
+  anim = [];
+  const byPlan = Object.fromEntries(BODY_PLANS.map((p) => [p, []]));
+  for (let i = 0; i < 400 && Object.values(byPlan).some((a) => a.length < 4); i++) {
+    const d = randomDNA(`${seedBase()}-m${i}`);
+    if (byPlan[d.bodyPlan] && byPlan[d.bodyPlan].length < 4) byPlan[d.bodyPlan].push(d);
+  }
+  for (const plan of BODY_PLANS) {
+    const h = document.createElement('h3');
+    h.textContent = `${jp(plan)}（${jp(motionOf(byPlan[plan][0] || randomDNA(plan)))}）`;
+    const row = document.createElement('div');
+    row.className = 'grid';
+    for (const dna of byPlan[plan]) {
+      const { pixels, palette } = drawCreature(dna, 0);
+      const el = cell(dna.seed, pixels, palette, SIZE * scale(), true);
+      anim.push({ kind: 'creature', dna, canvas: el.querySelector('canvas'), cell: el });
+      row.append(el);
+    }
+    box.append(h, row);
+  }
+}
+
+// ---- 建物（4つの文明 × 役目ごと）----
+function runBuildings() {
+  const box = $('buildings');
+  box.textContent = '';
+  bad.building = 0;
+  const px = B_SIZE * Math.max(1, scale() - 1);
+  for (let k = 0; k < 4; k++) {
+    const cul = makeCulture(`${seedBase()}-c${k}`);
+    const h = document.createElement('h3');
+    h.textContent = `文明 ${k + 1}：${cul.material}${cul.floatTech ? '・浮く技術あり' : ''}${cul.hands === false ? '・手なし' : ''}`;
+    const row = document.createElement('div');
+    row.className = 'grid wide';
+    for (let i = 0; i < 8; i++) {
+      const b = randomBuilding(cul, i < FUNCTIONS.length ? `${FUNCTIONS[i]}` : `x${i}`);
+      const { pixels, palette } = drawBuilding(b, cul);
+      const ok = inspectPixels(pixels).ok;
+      if (!ok) bad.building++;
+      row.append(cell(`${(b.functionTags || []).map(jp).join('・')} ${b.foundation}`, pixels, palette, px, ok));
+    }
+    box.append(h, row);
+  }
+}
+
+// ---- 植物（形ごと＋惑星の色に寄せた段）----
+function runPlants() {
+  const box = $('plants');
+  box.textContent = '';
+  bad.plant = 0;
+  const px = P_SIZE * scale() * 2;
+  const rows = [['形ごと', {}], ['赤い惑星', { hue: 10 }], ['青い惑星', { hue: 200 }], ['紫の惑星', { hue: 280 }]];
+  for (const [title, env] of rows) {
+    const h = document.createElement('h3');
+    h.textContent = title;
+    const row = document.createElement('div');
+    row.className = 'grid';
+    for (let i = 0; i < 14; i++) {
+      const dna = randomPlant(`${seedBase()}-p${title}${i}`, env);
+      const { pixels, palette } = drawPlant(dna, 0);
+      const ok = inspectPixels(pixels).ok;
+      if (!ok) bad.plant++;
+      const el = cell(`${dna.form}`, pixels, palette, px, ok);
+      anim.push({ kind: 'plant', dna, canvas: el.querySelector('canvas'), cell: el });
+      row.append(el);
+    }
+    box.append(h, row);
+  }
+  void PLANT_FORMS;
+}
+
+// ---- ならべる：1つの文明の町（原寸の比のまま）----
+function runScene() {
+  const W = 320, H = 120, ground = 104;
+  const c = $('scene');
+  c.width = W; c.height = H;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#0d1226'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#2a2f45'; ctx.fillRect(0, ground, W, H - ground);
+  const cul = makeCulture(`${seedBase()}-c0`);
+  const blit = (pixels, palette, x, y) => {
+    for (let yy = 0; yy < pixels.length; yy++) for (let xx = 0; xx < pixels.length; xx++) {
+      const col = palette[pixels[yy][xx]];
+      if (col) { ctx.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`; ctx.fillRect(x + xx, y + yy, 1, 1); }
+    }
+  };
+  for (let i = 0; i < 4; i++) {
+    const b = randomBuilding(cul, `scene${i}`);
+    const { pixels, palette } = drawBuilding(b, cul);
+    blit(pixels, palette, 8 + i * 76, ground - B_SIZE + (b.foundation === 'floating' ? -8 : 0));
+  }
+  for (let i = 0; i < 12; i++) {
+    const { pixels, palette } = drawPlant(randomPlant(`${seedBase()}-sp${i}`, { hue: cul.hue }), 0);
+    blit(pixels, palette, 2 + i * 26, ground - P_SIZE);
+  }
+  for (let i = 0; i < 6; i++) {
+    const dna = randomDNA(`${seedBase()}-s${i}`);
+    const { pixels, palette } = drawCreature(dna, 0);
+    blit(pixels, palette, 20 + i * 50, ground - 30);
+  }
+  c.style.maxWidth = `${W * 4}px`;
+}
+
+// ---- タブと動きのくり返し ----
+let tab = 'creature';
+function selectTab(t) {
+  tab = t;
+  document.querySelectorAll('#tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === t)));
+  document.querySelectorAll('main > section').forEach((s) => { s.hidden = s.id !== `tab-${t}`; });
+}
+$('tabs').onclick = (e) => { const t = e.target.dataset?.tab; if (t) selectTab(t); };
+
+let frame = 0;
+setInterval(() => {
+  frame++;
+  for (const a of anim) {
+    if (a.cell.offsetParent === null) continue; // 見えていないたなは描かない
+    const f = a.kind === 'creature' ? frame % FRAMES : Math.floor(frame / 2) % 2;
+    const { pixels, palette } = a.kind === 'creature' ? drawCreature(a.dna, f) : drawPlant(a.dna, f);
+    paint(a.canvas, pixels, palette, parseFloat(a.canvas.style.width));
+  }
+}, 220);
+
+function runAll() {
+  anim = [];
+  runCreatures();
+  runMotion();
+  runBuildings();
+  runPlants();
+  runScene();
+  showStat();
+}
+$('go').onclick = runAll;
+$('scale').onchange = runAll;
+runAll();

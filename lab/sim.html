@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>シミュレーションラボ｜星屑から、宇宙へ。</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #0b0d16; color: #d8dcf0; font: 14px/1.6 system-ui, sans-serif; }
+  header { position: sticky; top: 0; z-index: 2; background: #0b0d16f2; padding: 10px 16px; border-bottom: 1px solid #22263a; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  input, select, button { font: inherit; background: #1a1e2e; color: inherit; border: 1px solid #333a55; border-radius: 6px; padding: 4px 8px; }
+  button:disabled { opacity: .4; }
+  main { padding: 12px 16px 40px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+  @media (min-width: 900px) { main { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); } }
+  section { background: #11152a; border: 1px solid #1f2440; border-radius: 8px; padding: 10px 12px; min-width: 0; }
+  h2 { font-size: 14px; margin: 0 0 8px; color: #b9bfdc; }
+  .charts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  .chart small { display: flex; justify-content: space-between; color: #8a90ad; font-size: 12px; }
+  .chart b { color: #e8ebff; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .chart canvas { width: 100%; height: 54px; display: block; background: #0b0e1d; border-radius: 4px; }
+  .acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  table { border-collapse: collapse; width: 100%; font-size: 12px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 3px 6px; border-bottom: 1px solid #1f2440; white-space: nowrap; }
+  .scroll { overflow-x: auto; }
+  .lin { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 8px; align-items: center; padding: 4px 0; border-bottom: 1px solid #1f2440; }
+  .lin canvas { width: 64px; height: 64px; image-rendering: pixelated; background: #0b0e1d; border-radius: 4px; }
+  .lin small { color: #8a90ad; display: block; font-size: 12px; overflow-wrap: anywhere; }
+  .ev { font-size: 12px; margin: 0; padding: 0; list-style: none; max-height: 280px; overflow: auto; }
+  .ev li { padding: 2px 0; border-bottom: 1px solid #1a1f38; }
+  .ev .t { color: #8a90ad; display: inline-block; min-width: 4.5em; font-variant-numeric: tabular-nums; }
+  .major { color: #ffe08a; }
+  textarea { width: 100%; box-sizing: border-box; height: 90px; background: #0b0e1d; color: #b9bfdc; border: 1px solid #333a55; border-radius: 6px; font: 11px/1.4 ui-monospace, monospace; }
+</style>
+</head>
+<body>
+<header>
+  <strong>シミュレーションラボ</strong>
+  <label>seed <input id="seed" value="hoshi" size="7"></label>
+  <label>材料 <select id="choice"><option value="ice">氷</option><option value="rock">岩</option><option value="mystic">ふしぎな石</option></select></label>
+  <button id="make">作る</button>
+  <label>速さ <select id="speed"><option value="0">止める</option><option value="1">1 tick/秒</option><option value="10">10</option><option value="100" selected>100</option><option value="1000">1000</option></select></label>
+  <span id="tick"></span>
+</header>
+<main>
+  <div style="display:grid;gap:16px;min-width:0">
+    <section>
+      <h2 id="pname">惑星</h2>
+      <div class="charts" id="charts"></div>
+      <div class="acts">
+        <button data-a="warm">温める</button><button data-a="cool">冷やす</button><button data-a="rain">雨</button><button data-a="enrich">栄養</button>
+        <label><input type="checkbox" id="free" checked> 星屑を使い放題</label>
+      </div>
+    </section>
+    <section>
+      <h2>地域</h2>
+      <div class="scroll"><table id="regions"></table></div>
+    </section>
+    <section>
+      <h2>文明</h2>
+      <div class="scroll"><table id="civs"></table></div>
+    </section>
+  </div>
+  <div style="display:grid;gap:16px;min-width:0">
+    <section>
+      <h2 id="lhead">いまの系統</h2>
+      <div id="lineages"></div>
+    </section>
+    <section>
+      <h2>できごと（黄色は歴史に残るもの）</h2>
+      <ul class="ev" id="events"></ul>
+    </section>
+    <section>
+      <h2>操作の記録（同じ seed とこの記録で、同じ世界になる）</h2>
+      <textarea id="log" readonly></textarea>
+    </section>
+  </div>
+</main>
+<script type="module" src="./sim.js"></script>
+</body>
+</html>

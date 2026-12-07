@@ -1,0 +1,36 @@
+// 歴史のできごと（03 の 2 Event）：時刻・種類・対象・原因のタグ。細かい tick は残さず、主なものだけ
+const KEEP = 150, KEEP_MAJOR = 80;
+
+export function addEvent(s, type, target, tags = {}, major = false) {
+  const ev = { t: s.tick, type, target, tags, major };
+  s.events.push(ev);
+  if (s.events.length > KEEP) s.events.splice(0, s.events.length - KEEP);
+  if (major) {
+    s.history.push(ev);
+    if (s.history.length > KEEP_MAJOR) s.history.splice(1, s.history.length - KEEP_MAJOR); // いちばん最初（惑星の誕生）は残す
+  }
+  return ev;
+}
+
+const CAUSE = { temp: '気温が合わない', air: '息が苦しい', habitat: '住む場所が合わない', food: '食べ物が足りない', grav: '重力が重い', tox: '汚れ', shock: '急な変化', compete: 'ほかの系統との競争' };
+const MAT = { stone: '石の', shell: '殻の', fungus: '菌の', crystal: '結晶の', machine: '機械の' };
+
+// 短い文（シェアの「歴史の短文」と開発者の観測に使う）
+export function eventText(ev) {
+  const g = ev.tags || {};
+  switch (ev.type) {
+    case 'planet': return `${g.name}が生まれた`;
+    case 'life': return '海に、はじめての命が生まれた';
+    case 'revival': return 'ふたたび、命が生まれた';
+    case 'speciation': return `${g.parent}から、${g.plan ? `${g.plan}の` : ''}新しい系統 ${ev.target} が分かれた`;
+    case 'extinct': return `系統 ${ev.target} がいなくなった（${CAUSE[g.cause] || '数がへった'}）`;
+    case 'climate': return g.dir > 0 ? '星があたたかくなっていく' : '星がひえていく';
+    case 'civ': return `系統 ${g.lineage} が${MAT[g.material] || ''}町をつくりはじめた${g.means === 'symbiosis' ? '（手のかわりに共生で）' : g.means === 'tentacle' ? '（触手で）' : ''}`;
+    case 'tech': return `町の技術が ${g.level} 段になった`;
+    case 'float': return '町が空に浮かびはじめた';
+    case 'ruin': return '町が遺跡になった';
+    case 'oxygen': return '空気に酸素がふえてきた';
+    case 'error': return `計算を正した（${g.what}）`;
+    default: return ev.type;
+  }
+}
