@@ -1,0 +1,88 @@
+// シェア画像（01 の 7・05 の Phase E）：窓の景色＋惑星名・経過時間・特徴・歴史の短文。思い出の1枚
+// 画面には出さない惑星名と歴史の文は、ここでだけ使う。レア度・総数・コンプリート率・しくみの数値はのせない
+// 文字は Stick（assets/fonts/stick-hoshi.woff2）。ここの文に漢字を足したら tools/font_subset.py でフォントを作りなおす
+import { landModel } from './land/model.js';
+import { BIOMES } from './land/biome.js';
+
+export const CARD_W = 1080, CARD_H = 1350; // 4:5（SNS で切れにくい）
+const MATN = { rock: '岩', ice: '氷', mystic: 'ふしぎな石' };
+const CIVN = { stone: '石', shell: '殻', fungus: '菌', crystal: '結晶', machine: '機械' };
+const HABN = { water: '水べの', sky: '空の', burrow: '地下の', land: '' };
+const FONT = '"Stick Hoshi", "Hiragino Sans", system-ui, sans-serif';
+
+// 1 tick ＝ 画面の1万年
+export function yearsText(ticks) {
+  const man = Math.max(1, Math.round(ticks));
+  if (man < 10000) return `${man}万年`;
+  const oku = man / 10000;
+  return `${oku >= 10 ? Math.round(oku) : Math.round(oku * 10) / 10}億年`;
+}
+
+// 特徴（ことばだけ・4つまで）：材料・景色・浮く島・町・命の数
+export function shareFacts(v, seed) {
+  const p = v.planet, out = [];
+  out.push(p.accent === p.choice ? `${MATN[p.choice]}だけの星` : p.accent ? `${MATN[p.choice]}と${MATN[p.accent]}の星` : `${MATN[p.choice]}の星`);
+  let model = null;
+  try { model = landModel(v, seed); } catch { model = null; }
+  if (model && BIOMES[model.biome]) out.push(BIOMES[model.biome].name);
+  if (model?.terrain.floatIslands) out.push('浮く島');
+  const alive = v.civs.filter((c) => c.state === 'alive');
+  if (alive.some((c) => c.floatTech)) out.push('空に浮く町');
+  else if (alive.length) { const c = alive[alive.length - 1]; out.push(`${HABN[c.habitat] || ''}${CIVN[c.material] || ''}の町`); }
+  else if (v.civs.length) out.push('遺跡');
+  if (v.lineages.length) out.push(`${v.lineages.length}の種族`);
+  else out.push(v.extinctCount ? '命が消えた星' : '命を待つ星');
+  return out.slice(0, 4);
+}
+
+// 歴史：主なできごとから、大事な物を3つまで（同じ種類は最初の1回）。古い順。系統の番号などは出さない
+const LINE = {
+  float: [6, () => '町が空に浮かんだ'], ruin: [5, () => '町が遺跡になった'], revival: [5, () => 'ふたたび命が生まれた'],
+  civ: [4, (g) => `${CIVN[g.material] || ''}の町ができた`], life: [3, () => '海に、はじめての命が生まれた'],
+  oxygen: [2, () => '空に酸素が満ちてきた'], extinct: [1, () => '多くの命が消えた'],
+  climate: [0, (g) => (g.dir > 0 ? '星があたたまった' : '星がひえた')],
+};
+export function shareHistory(v) {
+  const born = v.tick - v.planet.age, seen = new Set(), picked = [];
+  for (const e of v.history) {
+    if (!LINE[e.type] || seen.has(e.type)) continue;
+    seen.add(e.type);
+    picked.push(e);
+  }
+  return picked.sort((a, b) => LINE[b.type][0] - LINE[a.type][0]).slice(0, 3).sort((a, b) => a.t - b.t)
+    .map((e) => ({ when: yearsText(e.t - born), text: LINE[e.type][1](e.tags || {}) }));
+}
+
+// 1枚にする。src は画面の canvas、rect は窓の中の場所（canvas の px）
+export function makeShareCard(src, rect, v, seed) {
+  const c = Object.assign(document.createElement('canvas'), { width: CARD_W, height: CARD_H }); // toDataURL ですぐ見せるため、ふつうの canvas
+  const g = c.getContext('2d');
+  const bg = g.createLinearGradient(0, 0, 0, CARD_H);
+  bg.addColorStop(0, '#0b0d1e'); bg.addColorStop(1, '#171a3a');
+  g.fillStyle = bg; g.fillRect(0, 0, CARD_W, CARD_H);
+  // 窓の景色：横いっぱい、高さは 10:9 に切る（空と地平と手前の野が入るように、少し上寄り）
+  const M = 44, iw = CARD_W - M * 2, ih = Math.round(iw * 0.9);
+  const sw = rect.w, sh = Math.min(rect.h, Math.round(sw * 0.9)), sy = rect.y + Math.round((rect.h - sh) * 0.45);
+  g.imageSmoothingEnabled = false;
+  g.drawImage(src, rect.x, sy, sw, sh, M, M, iw, ih);
+  // 窓わく：細い線と、上の光の帯（部屋から見ている感じ）
+  g.strokeStyle = '#2b2f5c'; g.lineWidth = 10; g.strokeRect(M - 5, M - 5, iw + 10, ih + 10);
+  const band = g.createLinearGradient(M, 0, M + iw, 0);
+  band.addColorStop(0, 'rgba(255,190,110,0)'); band.addColorStop(0.5, 'rgba(255,200,130,.9)'); band.addColorStop(1, 'rgba(255,190,110,0)');
+  g.fillStyle = band; g.fillRect(M + iw * 0.2, M - 18, iw * 0.6, 4);
+  // 文字
+  const p = v.planet, y0 = M + ih + 92;
+  const text = (s, x, y, size, color, align = 'left') => { g.font = `${size}px ${FONT}`; g.fillStyle = color; g.textAlign = align; g.fillText(s, x, y); };
+  if ('letterSpacing' in g) g.letterSpacing = '4px';
+  text(p.name, M + 8, y0, 70, '#eef0ff');
+  text(`生まれて ${yearsText(p.age)}`, CARD_W - M - 8, y0, 34, '#c9cff8', 'right');
+  text(shareFacts(v, seed).join('・'), M + 8, y0 + 62, 32, '#a9b2f0');
+  shareHistory(v).forEach((h, i) => {
+    const y = y0 + 122 + i * 44;
+    text(h.when, M + 8, y, 27, '#7d84b8');
+    text(h.text, M + 190, y, 27, '#8f96cc');
+  });
+  if ('letterSpacing' in g) g.letterSpacing = '6px';
+  text('星屑から、宇宙へ。', CARD_W - M - 8, CARD_H - 34, 28, '#f0c878', 'right');
+  return c;
+}

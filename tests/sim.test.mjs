@@ -133,3 +133,57 @@ test('町がほろびると遺跡が残り、歴史は消えない', () => {
   assert.deepEqual(saved.history, s.history, '保存しても歴史が残る');
   assert.equal(total(L), 0);
 });
+
+// ---- ルール版2：材料を2つ・ゆらぎ・長い留守のまとめ ----
+test('材料を2つえらぶ：1つめでは星にならず、2つめで生まれる。同じ材料2回とまぜた物はちがう星', () => {
+  const mk = (a, b) => {
+    const s = createUniverse('mix');
+    for (let i = 0; i < 160; i++) { act(s, 'gather'); step(s); }
+    assert.ok(act(s, 'pick', a)); step(s);
+    assert.equal(s.planet, null, '1つめだけでは、まだ生まれない');
+    assert.equal(s.firstPick, a);
+    assert.ok(act(s, 'pick', b)); step(s);
+    return s;
+  };
+  const pure = mk('ice', 'ice'), mixed = mk('ice', 'rock');
+  assert.equal(pure.planet.accent, 'ice');
+  assert.equal(mixed.planet.accent, 'rock');
+  assert.ok(pure.planet.water > mixed.planet.water, '氷だけの星のほうが水が多い');
+  assert.ok(mixed.planet.mass > pure.planet.mass, '岩をまぜると重い');
+  assert.equal(mixed.firstPick, null);
+});
+
+test('ゆらぎ：命がいるときだけ押せて、しばらく枝分かれがふえ、ゆっくり消える', () => {
+  const base = born('flux', 'rock');
+  assert.equal(act(base, 'mutate'), false, '命がいない間は押せない');
+  runFor(base, 2500);
+  assert.ok(view(base).lineages.length > 0, '命がいる');
+  const a = structuredClone(base), b = structuredClone(base);
+  a.stardust = b.stardust = 1e6;
+  for (let i = 0; i < 400; i++) { if (i % 40 === 0) assert.ok(act(a, 'mutate')); step(a); step(b); }
+  const splitA = a.nextLineage - base.nextLineage, splitB = b.nextLineage - base.nextLineage; // 新しく分かれた系統の数
+  assert.ok(splitA > splitB * 1.3, `枝分かれがふえる（${splitA} > ${splitB}）`);
+  assert.ok(a.planet.mutagen > 0);
+  runFor(a, 3000);
+  assert.ok(a.planet.mutagen < 0.05, 'しばらくすると消える');
+  assert.deepEqual(checkInvariants(a), []);
+});
+
+test('長い留守：まとめて近似しても、1 tick ずつと大きくはちがわない・replay で同じにもどる・上限はおよそ1日', () => {
+  const base = born('away', 'rock');
+  runFor(base, 1500);
+  const exact = structuredClone(base), coarse = structuredClone(base);
+  for (let left = 20000; left > 0;) left -= runFor(exact, left);
+  assert.equal(catchUp(coarse, 20000 * 1000, 1000), 20000);
+  assert.equal(coarse.tick, exact.tick);
+  const tv = (s) => view(s).planet.temperature, o2 = (s) => view(s).planet.o2ratio;
+  // しくみはわずかな差で行き先が変わる（はじめに1回「冷やす」だけで2万 tick 後の気温が20度ちがうこともある）。
+  // だから「同じ値」ではなく「ありうる世界」かを見る：気温と酸素が、その差と同じくらいの幅に入る
+  assert.ok(Math.abs(tv(coarse) - tv(exact)) < 25, `気温が近い（${tv(coarse).toFixed(1)} / ${tv(exact).toFixed(1)}）`);
+  assert.ok(Math.abs(o2(coarse) - o2(exact)) < 0.3, `酸素が近い（${o2(coarse).toFixed(2)} / ${o2(exact).toFixed(2)}）`);
+  assert.equal(view(coarse).lineages.length > 0, view(exact).lineages.length > 0, '命がいるかどうかは同じ');
+  assert.deepEqual(checkInvariants(coarse), []);
+  const again = replay(coarse.seed, coarse.log, coarse.tick);
+  assert.deepEqual(again.planet, coarse.planet, 'まとめた留守も記録から同じにもどせる');
+  assert.ok(catchUp(structuredClone(base), 1e12, 1000) <= 86400);
+});

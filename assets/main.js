@@ -10,6 +10,7 @@ import { drawWindow, drawWindowGlow } from '../src/view/scene.js';
 import { roomLayout, ROOM, drawRoomBack, drawRoomFront, drawRoomGlow, drawRoomShade } from '../src/view/room.js';
 import { makeDock, makeToast, eventIcon } from '../src/view/ui.js';
 import { drawIcon } from '../src/view/icons.js';
+import { makeShareCard } from '../src/view/share.js';
 
 const SAVE_KEY = 'hoshikuzu.v1';
 // 見た目の確かめ用：?time=0.3 で地上の時間帯を止める（0 日の出・0.33 昼・0.66 日の入り・0.83 夜）
@@ -96,6 +97,7 @@ const ACTIONS = {
   cool: { label: '冷やす', icon: 'cool', run: () => { if (act(s, 'cool')) pressed.cool = Date.now(); } },
   rain: { label: '雨', icon: 'rain', run: () => { if (act(s, 'rain')) pressed.rain = Date.now(); } },
   back: { label: '宇宙へ', icon: 'back', kind: 'corner', run: () => { mode = 'space'; save(); } },
+  share: { label: '写す', icon: 'camera', kind: 'cornerl', run: () => shareNow() },
 };
 const dock = makeDock($('dock'), ACTIONS, (k) => ACTIONS[k].run());
 addEventListener('resize', () => dock.fit());
@@ -119,6 +121,8 @@ function buttons(v) {
     // 引き寄せるは、はじめて手がとどいた時から出す（それまでは出さない）
     if (s.collectors > 0 || canAct(s, 'collector')) want.push(['collector', i++, canAct(s, 'collector') ? 1 : charge('collector')]);
   }
+  // 写す（シェア画像）：惑星があって、部屋が見えている間（左上）。留守のあいだを進めている間は出さない
+  if (v.planet && cam.z === 1 && !job) want.push(['share', 0, 1]);
   dock.update(want);
 }
 
@@ -151,6 +155,33 @@ cv.addEventListener('pointerdown', (e) => {
   const a = Math.atan2(by - CY, bx - CX), d = Math.hypot(bx - CX, by - CY);
   for (let i = 0; i < 5; i++) parts.push({ a: a + r.range(-0.25, 0.25), d: Math.max(20, d + r.range(-6, 6)), t: 0 });
 });
+
+// ---- 写す（シェア画像・src/view/share.js）：画像をすぐ大きく見せる（長押しで保存）。端末に共有があれば「送る」も出す ----
+// 共有は「送る」を押したその場で呼ぶ（Safari は押した直後でないと共有を開けないため）
+let shareFile = null;
+async function shareNow() {
+  const v = view(s);
+  if (!v.planet) return;
+  const fl = $('flash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go'); // 写した手ごたえ（白い光）
+  try { await document.fonts.load('40px "Stick Hoshi"', '星'); } catch { /* 文字はほかのフォントで */ }
+  const rect = { x: L.ox + L.win.x0 * L.scale, y: L.oy + L.win.y0 * L.scale, w: L.win.w * L.scale, h: L.win.h * L.scale };
+  const card = makeShareCard(cv, rect, v, s.seed);
+  const box = $('shot'), send = $('send');
+  box.querySelector('img').src = card.toDataURL('image/png');
+  box.classList.add('on');
+  shareFile = null; send.hidden = true;
+  card.toBlob((b) => {
+    if (!b) return;
+    shareFile = new File([b], 'hoshikuzu.png', { type: 'image/png' });
+    try { send.hidden = !(navigator.canShare && navigator.canShare({ files: [shareFile] })); } catch { send.hidden = true; }
+  }, 'image/png');
+}
+$('shot').addEventListener('click', () => $('shot').classList.remove('on'));
+$('send').addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (shareFile) navigator.share({ files: [shareFile] }).catch(() => { /* やめた・できない */ });
+});
+drawIcon($('send').querySelector('canvas'), 'send');
 
 // ---- できごとの知らせ（歴史に残るものを、絵だけの札で）----
 const toast = makeToast($('toast'));

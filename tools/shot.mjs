@@ -64,6 +64,9 @@ const ALL = [
   { name: '岩＋ふしぎな石・昼', mode: 'window', time: 0.3, s: grow('mix-4', { gather: 300, pick: ['rock', 'mystic'], ticks: 2500 }) },
   { name: 'ゆらぎ・夜', mode: 'window', time: 0.8, wx: 'mutate', s: grow('land-rock-0', { gather: 300, form: 'rock', ticks: 2000 }) },
   { name: '空にくらす町', mode: 'window', time: 0.4, s: grow('land-mystic-11', { gather: 300, form: 'mystic', ticks: 22000 }) },
+  // 29〜：写す（シェア画像）。card はシェア画像そのものを 出す-card.png にも保存
+  { name: '写す（町）', mode: 'window', time: 0.635, tap: '写す', wait: 4500, card: true, s: grow('land-rock-1', { gather: 300, form: 'rock', ticks: 12000 }) },
+  { name: '写す（宇宙から）', mode: 'space', tap: '写す', wait: 4500, card: true, s: grow('mix-2', { gather: 300, pick: ['ice', 'mystic'], ticks: 1500 }) },
 ];
 // SHOT_SCENES=2,3 のように、撮る場面をしぼれる
 const scenes = process.env.SHOT_SCENES ? process.env.SHOT_SCENES.split(',').map((i) => ALL[Number(i)]) : ALL;
@@ -94,6 +97,11 @@ for (const sc of scenes) {
   await page.goto(qs.size ? `${url}?${qs}` : url);
   await page.waitForTimeout(2600);
   if (sc.tap) { await page.getByText(sc.tap, { exact: true }).click(); await page.waitForTimeout(sc.wait || 1000); }
+  if (errs.length) console.log(sc.name, 'あとのエラー:', errs.slice(0, 3).join(' | '));
+  if (sc.card) {
+    const b64 = await page.evaluate(async () => { const b = await (await fetch(document.querySelector('#shot img').src)).blob(); const a = new Uint8Array(await b.arrayBuffer()); let s = ''; for (const x of a) s += String.fromCharCode(x); return btoa(s); });
+    await writeFile(out.replace(/\.png$/, `-card-${scenes.indexOf(sc)}.png`), Buffer.from(b64, 'base64'));
+  }
   if (errs.length) console.log(sc.name, 'エラー:', errs.slice(0, 3).join(' | '));
   shots.push({ name: sc.name, png: (await page.screenshot()).toString('base64') });
   await ctx.close();

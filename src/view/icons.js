@@ -64,6 +64,16 @@ ICONS.mutate = [
   'm.p.....c..', '..psssssc.m', '...p...c...', '....pwc....', '.....w.....', '....cwp....',
   '...c...p...', '..csssssp..', '..c.....p..', 'm..c...p...', '....cwp..m.', '.....w.....',
 ];
+// 写す：カメラ（シェア画像）
+ICONS.camera = [
+  '.....gggg.....', '.gggggwwggggg.', 'gwwwwbbbbwwwyg', 'gwwwbkkkkbwwwg', 'gwwbkcckkkbwwg',
+  'gwwbkckkkkbwwg', 'gwwbkkkkkkbwwg', 'gwwwbkkkkbwwwg', 'gwwwwbbbbwwwwg', '.gggggggggggg.',
+];
+// 送る：右上へとぶ矢印と光の粒（シェア）
+ICONS.send = [
+  '.........wwww', '..........www', '.........w.ww', '........w...w', '.......w.....', '......w......',
+  '.....w.......', '.s..w........', '...w.........', '..w.....s....', '.w...........', 'w.......s....',
+];
 ICONS.spark = ICONS.gather;
 
 // canvas（16×16）に描く。dim のときは色をうすく

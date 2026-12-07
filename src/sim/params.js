@@ -56,7 +56,7 @@ export const COEF = {
   // 放置（03 の 8）：留守は最大およそ1日ぶん。はじめの分は coarse tick ずつまとめ、最後の exactCatchUp は1 tick ずつ
   maxAway: 86400, exactCatchUp: 3000, coarse: 12,
   // 「変異をうながす」：ふしぎな雨（mutagen 0〜1）が枝分かれと変異を強め、ゆっくり消える
-  mutagenBoost: 2, mutagenAdd: 0.5, mutagenDecay: 0.004,
+  mutagenBoost: 2, mutagenAdd: 0.5, mutagenDecay: 0.004, mutagenRoom: 8,
   costs: { warm: 25, cool: 25, rain: 30, enrich: 30, mutate: 35, collector: 20 },
   formAt: 150,
 };

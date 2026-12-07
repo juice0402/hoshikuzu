@@ -38,6 +38,25 @@
     font-synthesis: none; letter-spacing: .14em; pointer-events: none; touch-action: manipulation; }
   .pb.in { pointer-events: auto; }
   .pb.corner { top: var(--corner-t); bottom: auto; }
+  /* 左上の1行（写す）：右上の「宇宙へ」を左右反対にしたもの。光の線は画面の左はしから */
+  .pb.cornerl { top: var(--corner-t); bottom: auto; right: auto; left: 0; justify-content: flex-end; padding: 0 0 var(--ip) var(--dock-r); }
+  .pb.cornerl .txt { padding-left: 0; padding-right: 14px; transform: translateX(-44px); }
+  .pb.cornerl.in .txt { transform: none; }
+  .pb.cornerl .rule { transform-origin: left; }
+  .pb.cornerl .rule::before { background: linear-gradient(90deg, var(--rule), var(--rule) 66%, transparent); }
+  .pb.cornerl .spark { left: -90px; right: 30%; }
+  /* シェア画像を大きく見せる（端末の共有がないとき）。長押しで保存・さわると閉じる */
+  #shot { position: fixed; inset: 0; display: none; place-items: center; background: #04050bf2; z-index: 6; }
+  #shot.on { display: grid; }
+  #flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 7; }
+  #flash.go { animation: flash2 .55s ease-out; }
+  @keyframes flash2 { 0% { opacity: .75; } 100% { opacity: 0; } }
+  #shot .card { display: grid; justify-items: center; gap: 14px; }
+  #send { display: flex; align-items: center; gap: 10px; padding: 8px 18px 8px 12px; border: 0; background: none; color: var(--ink);
+    font: normal 18px/1 'Stick Hoshi', 'Hiragino Sans', system-ui, sans-serif; letter-spacing: .14em; border-bottom: 1px solid #dfe4ffaa; box-shadow: 0 6px 10px -8px var(--glow); }
+  #send[hidden] { display: none; }
+  #send canvas { width: calc(16 * var(--px)); height: calc(16 * var(--px)); image-rendering: pixelated; }
+  #shot img { max-width: 92vw; max-height: 80vh; border-radius: 6px; box-shadow: 0 0 40px #8fa2ff40; -webkit-touch-callout: default; user-select: auto; }
   .pb.gold { --rule: #ffe2a3; --glow: #f0b950; --spark: #fff0c8; }
   .txt { display: flex; align-items: center; gap: 10px; padding-left: 14px; white-space: nowrap; color: var(--ink-off);
     text-shadow: 0 1px 0 #000d, 0 0 10px #000c; opacity: 0; transform: translateX(44px);
@@ -119,6 +138,8 @@
 <div id="toast"><canvas width="16" height="16"></canvas></div>
 <div id="turn"><canvas width="16" height="16"></canvas></div>
 <div id="safe"></div>
+<div id="shot"><div class="card"><img alt=""><button id="send" hidden><canvas width="16" height="16"></canvas>送る</button></div></div>
+<div id="flash"></div>
 <script type="module" src="./assets/main.js"></script>
 </body>
 </html>

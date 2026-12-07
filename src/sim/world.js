@@ -163,7 +163,7 @@ export function step(s, k = 1) {
   const tot = new Map(alive.map((L) => [L.id, total(L)]));
   const breathers = alive.reduce((a, L) => a + (L.genome.respiration === 'oxygen' ? tot.get(L.id) : 0), 0);
 
-  if (p.mutagen) p.mutagen = p.mutagen < 0.01 ? 0 : r3(p.mutagen * (1 - per(COEF.mutagenDecay)));
+  if (p.mutagen) p.mutagen = p.mutagen < 0.01 ? 0 : Math.round(p.mutagen * (1 - per(COEF.mutagenDecay)) * 1e5) / 1e5; // 小さな数で止まらないよう細かく丸める
   // 2. 大気と資源の収支（生成 − 消費 − 散逸。マイナスにしない）
   const photo = Math.min(p.co2, p.regions.reduce((a, g) => a + g.plantBiomass * d.area[g.id], 0) * d.light * COEF.photosynthesis * (p.co2 / (p.co2 + 0.05)) * k);
   const resp = Math.min(p.oxygen, breathers * COEF.respiration * k);
@@ -255,7 +255,7 @@ export function step(s, k = 1) {
   const gens = Math.floor(s.tick / COEF.generation) - Math.floor((s.tick - k) / COEF.generation); // この歩でこえた世代の数
   if (gens > 0) {
     for (const L of alive) {
-      if (L.extinct || tot.get(L.id) < 15 || living(s).length >= COEF.maxLineages) continue;
+      if (L.extinct || tot.get(L.id) < 15 || living(s).length >= COEF.maxLineages + Math.round((p.mutagen || 0) * COEF.mutagenRoom)) continue; // ゆらぎの間は、系統が少し多くてもよい
       const boost = (1 + p.pollution * 0.5) * (1 + (p.mutagen || 0) * COEF.mutagenBoost); // 汚れと「変異をうながす」で枝分かれしやすく
       const c1 = COEF.speciationChance * (L.genome.mutationRate / 0.06) * boost;
       if (!R.chance(gens === 1 ? c1 : 1 - (1 - Math.min(1, c1)) ** gens)) continue;
@@ -298,9 +298,9 @@ export function runFor(s, n) { const m = Math.min(Math.max(0, Math.floor(n)), CO
 // maxAway（およそ1日）をこえた分は進めない（長い留守で、取り返しのつかない災害が続かないように）
 export function catchUpPlan(ticks) {
   const n = Math.min(Math.max(0, Math.floor(ticks || 0)), COEF.maxAway);
-  const exact = Math.min(n, COEF.exactCatchUp);
-  const coarse = Math.floor((n - exact) / COEF.coarse);
-  return { coarse, exact, ticks: coarse * COEF.coarse + exact };
+  const coarse = Math.floor((n - Math.min(n, COEF.exactCatchUp)) / COEF.coarse);
+  const exact = n - coarse * COEF.coarse; // あまりも1 tick ずつ（経った時間ぴったり進める）
+  return { coarse, exact, ticks: n };
 }
 // 少しずつ進める用（画面を止めずに、窓の外が早回しで変わっていく）。まとめた歩は log に残して、replay で同じにもどせる
 export function beginCatchUp(s, elapsedMs, tickMs) {
