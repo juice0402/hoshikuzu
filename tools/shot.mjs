@@ -66,6 +66,7 @@ const ALL = [
   { name: '空にくらす町', mode: 'window', time: 0.4, s: grow('land-mystic-11', { gather: 300, form: 'mystic', ticks: 22000 }) },
   // 29〜：写す（シェア画像）。card はシェア画像そのものを 出す-card.png にも保存
   { name: '写す（町）', mode: 'window', time: 0.635, tap: '写す', wait: 4500, card: true, s: grow('land-rock-1', { gather: 300, form: 'rock', ticks: 12000 }) },
+  { name: '8時間の留守（早回し）', mode: 'window', time: 0.3, away: 8 * 3600e3, wait0: 8000, s: grow('land-rock-0', { gather: 300, form: 'rock', ticks: 2000 }) },
   { name: '写す（宇宙から）', mode: 'space', tap: '写す', wait: 4500, card: true, s: grow('mix-2', { gather: 300, pick: ['ice', 'mystic'], ticks: 1500 }) },
 ];
 // SHOT_SCENES=2,3 のように、撮る場面をしぼれる
@@ -87,7 +88,7 @@ const browser = await chromium.launch();
 const shots = [];
 for (const sc of scenes) {
   const ctx = await browser.newContext({ viewport: { width: vw, height: vh }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-  const save = JSON.stringify({ v: 1, universe: sc.s, mode: sc.mode, last: Date.now() + 60_000, ...(sc.revealed != null ? { revealed: sc.revealed } : {}) });
+  const save = JSON.stringify({ v: 1, universe: sc.s, mode: sc.mode, last: sc.away ? Date.now() - sc.away : Date.now() + 60_000, ...(sc.revealed != null ? { revealed: sc.revealed } : {}) });
   await ctx.addInitScript((v) => { localStorage.setItem('hoshikuzu.v1', v); }, save);
   const page = await ctx.newPage();
   const errs = [];
@@ -95,7 +96,7 @@ for (const sc of scenes) {
   page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
   const qs = new URLSearchParams(); if (sc.time != null) qs.set('time', sc.time); if (sc.wx) qs.set('wx', sc.wx);
   await page.goto(qs.size ? `${url}?${qs}` : url);
-  await page.waitForTimeout(2600);
+  await page.waitForTimeout(sc.wait0 || 2600);
   if (sc.tap) { await page.getByText(sc.tap, { exact: true }).click(); await page.waitForTimeout(sc.wait || 1000); }
   if (errs.length) console.log(sc.name, 'あとのエラー:', errs.slice(0, 3).join(' | '));
   if (sc.card) {
