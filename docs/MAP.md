@@ -8,7 +8,8 @@
 | assets/main.js | 最初の5分と観測の窓：セーブ hoshikuzu.v1（前の {dust, auto} から移しかえ）・180×320 の画面を整数倍・tick を1秒に1（生まれたての星は5倍）・放置の追いつき |
 | src/core/rng.js | seed つきの乱数 makeRng(...keys)・clamp |
 | src/art/palette.js | 色の役わり ROLE と makePalette |
-| src/art/creature.js | 生き物 32×32：randomDNA・mutate・drawCreature(dna, frame)・FRAMES・motionOf・inspect（体型6つ） |
+| src/art/creature.js | 生き物 32×32：randomDNA・mutate・drawCreature(dna, frame)・FRAMES・motionOf・isGrounded・inspect（島・枠切れ・足もと）。体型6つ・頭の形4つ・ヒレ・角・多腕 |
+| src/art/creature-plans.js | 体型ごとの描き方と4こまの動き（walk・crawl・float・sway・pulse） |
 | src/art/raster.js | 大きさを選べる描く道具・inspectPixels（島・透過の穴） |
 | src/art/plant.js | 植物 16×16：randomPlant(seed, env)・drawPlant(dna, frame) |
 | src/art/building.js | 建物 64×64：makeCulture（文明ごとの素材・色）・randomBuilding・drawBuilding |
