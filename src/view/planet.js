@@ -35,6 +35,8 @@ export function makeNoise(seed, oct = 4) {
 }
 
 const LAND = { rock: 22, ice: 205, mystic: 285 };
+// 色相を円の上でまぜる（b がなければ a のまま）
+export const hueMix = (a, b, t) => (b == null ? a : a + ((((b - a) % 360) + 540) % 360 - 180) * t);
 const SEA = { rock: 212, ice: 200, mystic: 172 };
 export function rimColor(pv) {
   if (pv.pressure < 0.1) return [70, 70, 84];
@@ -60,10 +62,11 @@ export function makePlanetArt(seed) {
 
 // 表面の地図をぬりなおす（状態が少し変わった時だけ）
 function paintMap(art, pv, civLights, heat) {
-  const key = `${Math.round(heat * 5)}|${pv.choice}|${Math.round(pv.liquidCover * 40)}|${Math.round(pv.iceCover * 40)}|${Math.round(pv.plant * 20)}|${Math.round(pv.temperature / 6)}|${Math.round(pv.humidity * 20)}|${civLights}`;
+  const key = `${Math.round(heat * 5)}|${pv.choice}|${pv.accent}|${pv.hue}|${Math.round(pv.liquidCover * 40)}|${Math.round(pv.iceCover * 40)}|${Math.round(pv.plant * 20)}|${Math.round(pv.temperature / 6)}|${Math.round(pv.humidity * 20)}|${civLights}`;
   if (key === art.key) return;
   art.key = key;
-  const n = MW * MH, landH = LAND[pv.choice] ?? 22, seaH = SEA[pv.choice] ?? 212, mystic = pv.choice === 'mystic';
+  // 2つめにまぜた材料の色を3割まぜ、星ごとの色のずれ（hue）を足す
+  const n = MW * MH, landH = hueMix(LAND[pv.choice] ?? 22, LAND[pv.accent], 0.3) + (pv.hue || 0), seaH = hueMix(SEA[pv.choice] ?? 212, SEA[pv.accent], 0.3) + (pv.hue || 0) * 0.6, mystic = pv.choice === 'mystic';
   const sl = pv.liquidCover < 0.01 ? -1 : art.hs[Math.min(n - 1, Math.floor(Math.min(0.97, pv.liquidCover) * n))];
   const iceLat = 1 - Math.min(0.95, pv.iceCover * 1.1 + Math.max(0, -pv.temperature) / 120) + heat * 1.2; // 生まれたての熱い星には氷がない
   const green = Math.min(1, pv.plant * 1.4), hot = pv.temperature > 45;

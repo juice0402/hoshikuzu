@@ -3,13 +3,14 @@
 // 説明の画面は出さない。数字も出さない（年数・星屑の数・かかる量）。ボタンは絵＋短いことば（src/view/ui.js）
 // セーブのキーは hoshikuzu.v1（前の形 {dust, auto} から移しかえる）
 import { makeRng } from '../src/core/rng.js';
-import { createUniverse, act, step, view, catchUp, canAct } from '../src/sim/world.js';
+import { createUniverse, act, step, view, canAct, beginCatchUp, advance, jobTicksLeft } from '../src/sim/world.js';
 import { makeBuffer, clear, clearT } from '../src/view/pixels.js';
 import { makeSpace, drawSpaceScene, drawSpaceGlow } from '../src/view/space.js';
 import { drawWindow, drawWindowGlow } from '../src/view/scene.js';
 import { roomLayout, ROOM, drawRoomBack, drawRoomFront, drawRoomGlow, drawRoomShade } from '../src/view/room.js';
 import { makeDock, makeToast, eventIcon } from '../src/view/ui.js';
 import { drawIcon } from '../src/view/icons.js';
+import { makeShareCard } from '../src/view/share.js';
 
 const SAVE_KEY = 'hoshikuzu.v1';
 // 見た目の確かめ用：?time=0.3 で地上の時間帯を止める（0 日の出・0.33 昼・0.66 日の入り・0.83 夜）
@@ -24,7 +25,7 @@ const $ = (id) => document.getElementById(id);
 // ---- セーブ・ロード ----
 // last ＝ しくみの時間がどこまで進んでいるか（見えている間だけ「いま」に合わせる。隠れている間に進めない）
 // revealed ＝ もう部屋を見せたか（はじめて降りるまでは、窓の外いっぱいに寄って見せる）
-let s, mode = 'space', last = Date.now(), revealed = false;
+let s, mode = 'space', last = Date.now(), revealed = false, job = null; // job：留守のあいだを進めているとちゅう
 function load() {
   let raw = null;
   try { raw = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch { raw = null; }
@@ -42,7 +43,7 @@ function load() {
 function persist() {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, universe: s, mode, last, revealed })); } catch { /* 容量がいっぱいでも遊びは止めない */ }
 }
-function save() { if (!document.hidden) last = Date.now(); persist(); }
+function save() { if (!document.hidden) last = Date.now() - jobTicksLeft(job) * 1000; persist(); }
 load();
 
 // ---- コロニーの部屋の割りつけ（上の壁・窓・下の壁・つやのある床）と、動かない層 ----
@@ -74,7 +75,13 @@ function burst(n) {
   const r = makeRng('burst', s.totalGathered, n);
   for (let i = 0; i < n; i++) parts.push({ a: r.range(0, Math.PI * 2), d: r.range(50, 85), t: 0 });
 }
-const pick = (choice) => { if (act(s, 'form', choice)) { formAt = performance.now(); save(); } };
+// 材料は2つえらぶ（1つめが主・2つめをまぜる）。1つめを押すと、ボタンが入れかわって円盤がその色にそまる
+let firstPick = s.firstPick || null;
+const pick = (choice) => {
+  if (!act(s, 'pick', choice)) return;
+  if (!firstPick) { firstPick = choice; burst(10); } else { firstPick = null; formAt = performance.now(); }
+  save();
+};
 const ACTIONS = {
   gather: { label: '集める', icon: 'gather', run: () => { act(s, 'gather'); burst(8); } },
   collector: { label: '引き寄せる', icon: 'collector', run: () => act(s, 'collector') },
@@ -82,10 +89,15 @@ const ACTIONS = {
   rock: { label: '岩', icon: 'rock', kind: 'gold', run: () => pick('rock') },
   ice: { label: '氷', icon: 'ice', kind: 'gold', run: () => pick('ice') },
   mystic: { label: 'ふしぎな石', icon: 'mystic', kind: 'gold', run: () => pick('mystic') },
+  rock2: { label: '岩', icon: 'rock', kind: 'gold', run: () => pick('rock') },
+  ice2: { label: '氷', icon: 'ice', kind: 'gold', run: () => pick('ice') },
+  mystic2: { label: 'ふしぎな石', icon: 'mystic', kind: 'gold', run: () => pick('mystic') },
+  mutate: { label: 'ゆらぎ', icon: 'mutate', run: () => { if (act(s, 'mutate')) pressed.mutate = Date.now(); } },
   warm: { label: '温める', icon: 'warm', run: () => { if (act(s, 'warm')) pressed.warm = Date.now(); } },
   cool: { label: '冷やす', icon: 'cool', run: () => { if (act(s, 'cool')) pressed.cool = Date.now(); } },
   rain: { label: '雨', icon: 'rain', run: () => { if (act(s, 'rain')) pressed.rain = Date.now(); } },
   back: { label: '宇宙へ', icon: 'back', kind: 'corner', run: () => { mode = 'space'; save(); } },
+  share: { label: '写す', icon: 'camera', kind: 'cornerl', run: () => shareNow() },
 };
 const dock = makeDock($('dock'), ACTIONS, (k) => ACTIONS[k].run());
 addEventListener('resize', () => dock.fit());
@@ -97,9 +109,11 @@ function buttons(v) {
   const want = [];
   if (mode === 'window' && v.planet) {
     ['rain', 'cool', 'warm'].forEach((k, i) => want.push([k, i, canAct(s, k) ? 1 : charge(k)]));
+    // 命が生まれたら「ゆらぎ」（ふしぎな光の雨：しばらく姿が変わりやすく、枝分かれしやすい）
+    if (v.lineages.length) want.push(['mutate', 3, canAct(s, 'mutate') ? 1 : charge('mutate')]);
     want.push(['back', 0, 1]);
   } else if (!v.planet && v.canForm) {
-    ['mystic', 'ice', 'rock'].forEach((k, i) => want.push([k, i, 1]));
+    (firstPick ? ['mystic2', 'ice2', 'rock2'] : ['mystic', 'ice', 'rock']).forEach((k, i) => want.push([k, i, 1]));
   } else {
     let i = 0;
     if (v.planet) want.push(['down', i++, 1]);
@@ -107,6 +121,8 @@ function buttons(v) {
     // 引き寄せるは、はじめて手がとどいた時から出す（それまでは出さない）
     if (s.collectors > 0 || canAct(s, 'collector')) want.push(['collector', i++, canAct(s, 'collector') ? 1 : charge('collector')]);
   }
+  // 写す（シェア画像）：惑星があって、部屋が見えている間（左上）。留守のあいだを進めている間は出さない
+  if (v.planet && cam.z === 1 && !job) want.push(['share', 0, 1]);
   dock.update(want);
 }
 
@@ -140,6 +156,33 @@ cv.addEventListener('pointerdown', (e) => {
   for (let i = 0; i < 5; i++) parts.push({ a: a + r.range(-0.25, 0.25), d: Math.max(20, d + r.range(-6, 6)), t: 0 });
 });
 
+// ---- 写す（シェア画像・src/view/share.js）：画像をすぐ大きく見せる（長押しで保存）。端末に共有があれば「送る」も出す ----
+// 共有は「送る」を押したその場で呼ぶ（Safari は押した直後でないと共有を開けないため）
+let shareFile = null;
+async function shareNow() {
+  const v = view(s);
+  if (!v.planet) return;
+  const fl = $('flash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go'); // 写した手ごたえ（白い光）
+  try { await document.fonts.load('40px "Stick Hoshi"', '星'); } catch { /* 文字はほかのフォントで */ }
+  const rect = { x: L.ox + L.win.x0 * L.scale, y: L.oy + L.win.y0 * L.scale, w: L.win.w * L.scale, h: L.win.h * L.scale };
+  const card = makeShareCard(cv, rect, v, s.seed);
+  const box = $('shot'), send = $('send');
+  box.querySelector('img').src = card.toDataURL('image/png');
+  box.classList.add('on');
+  shareFile = null; send.hidden = true;
+  card.toBlob((b) => {
+    if (!b) return;
+    shareFile = new File([b], 'hoshikuzu.png', { type: 'image/png' });
+    try { send.hidden = !(navigator.canShare && navigator.canShare({ files: [shareFile] })); } catch { send.hidden = true; }
+  }, 'image/png');
+}
+$('shot').addEventListener('click', () => $('shot').classList.remove('on'));
+$('send').addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (shareFile) navigator.share({ files: [shareFile] }).catch(() => { /* やめた・できない */ });
+});
+drawIcon($('send').querySelector('canvas'), 'send');
+
 // ---- できごとの知らせ（歴史に残るものを、絵だけの札で）----
 const toast = makeToast($('toast'));
 let seenHistory = s.history.length;
@@ -162,6 +205,7 @@ function spaceState(v) {
   };
 }
 function drawSpace(v, t, st) {
+  if (!v.planet && firstPick) v.firstPick = firstPick; // 円盤の色は押したすぐあとから
   if (!sp || sp.w !== L.win.w || sp.h !== L.win.h || sp.seed !== s.seed) sp = makeSpace(L.win.w, L.win.h, s.seed);
   return drawSpaceScene(scene, sp, v, t, st);
 }
@@ -176,10 +220,16 @@ function frame(now) {
   const young = s.planet && s.tick - s.planet.formedAt < 600; // 生まれたての星は5倍速（最初の5分で命まで）
   acc += dt * (young ? 5 : 1);
   let n = 0;
+  if (job) { // 留守のあいだを、1こま 8ms まで少しずつ（窓の外が早回しで変わっていく）
+    const t0 = performance.now();
+    while (job && performance.now() - t0 < 8) if (advance(s, job, 6)) job = null;
+    acc = 0;
+  }
   while (acc >= 1 && n < 50) { step(s); acc -= 1; n++; }
   for (const p of parts) p.t += dt * 1.8;
   while (parts.length && parts[0].t >= 1) parts.shift();
   const v = view(s), t = now / 1000;
+  if (v.planet) firstPick = null;
   const inSpace = !(mode === 'window' && v.planet), st = inSpace ? spaceState(v) : null;
   const info = inSpace ? drawSpace(v, t, st) : drawWindow(scene, v, t, s.seed, { phase: DEBUG_TIME, fx: pressed });
   // 重ねる：部屋のうしろ → 窓の外 → 窓わく・つる（ドット絵は低い解像度で重ねてから整数倍）→ 光を足す → まわりを暗く
@@ -211,10 +261,12 @@ function frame(now) {
 requestAnimationFrame((now) => { prev = now; frame(now); setTimeout(resume, 50); });
 setInterval(save, 5000);
 // ほかのアプリへ行って戻ったときも、留守のあいだを進める（開きなおさなくても世界が変わっている）
+// 長い留守はまとめて近似（src/sim/world.js の catchUpPlan・およそ1日まで）。進めるのは frame の中で少しずつ
 function resume() {
+  if (job) return;
   const away = Date.now() - last;
-  if (away > 1500) catchUp(s, away, 1000);
-  last = Date.now(); persist(); prev = performance.now();
+  if (away > 1500) { job = beginCatchUp(s, away, 1000); if (!jobTicksLeft(job)) job = null; }
+  last = Date.now() - jobTicksLeft(job) * 1000; persist(); prev = performance.now();
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden) { last = Date.now(); persist(); } else resume(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { last = Date.now() - jobTicksLeft(job) * 1000; persist(); } else resume(); });
 addEventListener('pageshow', (e) => { if (e.persisted) resume(); });

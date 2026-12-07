@@ -17,6 +17,8 @@ export { B_ROLE, MOTIFS };
 
 const GROUND_Y = 62;
 const FN_WEIGHT = [3, 1.5, 1, 1.5, 1, 1]; // 町らしく住まいを多めに（FUNCTIONS と同じ並び）
+// 建物の表（03 の 7・機能の条件）：技術の段で建てられる物がふえる。住まい・倉 → 祈りの塔 → 工房 → 見張りの塔 → 発電
+const FN_TECH = [0, 0, 1, 2, 3, 4];
 // 役目ごとの大きさ（scaleTier 0〜2 で広がる）。h＝本体の高さ・roof＝屋根の高さ
 const DIM = {
   home: { w: [24, 34], h: [16, 22], roof: [9, 13] },
@@ -27,7 +29,7 @@ const DIM = {
   tower: { w: [9, 13], h: [28, 34], roof: [5, 7] },
 };
 
-// opts：{ material, hue, habitat, floatTech, hands }（指定がなければ seed から決める）
+// opts：{ material, hue, habitat, floatTech, hands, tech }（指定がなければ seed から決める。tech は技術の段 0〜6）
 export function makeCulture(seed, opts = {}) {
   const r = makeRng('culture', seed);
   const pickOr = (v, list, roll) => (list.includes(v) ? v : roll);
@@ -44,7 +46,7 @@ export function makeCulture(seed, opts = {}) {
   const decor = [...spec.decor], d1 = decor.splice(r.int(0, decor.length - 1), 1)[0], d2 = decor.splice(r.int(0, decor.length - 1), 1)[0];
   const warm = r.chance(0.6);
   return {
-    v: 1, seed: String(seed), material, habitat,
+    v: 1, seed: String(seed), material, habitat, tech: Number.isFinite(opts.tech) ? opts.tech : null,
     floatTech: typeof opts.floatTech === 'boolean' ? opts.floatTech : techRoll,
     hands: typeof opts.hands === 'boolean' ? opts.hands : handsRoll,
     floatStyle: r.pick(['rock', 'device']),
@@ -68,9 +70,10 @@ function chooseFoundation(cu, roll) {
 // opts：{ fn, foundation }（ラボで役目や土台を決めて並べるとき用。浮遊は floatTech がなければ地上にもどす）
 export function randomBuilding(culture, key, opts = {}) {
   const r = makeRng('building-dna', culture.seed, key);
-  let roll = r.next() * FN_WEIGHT.reduce((a, b) => a + b, 0);
-  const fnRoll = FUNCTIONS.find((f, i) => (roll -= FN_WEIGHT[i]) < 0) ?? 'home', fRoll = r.next(), shapeRoll = r.pick(culture.bodyShapes);
-  const scaleTier = r.int(0, 2), decor = culture.decorSet.filter(() => r.chance(0.6));
+  const tech = culture.tech, wts = FN_WEIGHT.map((w, i) => (tech == null || FN_TECH[i] <= tech ? w : 0)); // まだ建てられない物は0
+  let roll = r.next() * wts.reduce((a, b) => a + b, 0);
+  const fnRoll = FUNCTIONS.find((f, i) => (roll -= wts[i]) < 0) ?? 'home', fRoll = r.next(), shapeRoll = r.pick(culture.bodyShapes);
+  const scaleTier = Math.min(r.int(0, 2), tech == null ? 2 : tech >= 3 ? 2 : tech >= 1 ? 1 : 0), decor = culture.decorSet.filter(() => r.chance(0.6)); // はじめは小さな建物だけ
   const fn = FUNCTIONS.includes(opts.fn) ? opts.fn : fnRoll;
   let foundation = FOUNDATIONS.includes(opts.foundation) ? opts.foundation : chooseFoundation(culture, fRoll);
   if (foundation === 'floating' && !culture.floatTech) foundation = 'ground';

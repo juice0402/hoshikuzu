@@ -15,7 +15,7 @@ function slotWeather(model, k) {
   for (const [k2, v] of Object.entries(w)) { x -= v; if (x <= 0) { kind = k2; break; } }
   return { kind, power: r.range(0.45, 1) };
 }
-// fx：ボタンを押した時刻（ms）{ rain, cool, warm }
+// fx：ボタンを押した時刻（ms）{ rain, cool, warm, mutate }
 export function weatherAt(model, nowMs, fx = {}) {
   const T = nowMs / 1000, k = Math.floor(T / SLOT), f = T / SLOT - k, a = slotWeather(model, k), b = slotWeather(model, k + 1);
   const mixw = f > 0.88 ? (f - 0.88) / 0.12 : 0; // 次の天気へ、ゆっくり移る
@@ -23,6 +23,7 @@ export function weatherAt(model, nowMs, fx = {}) {
   const age = (t0) => (t0 ? (nowMs - t0) / 1000 : -1);
   const wx = { rain: amt('rain'), snow: amt('snow'), fog: amt('fog'), cloudy: amt('cloudy'), frost: 0, heat: 0 };
   wx.heat = env(age(fx.warm), 8, 0.6, 3);
+  wx.mutate = env(age(fx.mutate), 22, 1.2, 8); // ゆらぎ：ふしぎな光の雨
   wx.rain = Math.max(wx.rain * (1 - wx.heat * 0.9), env(age(fx.rain), 14) * 0.95); // 温めると雲が晴れる
   wx.snow = Math.max(wx.snow, env(age(fx.cool), 9) * 0.7);
   wx.frost = Math.max(env(age(fx.cool), 14, 2, 5), model.tT < -12 ? 0.5 : 0);

@@ -1,6 +1,6 @@
 // パラメータの辞書（02 の 4 の最小セット）と仮の係数（03 の 4）。係数は試作で直す前提の「おすすめ」
 // 凡例：F 固有値・S 変動状態・G 遺伝・D 派生・T 閾値。scope は保存の単位（planet / region / lineage / civ / universe）
-export const RULE_VERSION = 1;
+export const RULE_VERSION = 2; // 2：材料を2つえらぶ・星ごとのちがい・変異をうながす・長い放置の近似・文明のくらす所
 export const SCHEMA_VERSION = 1;
 
 export const PARAMS = [
@@ -53,7 +53,11 @@ export const COEF = {
   generation: 12, speciationChance: 0.18, maxLineages: 24, extinctGrace: 6,
   lifeChance: 0.03, civSapience: 0.5, civPopulation: 150, civTicks: 30,
   pollutionRate: 0.00035, maxCatchUp: 6000,
-  costs: { warm: 25, cool: 25, rain: 30, enrich: 30, collector: 20 },
+  // 放置（03 の 8）：留守は最大およそ1日ぶん。はじめの分は coarse tick ずつまとめ、最後の exactCatchUp は1 tick ずつ
+  maxAway: 86400, exactCatchUp: 3000, coarse: 12,
+  // 「変異をうながす」：ふしぎな雨（mutagen 0〜1）が枝分かれと変異を強め、ゆっくり消える
+  mutagenBoost: 2, mutagenAdd: 0.5, mutagenDecay: 0.004, mutagenRoom: 8,
+  costs: { warm: 25, cool: 25, rain: 30, enrich: 30, mutate: 35, collector: 20 },
   formAt: 150,
 };
 
