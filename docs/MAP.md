@@ -5,7 +5,7 @@
 | 場所 | 中身 |
 | --- | --- |
 | index.html | 遊ぶ人が開く画面（スマホ縦持ちが基本・横持ちは「縦にしてね」の絵だけ）。ボタンの行は画面のいちばん下（床）から上へつむ（--dock-b・3つより多くてもよい）、「宇宙へ」は上の壁（--corner-t）、知らせは上の壁のまんなか（--toast-t）。#safe でノッチの余白をはかる。数字は出さない（年数・星屑の数・かかる量）。ボタンと知らせの見た目（CSS）：枠なしの1行（小さな絵＋ことば＋光の線）・左のはしをそろえた1列・右から左へすっと入る・光が線を左へ走りぬける・線は半透明でキラキラ揺らぐ・足りない間は線に光が右からたまる |
-| assets/main.js | 最初の5分と観測の窓：セーブ hoshikuzu.v1（前の {dust, auto} から移しかえ）・resize で部屋の割りつけ（room.js）と動かない層をとっておく・毎こま 部屋のうしろ→窓の外（宇宙 space.js か地上 drawWindow）→窓わく・つる を低い解像度で重ねて整数倍→光の層を lighter で足す（部屋の光＋窓の中の光 fx）→影・場面ごとに出すボタン（buttons）・宇宙ではどこをさわっても集める・tick を1秒に1（生まれたての星は5倍）・放置の追いつき |
+| assets/main.js | 最初の5分と観測の窓：セーブ hoshikuzu.v1（前の {dust, auto} から移しかえ）・resize で部屋の割りつけ（room.js）と動かない層をとっておく・毎こま 部屋のうしろ→窓の外（宇宙 space.js か地上 drawWindow）→窓わく・つる を低い解像度で重ねて整数倍→光の層を lighter で足す（部屋の光＋窓の中の光 fx）→影・場面ごとに出すボタン（buttons）・宇宙ではどこをさわっても集める・tick を1秒に1（生まれたての星は5倍）・放置の追いつき（開いたとき・ほかのアプリから戻ったとき resume。last は見えている間だけ進める）・カメラ camera（はじめて降りるまでは窓の外いっぱいに整数倍で寄る → はじめて降りると 3.4秒で引いて部屋が現れる・セーブの revealed） |
 | assets/fonts/ | ボタンの文字 Stick（OFL・stick-hoshi.woff2＝かな・カナ全部＋使う漢字だけ・17KB）と OFL-Stick.txt。漢字を足したら tools/font_subset.py で作りなおす |
 | src/view/ui.js | makeDock（ボタンの行：場所・たまり具合・入る／帰る・光の筋 sweep）・makeToast（できごとを絵だけで）・eventIcon |
 | src/view/icons.js | ボタンと知らせのドット絵 16×16（集める・磁石・降りる・宇宙へ・太陽・雪・雨・岩・氷・ふしぎな石・惑星・芽・家ほか） |
@@ -39,7 +39,7 @@
 | src/view/land/noise.js | 地上用のどこまでも続く2次元の乱数 |
 | lab/index.html・lab.js | ドット絵ラボ（生き物100体と親子・動き・建物・植物・ならべる） |
 | lab/sim.html・sim.js | シミュレーションラボ（時間倍率・推移・地域・系統と死因・文明・操作の記録） |
-| tools/shot.mjs | 見た目の確かめ：場面のセーブを作ってスマホ縦で撮り、横に並べた1枚に（node tools/shot.mjs 出す.png [はば 高さ]・SHOT_SCENES=7,8 でしぼる・7〜12 は地上の時間帯つき・playwright が要る）。index.html?time=0.6 で地上の時間帯を止められる |
+| tools/shot.mjs | 見た目の確かめ：場面のセーブを作ってスマホ縦で撮り、横に並べた1枚に（node tools/shot.mjs 出す.png [はば 高さ]・SHOT_SCENES=7,8 でしぼる・7〜12 は地上の時間帯つき・18〜21 は寄りと引き（revealed・tap・wait）・playwright が要る）。index.html?time=0.6 で地上の時間帯を止められる |
 | tests/ | node --test：creature（絵）・world（建物と植物）・sim（再現・非負・寒冷化の選択・絶滅と再生・手なしの文明・浮く町・遺跡） |
 
 ## 軽さ（12/7・tools なしの手はかり。サーバーの Chrome は絵をソフトで描くので実機より重い）

@@ -22,21 +22,27 @@ const cv = document.getElementById('sky'), ctx = cv.getContext('2d');
 const $ = (id) => document.getElementById(id);
 
 // ---- セーブ・ロード ----
-let s, mode = 'space', last = Date.now();
+// last ＝ しくみの時間がどこまで進んでいるか（見えている間だけ「いま」に合わせる。隠れている間に進めない）
+// revealed ＝ もう部屋を見せたか（はじめて降りるまでは、窓の外いっぱいに寄って見せる）
+let s, mode = 'space', last = Date.now(), revealed = false;
 function load() {
   let raw = null;
   try { raw = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch { raw = null; }
-  if (raw && raw.universe && raw.universe.schemaVersion === 1) { s = raw.universe; mode = raw.mode || 'space'; last = raw.last || Date.now(); return; }
+  if (raw && raw.universe && raw.universe.schemaVersion === 1) {
+    s = raw.universe; mode = raw.mode || 'space'; last = raw.last || Date.now();
+    revealed = raw.revealed ?? Boolean(s.planet); // 前の版のセーブで惑星があれば、もう部屋を知っている
+    return;
+  }
   s = createUniverse(`u${Date.now().toString(36)}`);
   if (raw && typeof raw.dust === 'number') { // 前の形からの移しかえ
     s.stardust = Math.floor(raw.dust); s.totalGathered = Math.floor(raw.dust); s.collectors = raw.auto > 0 ? 1 : 0;
     last = raw.last || Date.now();
   }
 }
-function save() {
-  last = Date.now();
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, universe: s, mode, last })); } catch { /* 容量がいっぱいでも遊びは止めない */ }
+function persist() {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, universe: s, mode, last, revealed })); } catch { /* 容量がいっぱいでも遊びは止めない */ }
 }
+function save() { if (!document.hidden) last = Date.now(); persist(); }
 load();
 
 // ---- コロニーの部屋の割りつけ（上の壁・窓・下の壁・つやのある床）と、動かない層 ----
@@ -72,7 +78,7 @@ const pick = (choice) => { if (act(s, 'form', choice)) { formAt = performance.no
 const ACTIONS = {
   gather: { label: '集める', icon: 'gather', run: () => { act(s, 'gather'); burst(8); } },
   collector: { label: '引き寄せる', icon: 'collector', run: () => act(s, 'collector') },
-  down: { label: '降りる', icon: 'down', run: () => { mode = 'window'; save(); } },
+  down: { label: '降りる', icon: 'down', run: () => { mode = 'window'; if (!revealed) { revealed = true; revealAt = performance.now(); } save(); } },
   rock: { label: '岩', icon: 'rock', kind: 'gold', run: () => pick('rock') },
   ice: { label: '氷', icon: 'ice', kind: 'gold', run: () => pick('ice') },
   mystic: { label: 'ふしぎな石', icon: 'mystic', kind: 'gold', run: () => pick('mystic') },
@@ -104,11 +110,30 @@ function buttons(v) {
   dock.update(want);
 }
 
+// ---- 見る位置（カメラ）：はじめて降りるまでは窓の外いっぱいに寄る。はじめて降りたとき、すっと引いて部屋が現れる ----
+// 「ずっと船の中から見ていた」と気づく演出（01 の最初の5分）。寄った大きさは整数倍にして、ドットをにじませない
+const REVEAL_MS = 3400;
+let revealAt = 0;
+const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2);
+function camera(now) {
+  const p = revealed ? (revealAt ? Math.min(1, (now - revealAt) / REVEAL_MS) : 1) : 0;
+  if (p >= 1) return { z: 1, tx: 0, ty: 0 };
+  // 窓の高さが画面いっぱい（窓わくが見えない）になる、いちばん小さい整数倍
+  const zin = Math.ceil((cv.height / L.win.h) * 1.04) / L.scale;
+  const z = Math.max(1, zin + (1 - zin) * ease(p));
+  const wx = L.ox + (L.win.x0 + L.win.w / 2) * L.scale, wy = L.oy + (L.win.y0 + L.win.h / 2) * L.scale;
+  const k = ease(p); // 寄っている間は窓のまんなかを画面のまんなかに。引くにつれて、もとの場所へ
+  const cx = cv.width / 2 + (wx - cv.width / 2) * k, cy = cv.height / 2 + (wy - cv.height / 2) * k;
+  return { z, tx: Math.round(cx - wx * z), ty: Math.round(cy - wy * z) };
+}
+let cam = { z: 1, tx: 0, ty: 0 };
+
 // 宇宙では、画面のどこをさわっても星屑を集められる（さわった所から光が窓の中へ集まる）
 cv.addEventListener('pointerdown', (e) => {
   if (mode === 'window' && s.planet) return;
   const dpr = devicePixelRatio || 1, [CX, CY] = center();
-  const bx = (e.clientX * dpr - L.ox) / L.scale - L.win.x0, by = (e.clientY * dpr - L.oy) / L.scale - L.win.y0;
+  const px = (e.clientX * dpr - cam.tx) / cam.z, py = (e.clientY * dpr - cam.ty) / cam.z; // カメラをもどして部屋の座標に
+  const bx = (px - L.ox) / L.scale - L.win.x0, by = (py - L.oy) / L.scale - L.win.y0;
   act(s, 'gather');
   const r = makeRng('tap', s.totalGathered, s.queue.length);
   const a = Math.atan2(by - CY, bx - CX), d = Math.hypot(bx - CX, by - CY);
@@ -161,6 +186,9 @@ function frame(now) {
   scene.ctx.putImageData(scene.img, 0, 0);
   const p = pix.ctx;
   p.drawImage(back.c, 0, 0); p.drawImage(scene.c, L.win.x0, L.win.y0); p.drawImage(front.c, 0, 0);
+  cam = camera(now);
+  if (cam.z !== 1) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#04050b'; ctx.fillRect(0, 0, cv.width, cv.height); }
+  ctx.setTransform(cam.z, 0, 0, cam.z, cam.tx, cam.ty);
   ctx.globalCompositeOperation = 'source-over'; ctx.imageSmoothingEnabled = false;
   ctx.drawImage(pix.c, L.ox, L.oy, L.W * L.scale, L.H * L.scale);
   ctx.imageSmoothingEnabled = true;
@@ -174,11 +202,19 @@ function frame(now) {
     ctx.drawImage(fx.c, L.ox + L.win.x0 * L.scale, L.oy + L.win.y0 * L.scale, fx.w * 2, fx.h * 2);
   }
   ctx.globalCompositeOperation = 'source-over'; ctx.drawImage(shade.c, 0, 0, cv.width, cv.height);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
   buttons(v); news(v);
   requestAnimationFrame(frame);
 }
 
 // 起動：保存した景色を先に出し、留守のあいだの時間はそのあとで進める（上限あり・時計の逆行は無視）
-requestAnimationFrame((now) => { prev = now; frame(now); setTimeout(() => { catchUp(s, Date.now() - last, 1000); save(); }, 50); });
+requestAnimationFrame((now) => { prev = now; frame(now); setTimeout(resume, 50); });
 setInterval(save, 5000);
-document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+// ほかのアプリへ行って戻ったときも、留守のあいだを進める（開きなおさなくても世界が変わっている）
+function resume() {
+  const away = Date.now() - last;
+  if (away > 1500) catchUp(s, away, 1000);
+  last = Date.now(); persist(); prev = performance.now();
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) { last = Date.now(); persist(); } else resume(); });
+addEventListener('pageshow', (e) => { if (e.persisted) resume(); });

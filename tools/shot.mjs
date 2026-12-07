@@ -48,6 +48,11 @@ const ALL = [
   { name: '温めた', mode: 'window', time: 0.4, wx: 'warm', s: grow('land-mystic-1', { gather: 300, form: 'mystic', ticks: 8000 }) },
   { name: '遺跡と浮く島', mode: 'window', time: 0.45, s: grow('land-mystic-5', { gather: 300, form: 'mystic', ticks: 36000 }) },
   { name: '町（大きい）・朝', mode: 'window', time: 0.1, s: grow('land-rock-4', { gather: 300, form: 'rock', ticks: 20000 }) },
+  // 18〜：はじめて降りるまでは窓の外いっぱいに寄る → 降りると、すっと引いて部屋が現れる（tap はおす文字・wait は撮るまでの時間）
+  { name: '寄った宇宙', mode: 'space', revealed: false, s: grow('shot-a', { gather: 40 }) },
+  { name: '寄った惑星', mode: 'space', revealed: false, s: grow('shot-b', { gather: 200, collectors: 3, form: 'rock', ticks: 600 }) },
+  { name: '降りて引くとちゅう', mode: 'space', revealed: false, tap: '降りる', wait: 1500, s: grow('shot-b', { gather: 200, collectors: 3, form: 'rock', ticks: 600 }) },
+  { name: '引きおわり', mode: 'space', revealed: false, tap: '降りる', wait: 3800, s: grow('shot-b', { gather: 200, collectors: 3, form: 'rock', ticks: 600 }) },
 ];
 // SHOT_SCENES=2,3 のように、撮る場面をしぼれる
 const scenes = process.env.SHOT_SCENES ? process.env.SHOT_SCENES.split(',').map((i) => ALL[Number(i)]) : ALL;
@@ -68,7 +73,7 @@ const browser = await chromium.launch();
 const shots = [];
 for (const sc of scenes) {
   const ctx = await browser.newContext({ viewport: { width: vw, height: vh }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-  const save = JSON.stringify({ v: 1, universe: sc.s, mode: sc.mode, last: Date.now() + 60_000 });
+  const save = JSON.stringify({ v: 1, universe: sc.s, mode: sc.mode, last: Date.now() + 60_000, ...(sc.revealed != null ? { revealed: sc.revealed } : {}) });
   await ctx.addInitScript((v) => { localStorage.setItem('hoshikuzu.v1', v); }, save);
   const page = await ctx.newPage();
   const errs = [];
@@ -77,6 +82,7 @@ for (const sc of scenes) {
   const qs = new URLSearchParams(); if (sc.time != null) qs.set('time', sc.time); if (sc.wx) qs.set('wx', sc.wx);
   await page.goto(qs.size ? `${url}?${qs}` : url);
   await page.waitForTimeout(2600);
+  if (sc.tap) { await page.getByText(sc.tap, { exact: true }).click(); await page.waitForTimeout(sc.wait || 1000); }
   if (errs.length) console.log(sc.name, 'エラー:', errs.slice(0, 3).join(' | '));
   shots.push({ name: sc.name, png: (await page.screenshot()).toString('base64') });
   await ctx.close();
