@@ -34,6 +34,12 @@ export function eventText(ev) {
     case 'impact': return '大きな星がぶつかり、月が生まれた';
     case 'tilt': return '星がかたむいた';
     case 'volcano': return '火山が火をふいた';
+    case 'hunt': return `系統 ${ev.target} が、ほかの命をかりはじめた`;
+    case 'mutual': return `系統 ${ev.target} が、系統 ${g.host} とたすけあって生きはじめた`;
+    case 'parasite': return `系統 ${ev.target} が、系統 ${g.host} にすみつきはじめた`;
+    case 'mimic': return `系統 ${ev.target} が、毒のある命ににた色になった`;
+    case 'build': return `系統 ${ev.target} が${g.water ? '海にサンゴのすみか' : 'すみか'}をつくりはじめた`;
+    case 'radiation': return '大きな絶滅のあと、いっきに新しい命が広がった';
     case 'error': return `計算を正した（${g.what}）`;
     default: return ev.type;
   }

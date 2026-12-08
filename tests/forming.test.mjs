@@ -21,7 +21,7 @@ function spiced(seed, seq) {
 }
 
 test('材料のあとは生まれかけ：formTicks のあいだ命はなく、できあがると命の時間になる', () => {
-  assert.equal(RULE_VERSION, 3);
+  assert.equal(RULE_VERSION, 4);
   const s = forming('f1');
   const v = view(s);
   assert.equal(v.phase, 'forming');
@@ -90,7 +90,8 @@ test('大きく傾けた星でも、長い留守のまとめで死にすぎな�
   assert.deepEqual(checkInvariants(coarse), []);
   const alive = (s) => s.lineages.filter((L) => !L.extinct).length;
   assert.ok(alive(exact) > 0 || alive(coarse) === 0, '1 tick ずつで命が残るなら、まとめても残りやすい');
-  assert.ok(Math.abs(coarse.planet.temperature - exact.planet.temperature) < 15);
+  // ルール版4：光合成する系統が空気を変える（命と気温がたがいに効く）ので、まとめても「ありうる世界」の幅が広い。かたよりはない（seed で上にも下にもずれる）
+  assert.ok(Math.abs(coarse.planet.temperature - exact.planet.temperature) < 22);
 });
 
 test('前のルールの星（生まれかけなし・傾きなし）は前と同じに動く', () => {

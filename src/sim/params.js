@@ -1,7 +1,8 @@
 // パラメータの辞書（02 の 4 の最小セット）と仮の係数（03 の 4）。係数は試作で直す前提の「おすすめ」
 // 凡例：F 固有値・S 変動状態・G 遺伝・D 派生・T 閾値。scope は保存の単位（planet / region / lineage / civ / universe）
-export const RULE_VERSION = 3; // 2：材料を2つえらぶ・星ごとのちがい・変異をうながす・長い放置の近似・文明のくらす所
+export const RULE_VERSION = 4; // 2：材料を2つえらぶ・星ごとのちがい・変異をうながす・長い放置の近似・文明のくらす所
 // 3：材料のあとの「生まれかけ」（約1分）と4つのスパイス（彗星・衝突・かたむける・火山。回数と順番が効く）・軸の傾きと気候のうねり
+// 4：生き物どうしの関係（すみ分け・かる／かられる・毒と警告色・擬態・共生と寄生・光合成する系統・すみか作り・大きな絶滅のあとの枝分かれ）。目・角・しっぽ・色・模様に働き
 export const SCHEMA_VERSION = 1;
 
 export const PARAMS = [
@@ -64,6 +65,10 @@ export const COEF = {
   formTicks: 60, formHeat: 230, spiceWater: 0.14,
   // 軸の傾き（度）：極が夏に照らされて温まり、陸の気温が tiltCycle tick ごとにうねる（幅は傾き×tiltSwing）
   tiltSwing: 0.12, tiltCycle: 160,
+  // 生き物どうしの関係（ルール版4・ecology.js）：かる速さ・共生する遺伝子のしきい・光合成する系統の空気への効き・すみかの土への効き・空きで枝分かれしやすくなる強さ
+  // 文明：数が少ない日が civFade tick つづくとほろびる・ほろびた系統は civRest tick 町を作らない・遺跡は maxRuins までのこす（古い物は知識にまとめる）
+  civFade: 30, civRest: 400, maxRuins: 12,
+  nicheRoom: 2.5,   huntRate: 0.05, symbiosisMin: 0.5, photoLife: 0.0000003, builderNutrient: 0.0000015, radiation: 2.5,
   // 見た目だけ（しくみは変えない・src/view/look.js）：めったに出ない地形1つあたりの出やすさ（4つで およそ10星に1つ）と、スパイスで上がる上限（倍）
   rareLook: 0.025, rareLookMax: 2.5,
 };

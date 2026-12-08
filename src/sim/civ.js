@@ -9,7 +9,7 @@ export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick
   // 1. 文明の芽：条件を一定の期間みたした系統だけ
   for (const L of ctx.alive) {
     const t = ctx.traits.get(L.id), pop = ctx.total.get(L.id);
-    const has = s.civs.some((c) => c.lineageId === L.id && c.state === 'alive');
+    const has = s.civs.some((c) => c.lineageId === L.id && (c.state === 'alive' || s.tick - (c.ended ?? -1e9) < COEF.civRest)); // ほろびた系統は、しばらく町を作らない
     const ready = !has && t.manipulation >= 0.25 && t.sapience >= COEF.civSapience && pop >= COEF.civPopulation;
     s.civProgress[L.id] = ready ? (s.civProgress[L.id] || 0) + k : 0;
     if (s.civProgress[L.id] >= COEF.civTicks) {
@@ -22,7 +22,8 @@ export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick
     if (c.state === 'ruin') { c.ruin = Math.round(clamp(c.ruin + 0.002 * k, 0, 1) * 1000) / 1000; continue; }
     const L = s.lineages.find((l) => l.id === c.lineageId);
     const pop = L && !L.extinct ? ctx.total.get(L.id) || 0 : 0;
-    if (pop < 40) {
+    c.low = pop < 40 ? (c.low || 0) + k : 0; // 数が少ない日がつづいたら、ほろびる（すぐにはほろびない）
+    if (c.low >= COEF.civFade || !L || L.extinct) {
       c.state = 'ruin'; c.ended = s.tick;
       addEvent(s, 'ruin', c.id, { lineage: c.lineageId, tech: c.techLevel }, true);
       continue;
@@ -40,6 +41,15 @@ export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick
   }
 }
 
+// 遺跡が多すぎるときは、古い物から「受けつがれる知識」にまとめる（記録の上限・世界の可能性はせばめない）
+export function compactRuins(s) {
+  const ruins = s.civs.filter((c) => c.state === 'ruin');
+  if (ruins.length <= COEF.maxRuins) return;
+  const drop = new Set(ruins.slice(0, ruins.length - COEF.maxRuins).map((c) => c.id));
+  for (const c of s.civs) if (drop.has(c.id)) s.legacy = (s.legacy || 0) + c.knowledge * 0.2 * (1 - c.ruin);
+  s.civs = s.civs.filter((c) => !drop.has(c.id));
+}
+
 function foundCiv(s, L, t, d) {
   const p = s.planet;
   const n = s.nextCiv++;
@@ -49,7 +59,7 @@ function foundCiv(s, L, t, d) {
   else if (!hands && L.genome.symbiosis >= 0.4) material = 'fungus'; // 手のかわりに共生で育てる建物
   else if (p.floatMineral > 0.4) material = 'crystal';
   else if (p.regions.reduce((a, r) => a + r.plantBiomass, 0) / p.regions.length > 0.55) material = 'fungus';
-  const legacy = s.civs.filter((c) => c.state === 'ruin').reduce((a, c) => a + c.knowledge * 0.2 * (1 - c.ruin), 0);
+  const legacy = (s.legacy || 0) * 0.5 + s.civs.filter((c) => c.state === 'ruin').reduce((a, c) => a + c.knowledge * 0.2 * (1 - c.ruin), 0);
   const c = {
     id: `C${n}`, lineageId: L.id, born: s.tick, ended: null, cultureSeed: `${s.seed}-C${n}`,
     material, hands, means: hands ? 'arms' : (L.genome.dna.tentacleDev ?? 0) * 0.8 >= 0.25 ? 'tentacle' : 'symbiosis',
