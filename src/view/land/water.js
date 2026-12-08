@@ -1,10 +1,10 @@
 // 水面（毎こま）：空と山がさかさに映る（波でゆれる・遠いほどよく映る）・さざ波の筋・太陽の光の道とまたたき
-// ふしぎな石の星の湖は、うっすら光る（夜ほど目立つ）。凍った湖は terrain.js の氷
+// ふしぎな石の星の湖と、めったに出ない「光る湖」は、星ごとの色でうっすら光る（夜ほど目立つ）。凍った湖は terrain.js の氷
 import { dither } from '../planet.js';
 
 // g は地形（横に広い）、cam で画面の x へ
 export function drawWater(b, g, cam, L, model, sun, t, info) {
-  const W = b.W, GW = g.W, HZ = g.HZ, d = b.d, wc = model.water.col, glow = model.water.glow;
+  const W = b.W, GW = g.W, HZ = g.HZ, d = b.d, wc = model.water.col, glow = model.water.glow, gc = model.water.glowCol || [90, 255, 220];
   const base = wc.map((c, j) => c * (L.amb[j] + L.key[j] * 0.62));
   const sx = sun.x == null || sun.elev < -0.05 ? null : sun.x * W, sun2 = L.key[0] > 0.08;
   for (let n = 0; n < g.water.length; n++) {
@@ -27,8 +27,8 @@ export function drawWater(b, g, cam, L, model, sun, t, info) {
       }
     }
     // 光る湖
-    if (glow) { const k = glow * (0.25 + 0.75 * L.night) * (0.7 + 0.3 * Math.sin(t * 0.8 + x * 0.1 + y * 0.2)); r += 30 * k; gg += 120 * k; bb += 110 * k; }
+    if (glow) { const k = glow * (0.25 + 0.75 * L.night) * (0.7 + 0.3 * Math.sin(t * 0.8 + x * 0.1 + y * 0.2)) * 0.48; r += gc[0] * k; gg += gc[1] * k; bb += gc[2] * k; } // 星ごとの光る色
     d[o] = r; d[o + 1] = gg; d[o + 2] = bb;
   }
-  if (glow && L.night > 0.3 && g.water.length) for (let k = 0; k < 10; k++) { const i = g.water[(k * 7919) % g.water.length]; info.lights.push([i % GW - cam.M, (i / GW) | 0, '90,255,220', 9, 0.12 * glow * L.night]); }
+  if (glow && L.night > 0.3 && g.water.length) for (let k = 0; k < 10; k++) { const i = g.water[(k * 7919) % g.water.length]; info.lights.push([i % GW - cam.M, (i / GW) | 0, gc.join(','), 9, 0.12 * glow * L.night]); }
 }

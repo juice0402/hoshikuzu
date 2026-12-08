@@ -24,18 +24,19 @@ export function buildLand(model, W, H) {
     const u = x / W;
     if (T.style === 'range') { const rid = 1 - Math.abs(2 * nt(wrap(u * 0.55 + 0.1), 0.3) - 1); farH[x] = 0.22 + 0.78 * (0.62 * rid ** 1.7 + 0.38 * nt(wrap(u * 1.6 + 0.4), 0.7)); }
     else if (T.style === 'dome') farH[x] = 0.18 + 0.82 * ns(wrap(u * 0.45), 0.3) ** 1.4;
+    else if (T.style === 'valley') { const a = Math.abs(2 * u - 1); farH[x] = 0.08 + 0.92 * a ** 1.1 * (0.62 + 0.38 * nt(wrap(u * 2.4), 0.5)) + 0.12 * (nd(wrap(u * 5), 0.3) - 0.5); } // 巨大キノコの谷：両がわが高いごつごつのがけ
     else farH[x] = 0.14 + 0.32 * ns(wrap(u * 0.6), 0.3);
-    midH[x] = 0.25 + 0.75 * ns(wrap(u * 0.9 + 0.3), 0.6) ** 1.2;
+    midH[x] = T.style === 'valley' ? 0.1 + 0.9 * Math.abs(2 * u - 1) ** 1.6 * (0.6 + 0.4 * ns(wrap(u * 1.3 + 0.3), 0.6)) : 0.25 + 0.75 * ns(wrap(u * 0.9 + 0.3), 0.6) ** 1.2;
   }
-  if (T.style === 'spire') { // ふしぎな石の星：とがった結晶の塔
+  if (T.style === 'spire') { // ふしぎな石の星：とがった結晶の塔（結晶の森はもっと多く）
     const r = makeRng('land-spire', model.fixed.terrainSeed);
-    for (let k = r.int(4, 7); k > 0; k--) {
+    for (let k = model.rare === 'crystalForest' ? r.int(9, 13) : r.int(4, 7); k > 0; k--) {
       const cx = r.int(0, W - 1), w = r.int(2, 6), h = r.range(0.55, 1.05);
       for (let x = cx - w; x <= cx + w; x++) if (x >= 0 && x < W) farH[x] = Math.max(farH[x], h * (1 - Math.abs(x - cx) / (w + 1)));
     }
   }
   const farTop = Int16Array.from(farH, (h) => HZ - 1 - Math.round(H * 0.2 * T.relief * h));
-  const midTop = Int16Array.from(midH, (h) => HZ + 1 - Math.round(H * 0.065 * T.relief * h));
+  const midTop = Int16Array.from(midH, (h) => HZ + 1 - Math.round(H * 0.065 * T.relief * (T.hills ?? 1) * h)); // 平らな所ほど丘が低い
   g.farTop = farTop; g.midTop = midTop;
   // ---- 地面の草と水のしきい（量に合わせて、ちょうどその割合になる高さ）----
   const gv = [], wv = [];
@@ -58,7 +59,7 @@ export function buildLand(model, W, H) {
       const str = nd(wrap(x * 0.019 + y * 0.006), (y / H) * 0.6) - 0.5; // 岩の層（ななめのすじ）
       let c = mix(T.far, model.ground.grass, G.vegFar * 0.45 * into ** 0.8).map((v) => v * (0.9 + str * 0.2));
       if (T.snowFar > 0 && into < T.snowFar * 0.45 + str * 0.35 - 0.04) c = mix(G.snow, [196, 210, 234], cl(-sl)); // 雪は山のいただきだけ
-      if (T.style === 'spire' && into < 0.5 && farH[x] > 0.5) c = mix(c, [190, 160, 240], 0.45);
+      if (T.style === 'spire' && into < 0.5 && farH[x] > 0.5) c = mix(c, T.crystal ?? [190, 160, 240], 0.45);
       g.mask[i] = K.FAR; put(i, c); g.face[i] = sl * (1 - into * 0.6); g.far[i] = 0.62; g.edge[i] = y === ft ? 1 : 0; g.z[i] = 0;
       continue;
     }
@@ -66,7 +67,7 @@ export function buildLand(model, W, H) {
       const into = (y - mt) / Math.max(1, HZ + 2 - mt), sl = cl((midTop[Math.min(W - 1, x + 1)] - midTop[Math.max(0, x - 1)]) * 0.6, -1, 1);
       const pv = nd(wrap(x * 0.05 + 0.3), 0.5 + into * 0.2);
       let c = pv < 0.35 + G.vegFar * 0.4 ? mix(G.grass, G.soil, 0.25) : G.soil;
-      if (G.vegFar > 0.25 && nv(wrap(x * 0.09), 0.2 + into * 0.3) > 0.62 - G.vegFar * 0.15) c = G.grassLo; // 遠くの林
+      if (G.vegFar > 0.25 && nv(x * 0.11, (y - mt) * 0.32 + x * 0.013) + (dither(x, y) * 0.06) > 0.6 - G.vegFar * 0.15) c = G.grassLo; // 遠くの林（たてのすじにならないよう、丸いかたまりに）
       if (T.snowNear > 0 && into < T.snowNear) c = G.snow;
       g.mask[i] = K.MID; put(i, c); g.face[i] = sl; g.far[i] = 0.36; g.edge[i] = y === mt ? 1 : 0; g.z[i] = 0.02;
       continue;

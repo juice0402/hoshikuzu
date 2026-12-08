@@ -234,7 +234,10 @@ export function drawSpaceGlow(ctx, sp, info, t, st) {
       }
     }
     glowAt(ctx, cx + sp.L[0] * R * 0.5, cy + sp.L[1] * R * 0.5, R * 0.7, R * 0.7, '255,236,210', 0.1);
-    for (const [x, y, lava] of P.lights) glowAt(ctx, x + 0.5, y + 0.5, lava ? 5 : 3, lava ? 5 : 3, lava ? '255,120,50' : '255,200,120', lava ? 0.45 : 0.3);
+    for (const [x, y, lava] of P.lights) { // lava：1 溶岩・文字なら、めったに出ない地形の光の色
+      if (typeof lava === 'string') glowAt(ctx, x + 0.5, y + 0.5, 4, 4, lava, 0.35);
+      else glowAt(ctx, x + 0.5, y + 0.5, lava ? 5 : 3, lava ? 5 : 3, lava ? '255,120,50' : '255,200,120', lava ? 0.45 : 0.3);
+    }
     if (st.grow < 1) glowAt(ctx, cx, cy, R * 2.4 + 6, R * 2.4 + 6, '255,240,222', (1 - st.grow) * 0.85);
     if (st.spice) drawSpiceGlow(ctx, cx, cy, R, st.spice);
   }

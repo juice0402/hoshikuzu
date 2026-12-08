@@ -64,6 +64,8 @@ export const COEF = {
   formTicks: 60, formHeat: 230, spiceWater: 0.14,
   // 軸の傾き（度）：極が夏に照らされて温まり、陸の気温が tiltCycle tick ごとにうねる（幅は傾き×tiltSwing）
   tiltSwing: 0.12, tiltCycle: 160,
+  // 見た目だけ（しくみは変えない・src/view/look.js）：めったに出ない地形1つあたりの出やすさ（4つで およそ10星に1つ）と、スパイスで上がる上限（倍）
+  rareLook: 0.025, rareLookMax: 2.5,
 };
 
 export const REGIONS = [

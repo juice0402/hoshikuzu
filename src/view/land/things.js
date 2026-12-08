@@ -7,6 +7,7 @@ import { randomPlant, drawPlant } from '../../art/plant.js';
 import { drawCreature, FRAMES } from '../../art/creature.js';
 import { makeCulture, randomBuilding, drawBuilding, MATERIALS, B_ROLE } from '../../art/building.js';
 import { ROLE } from '../../art/palette.js';
+import { drawGiant, G_SIZE } from '../../art/giant.js';
 import { makeRng, hashString } from '../../core/rng.js';
 import { mix } from '../pixels.js';
 import { K } from './terrain.js';
@@ -87,6 +88,7 @@ function floraSlots(g, model) {
     const G = model.ground, r = makeRng('land-flora', model.fixed.floraSeed), out = [];
     if (G.vegNear < 0.03 && !G.crystals) return out;
     const forms = pickForms(model.biome, 6, r);
+    if (model.rare === 'mushroomValley') { forms[0] = 'mushroom'; forms[3] = 'glowbulb'; } // 谷の足もとにもキノコ
     const species = forms.map((form, k) => randomPlant(`${model.fixed.floraSeed}-${k}`, { ...model.flora, form }));
     const n = Math.round(G.vegNear * 46) + 3 + Math.round(G.crystals * 5);
     for (let tries = 0; tries < n * 6 && out.length < n; tries++) {
@@ -137,6 +139,21 @@ function overgrown(key, img, ruin) {
     }
     const palette = img.palette.slice(); palette[MOSS] = [74, 112, 62];
     return { pixels: px, palette };
+  });
+}
+
+// めったに出ない地形の大きな物（結晶の森＝結晶の木・巨大キノコの谷＝巨大キノコ）。キノコは植物が育ってから、ふえていく
+function giantSlots(g, model) {
+  return memo(`gs:${g.key}`, () => {
+    const kind = model.rare === 'crystalForest' ? 'crystal' : model.rare === 'mushroomValley' && model.ground.vegNear > 0.02 ? 'mushroom' : null, out = [];
+    if (!kind) return out;
+    const r = makeRng('land-giant', model.fixed.terrainSeed), n = kind === 'crystal' ? 7 : 4 + Math.round(Math.min(1, model.ground.vegNear * 1.5) * 5);
+    for (let tries = 0; tries < n * 10 && out.length < n; tries++) {
+      const z = 0.12 + 0.7 * r.next() ** 0.8, y = rowOf(g, z), x = kind === 'mushroom' ? Math.round(g.W / 2 + (r.next() - 0.5) * g.W * 0.62) : r.int(0, g.W - 4), v = r.int(0, 3); // キノコは谷のまんなかに
+      if (g.mask[y * g.W + x] !== K.GROUND) continue;
+      out.push({ x, y, z, v, kind });
+    }
+    return out;
   });
 }
 
@@ -197,6 +214,11 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
     const f = Math.floor(t * 1.2 + p.x * 0.1) % 2, key = `pli:${p.dna.seed}:${f}`, img = memo(key, () => drawPlant(p.dna, f));
     const m = Math.max(4, Math.round(16 * scaleAt(p.z)));
     list.push({ y: p.y, img: sized(key, img, m, [ROLE.GLOW]), gx: p.x - (m >> 1), top: p.y - m + 1, z: p.z, glow: p.dna.glow });
+  }
+  for (const s of giantSlots(g, model)) {
+    const key = `gimg:${model.fixed.terrainSeed}:${s.kind}:${s.v}`, img = memo(key, () => drawGiant(s.kind, `${model.fixed.terrainSeed}:${s.v}`, model.giant));
+    const m = Math.min(G_SIZE, Math.max(6, Math.round(G_SIZE * scaleAt(s.z) * (s.kind === 'mushroom' ? 1.7 : 1.3)))); // 建物よりも大きい（絵より大きくはしない）
+    list.push({ y: s.y, kind: 'gi', img: sized(key, img, m, [ROLE.GLOW]), gx: s.x - (m >> 1), top: s.y - m + 1, z: s.z, glow: true });
   }
   for (const s of buildingSlots(g, model, v.civs)) {
     const sc = scaleAt(s.z), m = Math.max(8, Math.round(64 * sc * 1.3)), lift = s.float ? Math.round((30 + Math.sin(t * 0.7 + s.i) * 2) * sc) : 0;
