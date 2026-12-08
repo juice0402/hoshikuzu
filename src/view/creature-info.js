@@ -1,0 +1,55 @@
+// 生き物のホログラムの中身（12/9 しょーくん）：名前と、生態の箇条書き（数字なし・3〜5行）
+//   \u200b は行を折り返してよい所（名前のあと「を・に・と」の次。ホログラムは word-break: keep-all）
+//   裏の数値（すむ所・食べ方・気温の好み・群れ・身の守り方・共生・町）から、なぜこの体なのかが伝わる行を選ぶ
+//   漢字はフォント（assets/fonts/stick-hoshi.woff2）に入っている物だけ。足したら tools/font_subset.py の INFO
+import { RARE } from '../sim/geo.js';
+
+const HOME = { r0: '寒い陸にくらす', r1: '陸にくらす', r2: '暑い陸にくらす', r3: '浅い海にくらす', r4: '寒い水べにくらす', r5: '水べにくらす', r6: '暑い水べにくらす', r7: '深い海の底にくらす' };
+const hueGap = (a, b) => { const d = Math.abs(((a ?? 0) - (b ?? 0)) % 360); return Math.min(d, 360 - d); };
+const mainRegion = (pops) => Object.entries(pops || {}).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+
+export function creatureInfo(l, v) {
+  const g = l.genome || {}, t = l.traits || {}, d = l.dna || {}, others = (v.lineages || []).filter((o) => o.id !== l.id);
+  const nameOf = (id) => others.find((o) => o.id === id)?.name || null;
+  const lines = [];
+  const add = (s) => { if (s && !lines.includes(s)) lines.push(s); };
+  // すむ所（空・ただよう・地域）
+  const home = mainRegion(l.pops);
+  if (t.buoyancy >= 0.55 && d.bodyPlan !== 'floater') add('空を飛んでくらす');
+  else if (d.bodyPlan === 'floater') add(t.aquatic >= 0.4 || home === 'r3' || home === 'r7' ? '海をふわふわとただよう' : '空にうかんでただよう');
+  else if (home === 'r8' && v.planet?.rare) add(`${RARE[v.planet.rare]}にくらす`);
+  else add(HOME[home]);
+  // 食べ方（光・分解・かる・草）
+  const here = (o) => Object.keys(o.pops || {}).some((r) => (l.pops?.[r] || 0) > 0 && (o.pops[r] || 0) > 0);
+  if ((g.photo ?? 0) >= 0.5) add('光から栄養を作る');
+  else if ((g.decomp ?? 0) >= 0.5) add('枯れた物を食べ、\u200b土にかえす');
+  else if ((g.meat ?? 0) >= 0.55) {
+    const prey = others.filter((o) => o.id !== l.host && o.host !== l.id && here(o) && (o.genome?.meat ?? 0) < 0.45 && (o.traits?.size ?? 0) <= (t.size ?? 0) + 0.1).sort((a, b) => b.pop - a.pop)[0];
+    add(prey ? `${prey.name}を\u200bかる` : 'ほかの生き物を\u200bかる');
+  } else if ((g.meat ?? 0) >= 0.3) add('草も肉も食べる');
+  else add(t.aquatic >= 0.55 ? '海の草を食べる' : '草を食べる');
+  // 共生（すみつく・たすけあう）
+  if (l.host && nameOf(l.host)) add((g.parasite ?? 0) >= 0.5 ? `${nameOf(l.host)}に\u200bすみつく` : `${nameOf(l.host)}と\u200bたすけあう`);
+  // 町
+  if ((v.civs || []).some((c) => c.state === 'alive' && c.lineageId === l.id)) add('町をつくってくらす');
+  else if ((t.sapience ?? 0) >= 0.55) add('知恵がある');
+  // 身の守り方（毒・警告色・擬態・殻・トゲ・角・まぎれる）
+  const parts = d.parts || [], has = (k, s = 0.3) => parts.some((x) => x.t === k && x.s >= s);
+  const model = (g.toxin ?? 0) < 0.3 && (t.colorful ?? 0) >= 0.5 && others.find((o) => (o.genome?.toxin ?? 0) >= 0.5 && (o.traits?.colorful ?? 0) >= 0.5 && o.dna?.pattern === d.pattern && hueGap(o.dna?.hue, d.hue) < 30);
+  if ((g.toxin ?? 0) >= 0.5) add((t.colorful ?? 0) >= 0.6 ? '毒をもち、\u200b目立つ色で知らせる' : '毒で身を守る');
+  else if (model) add(`毒のある\u200b${model.name}に\u200b似せて身を守る`);
+  else if (has('shell')) add('かたい殻で身を守る');
+  else if (has('spike')) add('トゲで身を守る');
+  else if (has('horn', 0.4)) add('角で身を守る');
+  else if ((t.camo ?? 0) >= 0.75) add('まわりの色にまぎれる');
+  // 気温の好み
+  const tc = g.tempCenter ?? 15;
+  add(tc <= 3 ? '寒い所を好む' : tc >= 30 ? '暑い所を好む' : (g.tempWidth ?? 20) >= 27 ? '暑さにも寒さにも強い' : 'おだやかな気温を好む');
+  // 群れ・速さ
+  add((g.cooperation ?? 0) >= 0.5 ? '群れでくらす' : (g.cooperation ?? 0) <= 0.15 ? 'ひとりでくらす' : '');
+  if ((t.speed ?? 0) >= 0.75) add('とても速く動く');
+  return { name: l.name, lines: lines.filter(Boolean).slice(0, 5) };
+}
+
+// フォントに入れる漢字（tools/font_subset.py の INFO と同じにする。tests/creature-info.test.mjs で見張る）
+export const INFO_KANJI = '寒陸暑浅海水深底空飛結晶森巨谷浮岩島光湖栄養作枯物食土生肉草町知恵毒目立色身守似殻角所好気温強群速動';

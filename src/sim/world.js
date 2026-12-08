@@ -7,6 +7,7 @@ import { regionGeo, rollRare, lookMaps, rareBandOf, LAND, COAST, TW, TH, lowElev
 import { updateCivs, compactRuins } from './civ.js';
 import { addEvent, eventText } from './events.js';
 import { nature, applyStar } from './nature.js';
+import { rootName, childName, lineageName, uniqueNames } from './naming.js';
 
 export { eventText };
 const r3 = (v) => Math.round(v * 1000) / 1000;
@@ -320,10 +321,11 @@ function mergeSimilar(s, list) {
   return true;
 }
 
-function newLineage(s, genome, parent, pops, mate = null) {
+function newLineage(s, genome, parent, pops, mate = null, how = '') {
   const id = `L${s.nextLineage++}`;
   genome = { ...genome, dna: { ...genome.dna, seed: `${s.seed}-${id}`, parentIds: parent ? [parent.genome.dna.seed, ...(mate ? [mate.genome.dna.seed] : [])] : [] } };
   const L = { id, parentId: parent ? parent.id : null, gen: parent ? parent.gen + 1 : 0, born: s.tick, extinct: null, genome, pops, low: 0, peak: 0, why: null };
+  L.name = parent ? childName(parent, genome, pops, mate, s.planet?.rare, how) : rootName(genome, pops, s.planet?.rare); // 名前（見た目だけ・naming.js）
   s.lineages.push(L);
   return L;
 }
@@ -561,7 +563,7 @@ export function step(s, k = 1) {
         if (L.genome.parasite < 0.5 && fr.chance(COEF.fuseChance * sym)) { genome = fuseGenome(L.genome, H.genome, key, boost); kind = 'fusion'; }
         else if (L.genome.parasite >= 0.5 && fr.chance(COEF.takeoverChance * sym * L.genome.parasite)) { genome = takeoverGenome(L.genome, H.genome, key, boost); kind = 'takeover'; }
       }
-      const child = newLineage(s, genome || mutateGenome(L.genome, key, boost), L, { [where]: r3(share) }, kind ? H : null);
+      const child = newLineage(s, genome || mutateGenome(L.genome, key, boost), L, { [where]: r3(share) }, kind ? H : null, kind);
       if (kind) { child.mix = { kind, with: H.id }; addEvent(s, kind, child.id, { parent: L.id, host: H.id }, !s.eco.seen[kind]); s.eco.seen[kind] = s.eco.seen[kind] || s.tick; }
       else addEvent(s, 'speciation', child.id, { parent: L.id, plan: child.genome.dna.bodyPlan !== L.genome.dna.bodyPlan ? child.genome.dna.bodyPlan : '' }, false);
     }
@@ -746,7 +748,8 @@ export function view(s) {
   const p = s.planet;
   const d = p ? derive(p) : null;
   const host = s.eco?.host || {};
-  const alive = living(s).map((L) => ({ id: L.id, parentId: L.parentId, gen: L.gen, dna: L.genome.dna, genome: L.genome, pop: Math.round(total(L)), pops: L.pops, why: L.why, traits: traits(L.genome), host: host[L.id] || null, mix: L.mix || null })).sort((a, b) => b.pop - a.pop);
+  const alive = living(s).map((L) => ({ id: L.id, parentId: L.parentId, gen: L.gen, name: lineageName(L, p?.rare), dna: L.genome.dna, genome: L.genome, pop: Math.round(total(L)), pops: L.pops, why: L.why, traits: traits(L.genome), host: host[L.id] || null, mix: L.mix || null })).sort((a, b) => b.pop - a.pop);
+  uniqueNames(alive); // 同じ名前がいっしょに生きている時は、数の少ない方を〇〇モドキに
   // 骨になって景色に残る系統：最近ほろびた、ある程度ふえた系統（見た目の DNA と大きさだけ）
   const fossils = s.lineages.filter((L) => L.extinct && L.peak >= 60 && L.why !== 'merged').slice(-8).map((L) => ({ id: L.id, dna: L.genome.dna, size: traits(L.genome).size, t: L.extinct }));
   return {

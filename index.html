@@ -27,6 +27,7 @@
 <link rel="modulepreload" href="./src/sim/events.js">
 <link rel="modulepreload" href="./src/sim/tech.js">
 <link rel="modulepreload" href="./src/sim/nature.js">
+<link rel="modulepreload" href="./src/sim/naming.js">
 <link rel="modulepreload" href="./src/view/pixels.js">
 <link rel="modulepreload" href="./src/view/space.js">
 <link rel="modulepreload" href="./src/view/planet.js">
@@ -61,6 +62,8 @@
 <link rel="modulepreload" href="./src/view/ui.js">
 <link rel="modulepreload" href="./src/view/icons.js">
 <link rel="modulepreload" href="./src/view/share.js">
+<link rel="modulepreload" href="./src/view/creature-info.js">
+<link rel="modulepreload" href="./src/view/holo.js">
 <!-- /modulepreload -->
 <style>
   /* スマホ縦持ちが基本。画面ぜんぶがコロニーの部屋（上の壁・大きな窓・下の壁・つやのある床）。数字は出さない。
@@ -185,10 +188,42 @@
   @keyframes tilt { 0%, 30% { transform: rotate(-90deg); } 55%, 100% { transform: rotate(0deg); } }
   @media (orientation: landscape) and (max-height: 520px) { #turn { display: grid; } }
 
+  /* 生き物のホログラム（12/9）：窓の生き物をタップすると、床の投影機から うすい水色の光の板が立ち上がる。
+     名前と生態の箇条書き（数字なし・1行ずつ。長い行は字を小さく）。板の上は窓に少しかかる（手前に出している感じ）・
+     はばは長い名前が入るくらい（右のはしまでは行かない・右下のボタンにはかかってよい。さわれるのはボタン）。ぼかし（backdrop-filter）は使わない。--win-b＝窓の下のはし（main.js） */
+  #holo { position: fixed; left: 10px; width: min(300px, calc(100vw - 20px)); top: calc(var(--win-b, 70vh) - 46px); bottom: calc(var(--dock-b) - 12px);
+    display: flex; flex-direction: column; align-items: stretch;
+    pointer-events: none; color: #dcfbff; font: normal 14px/1.6 'Stick Hoshi', 'Hiragino Sans', system-ui, sans-serif; font-synthesis: none; letter-spacing: .05em;
+    opacity: 0; transform-origin: 50% 100%; transform: scaleY(.03); transition: opacity .25s linear, transform .3s cubic-bezier(.6, 0, .9, .4); }
+  #holo.on { opacity: 1; transform: none; transition: opacity .1s linear, transform .5s cubic-bezier(.16, 1, .3, 1); animation: holoFlick .7s steps(1) both; }
+  #holo .screen { position: relative; flex: none; overflow: hidden; padding: 11px 16px 13px;
+    background: repeating-linear-gradient(to bottom, rgba(170, 245, 255, .11) 0 1px, transparent 1px 3px),
+      linear-gradient(to top, rgba(80, 215, 255, .3), rgba(80, 215, 255, .09) 72%, rgba(80, 215, 255, .16)),
+      linear-gradient(rgba(5, 16, 28, .6), rgba(5, 16, 28, .6)); /* 字が読めるように、うしろを少し暗く（ボタンの上でも） */
+    border-top: 1px solid rgba(160, 242, 255, .75); border-bottom: 1px solid rgba(160, 242, 255, .55);
+    box-shadow: 0 0 20px rgba(80, 210, 255, .25), inset 0 0 18px rgba(80, 210, 255, .16);
+    text-shadow: 0 0 6px rgba(90, 225, 255, .95), 0 0 1px #fff;
+    clip-path: polygon(0 9px, 9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%); }
+  #holo .screen::after { content: ''; position: absolute; left: 0; right: 0; top: 0; bottom: 0; pointer-events: none;
+    background: linear-gradient(to bottom, transparent 0 44%, rgba(200, 250, 255, .16) 50%, transparent 56% 100%); animation: holoScan 3s linear infinite; }
+  #holo .hn { display: block; font-weight: normal; font-size: 20px; letter-spacing: .1em; color: #f2feff; margin-bottom: 4px; white-space: nowrap; }
+  #holo .hl { margin: 0; padding: 0; list-style: none; }
+  #holo .hl li { position: relative; padding-left: 1em; white-space: nowrap; }
+  #holo .hl li::before { content: '・'; position: absolute; left: 0; }
+  /* 光の柱：板の下から床の投影機まで（板と投影機のあいだの長さは画面の高さしだい） */
+  #holo .beam { flex: 1 1 auto; min-height: 12px; margin: 0 24%; pointer-events: none;
+    background: linear-gradient(to top, rgba(130, 238, 255, .55), rgba(130, 238, 255, .08)); clip-path: polygon(44% 100%, 56% 100%, 100% 0, 0 0);
+    animation: holoBeam 1.9s ease-in-out infinite alternate; }
+  #holo .base { flex: none; align-self: center; width: 36px; height: 3px; background: #c6f9ff; box-shadow: 0 0 8px #7fe9ff, 0 0 2px #fff; }
+  @keyframes holoFlick { 0% { opacity: 0; } 12% { opacity: .85; } 22% { opacity: .2; } 36% { opacity: 1; } 50% { opacity: .55; } 64%, 100% { opacity: 1; } }
+  @keyframes holoScan { from { transform: translateY(-60%); } to { transform: translateY(60%); } }
+  @keyframes holoBeam { from { opacity: .45; } to { opacity: .85; } }
+
   @media (prefers-reduced-motion: reduce) {
     .txt, .rule { transition-duration: .01s !important; }
     .pb.sweep::after, .rule::after, .spark, #turn canvas { animation: none; }
     #toast.go { animation-duration: 2s; }
+    #holo.on, #holo .screen::after, #holo .beam { animation: none; }
   }
 </style>
 </head>
@@ -200,6 +235,7 @@
 <div id="safe"></div>
 <div id="shot"><div class="card"><img alt=""><button id="send" hidden><canvas width="16" height="16"></canvas>送る</button></div></div>
 <div id="flash"></div>
+<div id="holo"><div class="screen"><b class="hn"></b><ul class="hl"></ul></div><i class="beam"></i><i class="base"></i></div>
 <script type="module" src="./assets/main.js"></script>
 </body>
 </html>
