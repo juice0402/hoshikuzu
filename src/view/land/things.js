@@ -274,6 +274,31 @@ function blit(b, img, pal, x, y, flip, L, rim, waterY = Infinity, wcol = null, f
   }
 }
 
+// タップで見る生き物（12/9 しょーくん「生き物をタップしたら簡単な情報」）：前のこまに描いた生き物から、指の近くの1体をえらぶ。
+// えらんだ1体には、窓の中で水色のかぎ（ホログラムと同じ色）。focus は main.js が入れる（lid＝系統・wid＝その1体）
+const hits = [];
+export const focus = { lid: null, wid: null };
+export function pickCreature(x, y) {
+  let best = null, bd = Infinity;
+  for (const s of hits) {
+    const n = s.img.pixels.length, pad = Math.max(4, n * 0.35), cx = s.sx + n / 2, cy = s.top + n / 2;
+    if (x < s.sx - pad || x > s.sx + n + pad || y < s.top - pad || y > s.top + n + pad) continue;
+    const dd = Math.hypot(x - cx, y - cy) / (n + 8); // 小さい物も えらびやすく
+    if (dd < bd) { bd = dd; best = s; }
+  }
+  return best && { lid: best.lid, wid: best.wid };
+}
+function markFocus(b, t) {
+  if (!focus.lid) return;
+  const s = hits.find((h) => h.wid === focus.wid) || hits.find((h) => h.lid === focus.lid); // 群れの1体が見えなくなったら、同じ系統のほかの1体
+  if (!s) return;
+  focus.wid = s.wid;
+  if ((t * 2.2) % 1 > 0.78) return; // ゆっくり点めつ
+  const n = s.img.pixels.length, x0 = s.sx - 2, y0 = s.top - 2, x1 = s.sx + n + 1, y1 = s.top + n + 1, k = Math.max(2, Math.round(n / 5));
+  const dot = (X, Y) => { if (X < 0 || Y < 0 || X >= b.W || Y >= b.H) return; const o = (Y * b.W + X) * 4; b.d[o] = 150; b.d[o + 1] = 244; b.d[o + 2] = 255; };
+  for (let i = 0; i < k; i++) { dot(x0 + i, y0); dot(x0, y0 + i); dot(x1 - i, y0); dot(x1, y0 + i); dot(x0 + i, y1); dot(x0, y1 - i); dot(x1 - i, y1); dot(x1, y1 - i); }
+}
+
 // vm：画面の種類（地面・水など）。cam.x(gx, z)：地形の x → 画面の x
 export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
   const list = [], haze = model.sky.haze;
@@ -398,7 +423,7 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
       if (fv <= 0.02) continue;
       const key = `cr:${l.dna.seed}:${f}`, img = memo(key, () => drawCreature(lookDna(l), f));
       const bob = fly ? Math.round(Math.sin(t * 1.3 + j + i) * 3 * sci) : 0, sink = Math.round(w.sink), top = y0 - mi + 1 + bob + sink;
-      const it = { wid: `${id}:${i}`, y: ground, kind: 'cr', img: sized(key, img, mi, [ROLE.EYE, ROLE.GLOW]), gx: x, top, z: zi, flip: !dir, fly, swim, wy: swim ? y0 - 1 : Infinity, fade: Math.min(fade, fv) };
+      const it = { wid: `${id}:${i}`, lid: l.id, y: ground, kind: 'cr', img: sized(key, img, mi, [ROLE.EYE, ROLE.GLOW]), gx: x, top, z: zi, flip: !dir, fly, swim, wy: swim ? y0 - 1 : Infinity, fade: Math.min(fade, fv) };
       list.push(it); w.last.push(it);
       // 共生：小さな系統が、先頭の背に乗る。すみつく系統（ルール版5）は、相手の体のわきに生えるように小さくくっつく
       // 乗る・すみつく系統が来た時・はなれた時も、少しずつ（rv）
@@ -408,7 +433,7 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
       if (rd) {
         const grow = (rd.genome?.parasite ?? 0) >= 0.5, m2 = Math.max(4, Math.round(mi * (grow ? 0.36 : 0.45))), rk = `cr:${rd.dna.seed}:${(f + 1) % FRAMES}`, rimg = memo(rk, () => drawCreature(lookDna(rd), (f + 1) % FRAMES));
         const gx = grow ? x + (dir ? Math.round(mi * 0.08) : mi - m2 - Math.round(mi * 0.08)) : x + ((mi - m2) >> 1), gy = grow ? top + Math.round(mi * 0.38) : top - Math.round(m2 * 0.55);
-        const ri = { wid: `${id}:r`, y: ground + 0.1, kind: 'cr', img: sized(rk, rimg, m2, [ROLE.EYE, ROLE.GLOW]), gx, top: gy, z: zi, flip: grow ? dir : !dir, fly: true, swim: false, wy: Infinity, fade: Math.min(fade, fv, w.rv) };
+        const ri = { wid: `${id}:r`, lid: rd.id, y: ground + 0.1, kind: 'cr', img: sized(rk, rimg, m2, [ROLE.EYE, ROLE.GLOW]), gx, top: gy, z: zi, flip: grow ? dir : !dir, fly: true, swim: false, wy: Infinity, fade: Math.min(fade, fv, w.rv) };
         list.push(ri); w.last.push(ri);
       }
     }
@@ -430,6 +455,7 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
   lastSeen = t;
   for (const [k, w] of walkers) if (Math.abs(t - w.t) > 10) walkers.delete(k); // しばらく見えない1体はわすれる
   list.sort((a, c) => a.y - c.y); // 奥から順に
+  hits.length = 0;
   const wcol = model.water.col.map((c, j) => c * (L.amb[j] + L.key[j] * 0.6));
   for (const s of list) {
     const glowRoles = s.kind === 'bd' ? (L.night + L.twi * 0.5 > 0.35 && !s.ruin ? [B_ROLE.WIN, ROLE.GLOW, ...CIV_GLOW] : [ROLE.GLOW, ...CIV_GLOW]) : s.glow || s.kind === 'cr' ? [ROLE.GLOW, ROLE.EYE] : []; // 胞子と海の中の明かりは昼も光る
@@ -439,8 +465,10 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
     blit(b, s.img, pal, x, s.top, s.flip, L, !s.ruin, s.wy, wcol, s.fade ?? 1, s.wk);
     if (s.fx) townFx(b, s, x, t, L, info); // 胞子・泡（town.js）
     s.sx = x;
+    if (s.lid && (s.fade ?? 1) > 0.5) hits.push(s);
     if (glowRoles.length && info.lights.length < 50) collectGlow(s, x, glowRoles, L, info);
   }
+  markFocus(b, t);
   if (debugThings.onFrame) debugThings.onFrame(list, t);
 }
 function vehicles(list, g, v, t, M) {

@@ -12,6 +12,9 @@ import { roomLight, tintRoom, drawRoomLamp, drawRoomDay } from '../src/view/room
 import { makeDock, makeToast, eventIcon } from '../src/view/ui.js';
 import { drawIcon } from '../src/view/icons.js';
 import { makeShareCard } from '../src/view/share.js';
+import { pickCreature, focus } from '../src/view/land/things.js';
+import { creatureInfo } from '../src/view/creature-info.js';
+import { makeHolo } from '../src/view/holo.js';
 
 const SAVE_KEY = 'hoshikuzu.v1';
 // 見た目の確かめ用：?time=0.3 で地上の時間帯を止める（0 日の出・0.33 昼・0.66 日の入り・0.83 夜）
@@ -164,15 +167,29 @@ let cam = { z: 1, tx: 0, ty: 0 };
 // 宇宙では、画面のどこをさわっても星屑を集められる（さわった所から光が窓の中へ集まる）
 // デバッグ：画面のいちばん上（上の壁）を2秒半のうちに5回さわると開く
 let wallTaps = [];
+// 生き物のホログラム（12/9）：窓の生き物をタップ → 左下に名前と生態。ほかの所をタップ・14秒たつ・その系統がいなくなると消える
+const holo = makeHolo($('holo'));
+let holoUntil = 0;
+function tapWindow(bx, by) {
+  const hit = bx >= 0 && by >= 0 && bx < L.win.w && by < L.win.h ? pickCreature(bx, by) : null;
+  const v = hit && view(s), l = v && v.lineages.find((o) => o.id === hit.lid);
+  if (!l) { focus.lid = focus.wid = null; holo.hide(); return; }
+  focus.lid = hit.lid; focus.wid = hit.wid; holoUntil = performance.now() + 14000;
+  holo.show(creatureInfo(l, v), l.id);
+}
+function holoTick(v, now) {
+  if (!holo.key) return;
+  if (mode !== 'window' || now > holoUntil || !v.lineages.some((o) => o.id === holo.key)) { focus.lid = focus.wid = null; holo.hide(); }
+}
 cv.addEventListener('pointerdown', (e) => {
   if (e.clientY < innerHeight * 0.1) {
     wallTaps = wallTaps.filter((t) => e.timeStamp - t < 2500); wallTaps.push(e.timeStamp);
     if (wallTaps.length >= 5) { wallTaps = []; openDebug(); }
   }
-  if (mode === 'window' && s.planet) return;
   const dpr = devicePixelRatio || 1, [CX, CY] = center();
   const px = (e.clientX * dpr - cam.tx) / cam.z, py = (e.clientY * dpr - cam.ty) / cam.z; // カメラをもどして部屋の座標に
   const bx = (px - L.ox) / L.scale - L.win.x0, by = (py - L.oy) / L.scale - L.win.y0;
+  if (mode === 'window' && s.planet) { tapWindow(bx, by); return; }
   act(s, 'gather');
   const r = makeRng('tap', s.totalGathered, s.queue.length);
   const a = Math.atan2(by - CY, bx - CX), d = Math.hypot(bx - CX, by - CY);
@@ -355,7 +372,7 @@ function frame(now) {
   }
   ctx.globalCompositeOperation = 'source-over'; ctx.drawImage(shade.c, 0, 0, cv.width, cv.height);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  buttons(v); news(v);
+  buttons(v); news(v); holoTick(v, now);
   const w = performance.now() - w0; perf.drawn++; perf.work += w; if (w > perf.max) perf.max = w;
 }
 
