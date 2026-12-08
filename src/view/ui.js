@@ -25,7 +25,7 @@ export function makeDock(root, defs, onPress) {
       onPress(k);
     });
     root.appendChild(b);
-    els[k] = { b, icon: d.icon, dim: null, ready: null, shown: false, slot: -1, charge: -1, readyAt: 0, moved: -1e9, delay: 60, outT: 0, corner: d.kind === 'corner' || d.kind === 'cornerl' };
+    els[k] = { b, icon: d.icon, dim: null, ready: null, shown: false, slot: -1, charge: -1, readyAt: 0, moved: -1e9, delay: 60, outT: 0, corner: d.kind === 'corner' };
   }
   const EXIT_MS = 200; // 左へ抜けはじめてから、新しいボタンが入りはじめるまで（少し重なって、すれちがうように）
   const OUT_MS = 800; // 抜けきるまで（そのあと見えないまま右へもどす）

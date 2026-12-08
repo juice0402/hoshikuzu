@@ -43,12 +43,18 @@
 <link rel="modulepreload" href="./src/art/building-techparts.js">
 <link rel="modulepreload" href="./src/view/land/town.js">
 <link rel="modulepreload" href="./src/art/building-under.js">
+<link rel="modulepreload" href="./src/art/tent.js">
 <link rel="modulepreload" href="./src/view/land/terrain.js">
 <link rel="modulepreload" href="./src/view/land/sky.js">
 <link rel="modulepreload" href="./src/view/land/noise.js">
 <link rel="modulepreload" href="./src/art/giant.js">
 <link rel="modulepreload" href="./src/art/traces.js">
 <link rel="modulepreload" href="./src/art/vehicle.js">
+<link rel="modulepreload" href="./src/view/land/critters.js">
+<link rel="modulepreload" href="./src/view/land/life.js">
+<link rel="modulepreload" href="./src/view/land/acts.js">
+<link rel="modulepreload" href="./src/view/land/season.js">
+<link rel="modulepreload" href="./src/view/land/events.js">
 <link rel="modulepreload" href="./src/view/room.js">
 <link rel="modulepreload" href="./src/view/forming.js">
 <link rel="modulepreload" href="./src/view/scene.js">
@@ -67,7 +73,7 @@
 <!-- /modulepreload -->
 <style>
   /* スマホ縦持ちが基本。画面ぜんぶがコロニーの部屋（上の壁・大きな窓・下の壁・つやのある床）。数字は出さない。
-     ボタンの行は画面のいちばん下（床）から上へつむ（右）、「宇宙へ」は上の壁の右、知らせは上の壁のまんなか。
+     ボタンの行は画面のいちばん下（床）から上へつむ（右）、「写す」は上の壁の右（12/9 から・地上から宇宙へは戻らない）、知らせは上の壁のまんなか。
      ボタンは枠なしの「1行：小さな絵＋ことば＋光の線」。右から左へすっと入り、光が線を左へ走りぬける。
      線は半透明でキラキラ揺らぐ。行は左のはしをそろえた1つの列。文字は Stick（OFL・同梱・星座の線のような形） */
   @font-face { font-family: 'Stick Hoshi'; src: url('./assets/fonts/stick-hoshi.woff2') format('woff2'); font-display: block; }
@@ -94,13 +100,6 @@
     font-synthesis: none; letter-spacing: .14em; pointer-events: none; touch-action: manipulation; }
   .pb.in { pointer-events: auto; }
   .pb.corner { top: var(--corner-t); bottom: auto; }
-  /* 左上の1行（写す）：右上の「宇宙へ」を左右反対にしたもの。光の線は画面の左はしから */
-  .pb.cornerl { top: var(--corner-t); bottom: auto; right: auto; left: 0; justify-content: flex-end; padding: 0 0 var(--ip) var(--dock-r); }
-  .pb.cornerl .txt { padding-left: 0; padding-right: 14px; transform: translateX(-44px); }
-  .pb.cornerl.in .txt { transform: none; }
-  .pb.cornerl .rule { transform-origin: left; }
-  .pb.cornerl .rule::before { background: linear-gradient(90deg, var(--rule), var(--rule) 66%, transparent); }
-  .pb.cornerl .spark { left: -90px; right: 30%; }
   /* シェア画像を大きく見せる（端末の共有がないとき）。長押しで保存・さわると閉じる */
   #shot { position: fixed; inset: 0; display: none; place-items: center; background: #04050bf2; z-index: 6; }
   #shot.on { display: grid; }
