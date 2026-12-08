@@ -6,6 +6,7 @@ import { firstGenome, mutateGenome, fuseGenome, takeoverGenome, traits, withGene
 import { regionGeo, rollRare, lookMaps, rareBandOf, LAND, COAST, TW, TH, lowElev } from './geo.js';
 import { updateCivs, compactRuins } from './civ.js';
 import { addEvent, eventText } from './events.js';
+import { nature, applyStar } from './nature.js';
 
 export { eventText };
 const r3 = (v) => Math.round(v * 1000) / 1000;
@@ -359,6 +360,9 @@ export function step(s, k = 1) {
   const tot = new Map(alive.map((L) => [L.id, total(L)]));
   const breathers = alive.reduce((a, L) => a + (L.genome.respiration === 'oxygen' ? tot.get(L.id) : 0), 0);
 
+  // ルール版7：星の明るさのゆっくりしたうねり・めったに起きる自然のできごと（nature.js）
+  applyStar(s, p);
+  nature(s, p, k, per);
   if (p.mutagen) p.mutagen = p.mutagen < 0.01 ? 0 : Math.round(p.mutagen * (1 - per(COEF.mutagenDecay)) * 1e5) / 1e5; // 小さな数で止まらないよう細かく丸める
   // 2. 大気と資源の収支（生成 − 消費 − 散逸。マイナスにしない）
   // 光合成する系統も空気を変える（数はすぐゆれるので、ゆっくりならした値で＝長い留守のまとめでもずれにくい）
@@ -373,10 +377,12 @@ export function step(s, k = 1) {
   const weather = Math.min(p.co2, COEF.weathering * p.co2 * clamp((p.temperature + 10) / 50, 0, 2) * (1 - d.liquidCover) * clamp(d.humidity * 1.5, 0.1, 1) * k);
   p.co2 = r6(Math.max(0, p.co2 + p.internalHeat * COEF.volcanism * k + resp + p.pollution * 0.0004 * k - photo - weather) * (1 - loss));
   p.oxygen = r6(Math.max(0, p.oxygen + photo - resp - p.oxygen * per(0.0015)) * (1 - loss)); // 岩が酸素を吸う
-  p.nitrogen = r6(p.nitrogen * (1 - per(loss * 0.5)));
+  // ルール版7：窒素は「k tick ぶんの散逸」を2回かけていた（放置だと12倍の速さで消えていた）のを直す。
+  //   火山の息（ルール版7）：底の熱が、地下の水と窒素を少しずつ地上へもどす＝星ごとの重さ・磁場・気温で決まる、つりあいの空気と海（長い時間で、どの星も同じ干からびた星にならない）
+  p.nitrogen = r6(p.nitrogen * (1 - per((1 - d.retention) * COEF.atmosLoss * 0.5)) + p.internalHeat * COEF.outgasN2 * k);
   p.internalHeat = r6(Math.max(0.15, p.internalHeat * (k === 1 ? 0.99997 : 0.99997 ** k)));
   p.pollution = r6(Math.max(0, p.pollution * (k === 1 ? 0.999 : 0.999 ** k)));
-  p.water = r6(Math.max(0, p.water - (k === 1 ? p.water * (1 - d.retention) * 0.0008 * (p.temperature > 70 ? 3 : 1) : p.water * per((1 - d.retention) * 0.0008 * (p.temperature > 70 ? 3 : 1)))));
+  p.water = r6(Math.min(2, Math.max(0, p.water - (k === 1 ? p.water * (1 - d.retention) * 0.0008 * (p.temperature > 70 ? 3 : 1) : p.water * per((1 - d.retention) * 0.0008 * (p.temperature > 70 ? 3 : 1)))) + p.internalHeat * COEF.outgasWater * k));
 
   // 3. 気温（目標へ少しずつ）・地域の気温
   d = derive(p);

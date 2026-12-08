@@ -45,3 +45,29 @@ test('町の芽：まとめて進めた刻みのなかで一度でも数が足�
   updateCivs(s, { gravity: 1 }, ctx(COEF.civPopulation * 0.5), 12);
   assert.equal(s.civProgress[L.id], undefined, '刻みのなかで足りない時があれば、はじめから');
 });
+
+test('窒素：まとめて進めても、1 tick ずつと同じ速さで散る（前は放置で12倍だった）', () => {
+  const base = born('v7-n2', 'rock', 3000), E = structuredClone(base), C = structuredClone(base);
+  for (let i = 0; i < 1200; i++) step(E);
+  for (let i = 0; i < 100; i++) step(C, 12);
+  assert.ok(Math.abs(E.planet.nitrogen - C.planet.nitrogen) < E.planet.nitrogen * 0.02, `${E.planet.nitrogen} / ${C.planet.nitrogen}`);
+});
+
+test('火山の息：干からびた星にも、底の熱で水と窒素が少しずつもどる', () => {
+  const s = born('v7-dry', 'rock', 200);
+  s.planet.water = 0; s.planet.nitrogen = 0;
+  for (let i = 0; i < 50; i++) step(s, 12);
+  assert.ok(s.planet.water > 0 && s.planet.nitrogen > 0);
+});
+
+test('自然のできごと：できあがってしばらくしてから、めったに起きる・同じ星なら同じ', () => {
+  const a = born('v7-nat', 'rock', 100), b = structuredClone(a);
+  for (let i = 0; i < 300; i++) step(a, 12);
+  assert.equal(a.planet.natural, undefined, 'はじめの時間は起きない');
+  for (let i = 0; i < 20000; i++) step(a, 12);
+  for (let i = 0; i < 20300; i++) step(b, 12);
+  const n = Object.values(a.planet.natural || {}).reduce((x, y) => x + y, 0);
+  assert.ok(n >= 3 && n <= 40, `67時間で ${n} 回`);
+  assert.deepEqual(a.planet.natural, b.planet.natural);
+  assert.ok(Math.abs(a.planet.luminosity / a.planet.lum0 - 1) <= COEF.starSwing + 1e-6, '明るさのうねりは幅のなか');
+});
