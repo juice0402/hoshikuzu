@@ -32,7 +32,7 @@ export function eventText(ev) {
     case 'ruin': return '町が遺跡になった';
     case 'oxygen': return '空気に酸素がふえてきた';
     case 'comet': return '彗星の水がふりそそいだ';
-    case 'impact': return '大きな星がぶつかり、月が生まれた';
+    case 'impact': return g.natural ? '星のかけらがぶつかり、ながいふゆがきた' : '大きな星がぶつかり、月が生まれた';
     case 'tilt': return '星がかたむいた';
     case 'volcano': return '火山が火をふいた';
     case 'contact': return `町 ${ev.target} と町 ${g.other} が出会った`;

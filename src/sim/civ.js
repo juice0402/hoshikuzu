@@ -20,7 +20,7 @@ export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick
   const p = s.planet;
   // 1. 文明の芽：条件を一定の期間みたした系統だけ（1体がかしこい・または群れで考える）
   for (const L of ctx.alive) {
-    const t = ctx.traits.get(L.id), pop = ctx.total.get(L.id);
+    const t = ctx.traits.get(L.id), pop = Math.min(ctx.total.get(L.id), ctx.lo?.get(L.id) ?? Infinity); // ずっと条件をみたしている時だけ（まとめて進める時は刻みのなかでいちばん少ない数）
     const has = s.civs.some((c) => c.lineageId === L.id && (c.state === 'alive' || s.tick - (c.ended ?? -1e9) < COEF.civRest)); // ほろびた系統は、しばらく町を作らない
     const swarm = L.genome.cooperation * clamp(Math.log10(pop + 1) / 4, 0, 1);
     const smart = t.sapience >= COEF.civSapience || swarm >= COEF.civSwarm;
@@ -35,8 +35,8 @@ export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick
   for (const c of s.civs) {
     if (c.state === 'ruin') { c.ruin = Math.round(clamp(c.ruin + 0.002 * k, 0, 1) * 1000) / 1000; continue; }
     const L = s.lineages.find((l) => l.id === c.lineageId);
-    const pop = L && !L.extinct ? ctx.total.get(L.id) || 0 : 0;
-    c.low = pop < 40 * (1 - 0.4 * Math.min(1, ((c.techs || []).filter((x) => x.fn === 'heal' || x.fn === 'shelter').length) / 4)) ? (c.low || 0) + k : 0; // 数が少ない日がつづいたら、ほろびる（すぐにはほろびない・治す／すみかの発明で少し強い）
+    const pop = L && !L.extinct ? ctx.total.get(L.id) || 0 : 0, popHi = Math.max(pop, L && !L.extinct ? ctx.hi?.get(L.id) ?? 0 : 0); // 少ない日の判定は、刻みのなかでいちばん多い数で
+    c.low = popHi < 40 * (1 - 0.4 * Math.min(1, ((c.techs || []).filter((x) => x.fn === 'heal' || x.fn === 'shelter').length) / 4)) ? (c.low || 0) + k : 0; // 数が少ない日がつづいたら、ほろびる（すぐにはほろびない・治す／すみかの発明で少し強い）
     if (c.low >= COEF.civFade || !L || L.extinct) {
       c.state = 'ruin'; c.ended = s.tick;
       addEvent(s, 'ruin', c.id, { lineage: c.lineageId, tech: c.techLevel }, true);
