@@ -11,6 +11,14 @@ function mound(g, r) { // 土の塚：上に開いた穴がいくつか
   const B = T_SIZE - 1, w = r.int(9, 14), h = r.int(10, 18), cx = 16 + r.int(-2, 2);
   ellipse(g, cx, B, w, h, M, (x, y) => y <= B);
   for (let k = r.int(1, 2); k > 0; k--) ellipse(g, cx + r.int(-w + 4, w - 4), B - r.int(3, 6), r.int(2, 4), r.int(3, 6), M, (x, y) => y <= B); // こぶ
+  // 丸みの陰：光は左上。右下ほど影、左上ほど明るい（さかいは網の目）＋土の層のすじ（12/8：一色のかたまりに見えていた）
+  for (let y = 0; y <= B; y++) for (let x = 0; x < T_SIZE; x++) {
+    if (get(g, x, y) !== M) continue;
+    const k = ((x - cx) / w) * 0.7 - ((B - y) / h - 0.45) * 0.7, dith = (x + y) & 1;
+    if (k > 0.42 || (k > 0.3 && dith)) put(g, x, y, S);
+    else if (k < -0.4 || (k < -0.28 && dith)) put(g, x, y, ROLE.LIGHT);
+    else if ((B - y) % 5 === 2 && r.next() < 0.45) put(g, x, y, S);
+  }
   for (let k = r.int(2, 4); k > 0; k--) { const x = cx + r.int(-w + 4, w - 4); let y = B; while (y > 0 && get(g, x, y - 1)) y--; const yy = y + r.int(3, Math.max(3, h - 4)); put(g, x, yy, HOLE); put(g, x + 1, yy, HOLE); put(g, x, yy + 1, HOLE); put(g, x + 1, yy + 1, HOLE); }
   for (let k = 0; k < 14; k++) { const x = r.int(cx - w, cx + w), y = r.int(B - h, B); if (get(g, x, y) === M) put(g, x, y, A); } // 小石
 }
