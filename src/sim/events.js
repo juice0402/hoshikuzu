@@ -13,6 +13,7 @@ export function addEvent(s, type, target, tags = {}, major = false) {
 }
 
 const CAUSE = { temp: '気温が合わない', air: '息が苦しい', habitat: '住む場所が合わない', food: '食べ物が足りない', grav: '重力が重い', tox: '汚れ', shock: '急な変化', compete: 'ほかの系統との競争' };
+const ENERGYN = { fire: '火', electric: '電気', bio: '命の力', crystal: '結晶の共鳴', geo: '地熱', sun: '光' };
 const MAT = { stone: '石の', shell: '殻の', fungus: '菌の', crystal: '結晶の', machine: '機械の' };
 
 // 短い文（シェアの「歴史の短文」と開発者の観測に使う）
@@ -25,7 +26,7 @@ export function eventText(ev) {
     case 'speciation': return `${g.parent}から、${g.plan ? `${g.plan}の` : ''}新しい系統 ${ev.target} が分かれた`;
     case 'extinct': return `系統 ${ev.target} がいなくなった（${CAUSE[g.cause] || '数がへった'}）`;
     case 'climate': return g.dir > 0 ? '星があたたかくなっていく' : '星がひえていく';
-    case 'civ': return `系統 ${g.lineage} が${MAT[g.material] || ''}町をつくりはじめた${g.means === 'symbiosis' ? '（手のかわりに共生で）' : g.means === 'tentacle' ? '（触手で）' : ''}`;
+    case 'civ': return `系統 ${g.lineage} が${MAT[g.material] || ''}町をつくりはじめた（${g.means === 'swarm' ? '群れで考えて・' : g.means === 'symbiosis' ? '手のかわりに共生で・' : g.means === 'tentacle' ? '触手で・' : ''}${ENERGYN[g.energy] || ''}の道${g.nomad ? '・さすらう町' : ''}）`;
     case 'tech': return `町の技術が ${g.level} 段になった`;
     case 'float': return '町が空に浮かびはじめた';
     case 'ruin': return '町が遺跡になった';
@@ -34,6 +35,10 @@ export function eventText(ev) {
     case 'impact': return '大きな星がぶつかり、月が生まれた';
     case 'tilt': return '星がかたむいた';
     case 'volcano': return '火山が火をふいた';
+    case 'contact': return `町 ${ev.target} と町 ${g.other} が出会った`;
+    case 'adopt': return `町 ${ev.target} が、町 ${g.from} から${ENERGYN[g.energy] || ''}の技術を受けついだ`;
+    case 'war': return `町 ${ev.target} と町 ${g.other} があらそった`;
+    case 'merge': return `町 ${ev.target} と町 ${g.other} がまざりあった`;
     case 'hunt': return `系統 ${ev.target} が、ほかの命をかりはじめた`;
     case 'mutual': return `系統 ${ev.target} が、系統 ${g.host} とたすけあって生きはじめた`;
     case 'parasite': return `系統 ${ev.target} が、系統 ${g.host} にすみつきはじめた`;

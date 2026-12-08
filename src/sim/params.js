@@ -68,6 +68,7 @@ export const COEF = {
   // 生き物どうしの関係（ルール版4・ecology.js）：かる速さ・共生する遺伝子のしきい・光合成する系統の空気への効き・すみかの土への効き・空きで枝分かれしやすくなる強さ
   // 文明：数が少ない日が civFade tick つづくとほろびる・ほろびた系統は civRest tick 町を作らない・遺跡は maxRuins までのこす（古い物は知識にまとめる）
   civFade: 30, civRest: 400, maxRuins: 12,
+  civSwarm: 0.6, civShare: 0.002, // 群れで考えるしきい（協調×数）・出会った町の知識が伝わる速さ
   nicheRoom: 2.5,   huntRate: 0.05, symbiosisMin: 0.5, photoLife: 0.0000003, builderNutrient: 0.0000015, radiation: 2.5,
   // 見た目だけ（しくみは変えない・src/view/look.js）：めったに出ない地形1つあたりの出やすさ（4つで およそ10星に1つ）と、スパイスで上がる上限（倍）
   rareLook: 0.025, rareLookMax: 2.5,

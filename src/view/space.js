@@ -3,6 +3,7 @@
 // 月と輪は見た目だけ（惑星の seed と名前で決まる。しくみは変えない）
 import { makeRng } from '../core/rng.js';
 import { makeNoise, makePlanetArt, drawPlanet, drawBall, dither } from './planet.js';
+import { ENERGY_COL } from './land/things.js';
 import { mix, hsl } from './pixels.js';
 import { glowAt } from './room.js';
 import { drawSpiceFx, drawSpiceGlow } from './forming.js';
@@ -142,7 +143,7 @@ export function drawSpaceScene(b, sp, v, t, st) {
     const ball = (m, j, x, y) => { const g = grow(j); if (g > 0) drawBall(b, x, y, Math.max(1, Math.round(m.rad * g)), sp.L, m.col); };
     if (full) ex.moons.forEach((m, j) => { const [x, y, fr] = moonAt(m); if (!fr) ball(m, j, x, y); });
     if (full && ex.ringPix) for (const p of ex.ringPix.back) blend(b, p);
-    const pl = drawPlanet(b, v.planet, ex.art, cx, cy, R, t, sp.L, { civLights: st.civLights, heat: st.heat });
+    const pl = drawPlanet(b, v.planet, ex.art, cx, cy, R, t, sp.L, { civLights: st.civLights, heat: st.heat, cityRGB: ENERGY_COL[st.cityEnergy] });
     if (full && ex.ringPix) for (const p of ex.ringPix.front) blend(b, p);
     if (full) ex.moons.forEach((m, j) => { const [x, y, fr] = moonAt(m); if (fr) ball(m, j, x, y); });
     if (full && st.spice) drawSpiceFx(b, cx, cy, R, st.spice, sp.L);

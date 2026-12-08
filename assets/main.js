@@ -264,6 +264,7 @@ function spaceState(v) {
   return {
     parts, grow, collectors: v.collectors, key: v.planet ? `${s.seed}:${v.planet.name}` : '',
     civLights: v.civs.filter((c) => c.state === 'alive').length,
+    cityEnergy: (v.civs.filter((c) => c.state === 'alive').sort((a, b) => b.buildings - a.buildings)[0] || {}).energy || null, // 町あかりの色（いちばん大きな町のエネルギーの道）
     // 生まれたての熱：生まれかけは冷えるにつれて消える（ルール版3の星は、できあがった時にもう冷えている）
     heat: !v.planet ? 0 : v.planet.forming != null ? Math.min(1, Math.max(0, 1 - v.planet.forming * 1.1) + flare()) : v.planet.born3 ? 0 : Math.max(0, 1 - v.planet.age / 60),
     spice: spiceAges(), tilt: tiltShown, moons: v.planet ? v.planet.moons : [], rugged: v.planet ? v.planet.rugged : 0,

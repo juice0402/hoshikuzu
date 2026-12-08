@@ -17,6 +17,8 @@ import { pickForms } from './biome.js';
 const cache = new Map();
 const memo = (k, f) => { if (!cache.has(k)) { if (cache.size > 1400) cache.clear(); cache.set(k, f()); } return cache.get(k); };
 const MOSS = 31; // 遺跡にしげる草の色（役わりの番号）
+// エネルギーの道ごとの明かりの色（火・電気・命の力・結晶の共鳴・地熱・光）
+export const ENERGY_COL = { fire: [255, 178, 96], electric: [214, 236, 255], bio: [150, 255, 170], crystal: [210, 170, 255], geo: [255, 110, 80], sun: [255, 240, 150] };
 
 // 奥行き z（0 地平・1 手前）→ 大きさの倍率（遠近法）
 export const scaleAt = (z) => Math.max(0.14, Math.min(1, 0.06 + 0.94 * z));
@@ -103,7 +105,7 @@ function floraSlots(g, model) {
 }
 
 function buildingSlots(g, model, civs) {
-  const sig = civs.map((c) => `${c.id}${c.state}${c.buildings}${c.floatTech ? 'f' : ''}${c.material}${Math.round(c.ruin * 5)}${c.habitat}${c.techLevel}`).join(',');
+  const sig = civs.map((c) => `${c.id}${c.state}${c.buildings}${c.floatTech ? 'f' : ''}${c.material}${Math.round(c.ruin * 5)}${c.habitat}${c.techLevel}${c.energy}${c.blend ? 'b' : ''}`).join(',');
   return memo(`bd:${g.key}:${sig}`, () => {
     const out = [], r = makeRng('land-town', model.fixed.terrainSeed);
     let k = 0;
@@ -121,10 +123,12 @@ function buildingSlots(g, model, civs) {
         const z = 0.36 + ((k * 0.37 + r.next() * 0.08) % 0.36), y = rowOf(g, z), sp = span(g, y, habitat === 'water' ? [K.GROUND, K.WATER] : [K.GROUND]), w = Math.round(64 * scaleAt(z) * 1.3); // 水べの町は水の上にも（柱で立つ）
         if (!sp || sp[1] - sp[0] < w) continue;
         const x = Math.round(sp[0] + ((k * 0.618 + r.next() * 0.2) % 1) * (sp[1] - sp[0] - w));
-        const cu = mach && i % 3 === 2 ? mach : cul;
-        const key = `bd:${c.cultureSeed}:${i}:${cu.material}:${c.floatTech}:${habitat}:${tech}`;
+        // まざった町（ルール版4）：1つおきに相手の町の形と色
+        const other = c.blend && i % 2 === 1 ? memo(`cul:${c.blend}:${material}:${c.floatTech}:${c.hands}:${habitat}:${tech}`, () => makeCulture(c.blend, { material, floatTech: c.floatTech, hands: c.hands, habitat, tech })) : null;
+        const cu = other || (mach && i % 3 === 2 ? mach : cul);
+        const key = `bd:${other ? c.blend : c.cultureSeed}:${i}:${cu.material}:${c.floatTech}:${habitat}:${tech}`;
         const bd = memo(key, () => { const d = randomBuilding(cu, `w${i}`); return { d, img: drawBuilding(d, cu) }; });
-        out.push({ x, y, z, key, bd, ruin: c.state === 'ruin' ? Math.min(1, 0.5 + c.ruin * 0.5) : 0, float: bd.d.foundation === 'floating', i });
+        out.push({ x, y, z, key, bd, ruin: c.state === 'ruin' ? Math.min(1, 0.5 + c.ruin * 0.5) : 0, float: bd.d.foundation === 'floating', i, energy: c.energy, nomad: c.nomad && c.state === 'alive' });
       }
     }
     return out;
@@ -147,7 +151,7 @@ function overgrown(key, img, ruin) {
 
 // 命の跡の場所：すみかを作る系統（builder）の塚・巣・サンゴと、最近ほろびた系統の骨。数は系統の数の大きさから
 function traceSlots(g, model, v) {
-  const sig = v.lineages.filter((l) => l.traits.builder > 0.45).map((l) => `${l.id}${Math.round(Math.log10(l.pop + 1))}`).join(',') + '|' + (v.fossils || []).filter((f) => v.tick - f.t < 4000).map((f) => f.id).join(',');
+  const sig = v.civs.filter((c) => c.state === 'alive' && c.means === 'swarm').map((c) => c.id + c.techLevel).join(',') + '|' + v.lineages.filter((l) => l.traits.builder > 0.45).map((l) => `${l.id}${Math.round(Math.log10(l.pop + 1))}`).join(',') + '|' + (v.fossils || []).filter((f) => v.tick - f.t < 4000).map((f) => f.id).join(',');
   return memo(`ts:${g.key}:${sig}`, () => {
     const out = [];
     const place = (kind, seed, dna, size, k, n, water) => {
@@ -164,6 +168,7 @@ function traceSlots(g, model, v) {
       place(kind, l.dna.seed, l.dna, l.traits.size, kind === 'nest' ? 0.7 : 1.1, 1 + Math.min(3, Math.floor(Math.log10(l.pop))), kind === 'reef');
     }
     for (const f of (v.fossils || []).filter((f) => v.tick - f.t < 4000).slice(-3)) place('bones', f.dna.seed, f.dna, f.size, 0.5 + f.size * 0.5, 1, false);
+    for (const c of v.civs.filter((c) => c.state === 'alive' && c.means === 'swarm')) { const l = v.lineages.find((x) => x.id === c.lineageId); if (l) place('mound', `${c.cultureSeed}:hive`, l.dna, 1, 1.6, 2 + Math.min(3, c.techLevel), false); } // 群れで考える町の大きな塚
     return out;
   });
 }
@@ -249,7 +254,8 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
   for (const s of buildingSlots(g, model, v.civs)) {
     const sc = scaleAt(s.z), m = Math.max(8, Math.round(64 * sc * 1.3)), lift = s.float ? Math.round((30 + Math.sin(t * 0.7 + s.i) * 2) * sc) : 0;
     const base = s.ruin ? overgrown(s.key, s.bd.img, s.ruin) : s.bd.img, key = s.ruin ? `ov:${s.key}:${Math.round(s.ruin * 4)}` : s.key;
-    list.push({ y: s.y, kind: 'bd', img: sized(key, base, m, [B_ROLE.WIN, ROLE.GLOW]), gx: s.x, top: s.y - m + 1 - lift, z: s.z, ruin: s.ruin, lift });
+    const drift = s.nomad ? Math.round(Math.sin(t * 0.05 + s.i * 1.7) * 18 * sc) : 0; // さすらう町は、ゆっくり動きつづける
+    list.push({ y: s.y, kind: 'bd', img: sized(key, base, m, [B_ROLE.WIN, ROLE.GLOW]), gx: s.x + drift, top: s.y - m + 1 - lift, z: s.z, ruin: s.ruin, lift, energy: s.energy });
   }
   // 命の跡（ルール版4）：すみか（塚・巣・サンゴ）と、最近ほろびた系統の骨。町のない星でも、命のくらしが景色に残る
   for (const s of traceSlots(g, model, v)) {
@@ -317,6 +323,7 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
   for (const s of list) {
     const glowRoles = s.kind === 'bd' ? (L.night + L.twi * 0.5 > 0.35 && !s.ruin ? [B_ROLE.WIN, ROLE.GLOW] : [ROLE.GLOW]) : s.glow || s.kind === 'cr' ? [ROLE.GLOW, ROLE.EYE] : [];
     const pal = litPalette(s.img.palette, L, hz(s.z), glowRoles, s.ruin), x = cam.x(s.gx, s.z);
+    if (s.kind === 'bd' && !s.ruin && ENERGY_COL[s.energy] && glowRoles.includes(B_ROLE.WIN)) pal[B_ROLE.WIN] = ENERGY_COL[s.energy]; // 夜の窓の明かりは、エネルギーの道の色
     if (!s.fly && !s.swim) castShadow(b, vm, s.img, x, s.top + (s.lift || 0), L, s.flip, !!s.lift);
     blit(b, s.img, pal, x, s.top, s.flip, L, !s.ruin, s.wy, wcol);
     if (glowRoles.length && info.lights.length < 50) collectGlow(s, x, glowRoles, L, info);

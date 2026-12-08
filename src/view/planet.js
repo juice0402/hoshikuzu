@@ -198,7 +198,7 @@ export function drawPlanet(buf, pv, art, cx, cy, R, t, L, opts = {}) {
         else if (halo + dd * 0.5 > 0.42) { r += 38; gg += 40; bb += 34; }
       }
       // 夜がわの町あかり
-      if (lv <= 1 && !cloud && art.city[m]) { r = 255; gg = 206; bb = 120; if ((mu + mv) % 3 === 0 && lights.length < 60) lights.push([X, Y]); }
+      if (lv <= 1 && !cloud && art.city[m]) { const cc = opts.cityRGB || [255, 206, 120]; [r, gg, bb] = cc; if ((mu + mv) % 3 === 0 && lights.length < 60) lights.push(opts.cityRGB ? [X, Y, cc.join(',')] : [X, Y]); } // 町あかりは、エネルギーの道の色
       // めったに出ない地形の光（結晶・キノコ・光る湖）は夜がわで光る
       else if (lv <= 1 && !cloud && art.glow[m]) { [r, gg, bb] = art.glowC; if ((mu + mv) % 2 === 0 && lights.length < 60) lights.push([X, Y, art.glowRGB]); }
       // 生まれたての星：溶岩のすじが光る

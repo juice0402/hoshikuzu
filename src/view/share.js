@@ -36,7 +36,7 @@ export function shareFacts(v, seed) {
   if (model?.terrain.floatIslands && model.rare !== 'floatRocks') out.push('浮く島');
   const alive = v.civs.filter((c) => c.state === 'alive');
   if (alive.some((c) => c.floatTech)) out.push('空に浮く町');
-  else if (alive.length) { const c = alive[alive.length - 1]; out.push(`${HABN[c.habitat] || ''}${CIVN[c.material] || ''}の町`); }
+  else if (alive.length) { const c = alive[alive.length - 1]; out.push(c.means === 'swarm' ? 'むれでくらす町' : c.nomad ? 'さすらう町' : c.blend ? 'まざりあった町' : `${HABN[c.habitat] || ''}${CIVN[c.material] || ''}の町`); }
   else if (v.civs.length) out.push('遺跡');
   if (v.lineages.length) out.push(`${v.lineages.length}の種族`);
   else out.push(v.extinctCount ? '命が消えた星' : '命を待つ星');
@@ -49,6 +49,9 @@ const LINE = {
   civ: [4, (g) => `${CIVN[g.material] || ''}の町ができた`], life: [3, () => '海に、はじめての命が生まれた'],
   oxygen: [2, () => '空に酸素が満ちてきた'], extinct: [1, () => '多くの命が消えた'],
   climate: [0, (g) => (g.dir > 0 ? '星があたたまった' : '星がひえた')],
+  hunt: [2.2, () => 'ほかの命をかる命があらわれた'], mutual: [2, () => '命どうしが、たすけあいはじめた'], parasite: [1.8, () => 'ほかの命にすみつく命があらわれた'],
+  mimic: [2.4, () => '毒のある命ににた色の命があらわれた'], build: [1.6, () => '命が、すみかをつくりはじめた'], radiation: [3.5, () => '大きな絶滅のあと、いっきに命が広がった'],
+  contact: [4.5, () => 'ふたつの町がであった'], war: [4.2, () => '町どうしがあらそった'], merge: [4.6, () => 'ふたつの町がまざりあった'],
   impact: [2.5, () => '大きな星がぶつかり、月が生まれた'], comet: [1.5, () => '彗星の水がふりそそいだ'],
   volcano: [1.5, () => '火山が火をふいた'], tilt: [1.5, () => '星がかたむいた'],
 };
