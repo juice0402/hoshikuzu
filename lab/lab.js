@@ -121,6 +121,28 @@ function runMotion() {
     row.append(el);
   }
   box.append(h, row);
+  // 体の部品（parts）：同じ子に部品を足したもの。前のキーはシミュレーションと同じにそろえる（種類ごとのいちばん大きい s）
+  const h2 = document.createElement('h3');
+  h2.textContent = '体の部品（parts）：もと／脚8本／体の目／2対の翼／尾3本／触手5本／角3本／とげ／甲羅／触角／えり／虫っぽく';
+  const row2 = document.createElement('div');
+  row2.className = 'grid';
+  const P = (t, n, s, at, sym = 0) => ({ t, n, s, at, sym });
+  const SETS = [['もと', []], ['脚8', [P('leg', 4, 0.7, 'mid', 1)]], ['体の目', [P('eye', 2, 0.7, 'mid', 1)]], ['翼2対', [P('wing', 2, 0.7, 'back', 1)]],
+    ['尾3', [P('tail', 3, 0.7, 'tail')]], ['触手5', [P('tentacle', 5, 0.7, 'under')]], ['角3', [P('horn', 3, 0.7, 'head')]], ['とげ', [P('spike', 2, 0.6, 'back', 1)]],
+    ['甲羅', [P('shell', 1, 0.8, 'back')]], ['触角', [P('antenna', 1, 0.9, 'head', 1)]], ['えり', [P('frill', 1, 0.8, 'head')]],
+    ['虫', [P('leg', 3, 0.6, 'mid', 1), P('antenna', 1, 0.8, 'head', 1), P('shell', 1, 0.6, 'back'), P('wing', 2, 0.5, 'back', 1)]]];
+  const KEY = { arm: 'armDev', leg: 'legDev', eye: 'eyeDev', wing: 'wingDev', tail: 'tailDev', tentacle: 'tentacleDev', fin: 'finDev', horn: 'hornDev' };
+  for (const plan of BODY_PLANS) for (const [label, parts] of SETS) {
+    const base = byPlan[plan][0];
+    if (!base) continue;
+    const dna = { ...base, ...(parts.length ? { parts } : {}) };
+    for (const [t, k] of Object.entries(KEY)) { const s = Math.max(0, ...parts.filter((q) => q.t === t).map((q) => q.s)); if (s) dna[k] = s; }
+    if (!['biped', 'quad'].includes(plan)) dna.legDev = 0;
+    const { pixels, palette } = drawCreature(dna, 0), el = cell(label, pixels, palette, SIZE * scale(), inspect(pixels).ok);
+    anim.push({ kind: 'creature', dna, canvas: el.querySelector('canvas'), cell: el });
+    row2.append(el);
+  }
+  box.append(h2, row2);
 }
 
 // ---- 建物（4つの文明 × 役目ごと）----

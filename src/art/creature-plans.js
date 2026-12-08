@@ -1,5 +1,6 @@
 // 生き物の体型ごとの描き方（creature.js から呼ぶ）。どの体型も同じ小さな道具で描く
-// 各体型は c = { g, dna, d（器官の大きさ）, p（こまの動き） } を受けて { eye: [x, y, r], area, sprout（葉の生えぎわ5つ・使う順） } を返す
+// 各体型は c = { g, dna, d（器官の大きさ）, p（こまの動き） } を受けて { eye: [x, y, r], area, sprout（葉の生えぎわ5つ・使う順）, an } を返す
+// an は部品（dna.parts）をつける場所：side 横向き・body / head [x, y, rx, ry]（同じ物なら頭＝胴）・描いた脚と角の本数・翼と尾の場所・hang 垂れる物の根もと
 // p は動きだけを持つ。部品の形は DNA だけで決まる（こまが変わっても同じ形の部品）
 import { makeRng, clamp } from '../core/rng.js';
 import { ROLE } from './palette.js';
@@ -20,6 +21,7 @@ export function grid(floor = SIZE - 1) {
 }
 export function put(g, x, y, v) {
   x = R(x); y = R(y);
+  if (g.box && (x < 2 || x > SIZE - 3 || y < 2 || y > Math.min(g.floor, SIZE - 3))) { g.miss++; return; } // 部品の下書き：枠のきわは描かずに数える
   if (x >= 0 && y >= 0 && x < SIZE && y <= g.floor) g[y][x] = typeof v === 'function' ? v(x, y) : v;
 }
 export function ellipse(g, x0, y0, rx, ry, v) {
@@ -65,6 +67,9 @@ function shardLimb(g, bx, by, s, len, [dx, dy], up, down) {
   poly(g, [[bx, by], top, [tx, ty]], up);
   poly(g, [[bx, by], bot, [tx, ty]], down);
 }
+
+// n 本を -1〜1 に等しくならべる（1本はまん中）
+export const spread = (n) => (n === 1 ? [0] : Array.from({ length: n }, (_, i) => -1 + (2 * i) / (n - 1)));
 
 // 葉の形：根もと→先の線の両がわを、まん中で w だけふくらませる
 function leaf(g, x0, y0, x1, y1, w, v) {
@@ -189,7 +194,9 @@ function biped({ g, d, p }) {
   const hy = by - ry - R(hry) + 1;
   headStack(g, x, hy, hrx, hry, o);
   const sprout = [[x - 1, hy - hry + 1, -115], [x + 1, hy - hry + 1, -65], rim(x, by, bw * 0.75, ry, -0.65, -140), rim(x, by, bw * 0.75, ry, 0.65, -40), [x, hy - hry + 1, -90]];
-  return { eye: [x, hy, hrx], area: [x - bw, by - ry, x + bw, by + ry], sprout };
+  const an = { side: false, body: [x, by, bw * 0.75, ry], head: [x, hy, hrx, hry], legs: leg > 0 ? 2 : 0, horns: o.horn ? 2 : 0, hang: [x, hy + R(hry) - 1, hrx * 0.6],
+    wing: d.wing ? ['fan', x, by - 2, Math.min(d.wing, by0 - 4)] : null, tail: d.tail ? [x, by + ry - 2, cx(x - d.tail), by + ry - 1 - R(d.tail / 2)] : null };
+  return { eye: [x, hy, hrx], area: [x - bw, by - ry, x + bw, by + ry], sprout, an };
 }
 
 // ---- 四足（横向き・頭は右）：歩く＝対角の脚を前後に・胴が1ピクセル上下 ----
@@ -218,7 +225,9 @@ function quad({ g, dna, d, p }) {
     if (d.arms4) line(g, cxx + rx * 0.15, cy - ry + 1, cx(cxx + rx * 0.15 + d.arm * 0.8), cy - ry - R(d.arm * 0.8) + 2, M);
   }
   const sprout = [rim(cxx, cy, rx, ry, -0.4, -120), rim(cxx, cy, rx, ry, 0.1, -95), rim(cxx, cy, rx, ry, -0.75, -150), rim(cxx, cy, rx, ry, 0.5, -75), [hx, hy - hry + 1, -95]];
-  return { eye: [hx, hy, Math.min(hrx, d.hr)], area: [cxx - rx, cy - ry, cxx + rx, cy + ry], sprout };
+  const an = { side: true, body: [cxx, cy, rx, ry], head: [hx, hy, hrx, hry], legs: legs ? 4 : 0, horns: o.horn ? (o.horn >= 3 ? 2 : 1) : 0, hang: [hx, hy + R(hry) - 1, hrx * 0.5],
+    wing: d.wing ? ['back', cxx, cy - ry + 1, Math.min(d.wing, cy0 - ry - 2)] : null, tail: d.tail ? [cxx - rx, cy - 1, cx(cxx - rx - d.tail), cy - 1 - R(d.tail / 2)] : null };
+  return { eye: [hx, hy, Math.min(hrx, d.hr)], area: [cxx - rx, cy - ry, cxx + rx, cy + ry], sprout, an };
 }
 
 // ---- 軟体（地面をはう）：はう＝つぶれて横に広がる → 縦にのびる ----
@@ -227,7 +236,8 @@ function blob({ g, dna, d, p }) {
   if (d.shape === 'long') { ry += 1.5; rx -= 1; } else if (d.shape === 'flat') { ry -= 1.5; rx += 1; }
   ry = Math.max(3, Math.min(R(ry), 9) - p.squash); rx += p.squash;
   const x = 16, cy = GROUND - ry;
-  if (d.tent) for (let i = -1; i <= 1; i++) line(g, x + i * rx * 0.5, cy, x + i * (rx * 0.5 + d.tent * 0.6), cy - ry - d.tent * 0.6 + 2, A);
+  const tn = d.tentN ?? 3, tw = tn > 3 ? 0.8 : 0.5; // 触手の数（tentN は parts から・ないときは3本）。多いと広げる（先は枠の中）
+  if (d.tent) for (const i of spread(tn)) { const tx = x + i * (rx * tw + d.tent * 0.6); line(g, x + i * rx * tw, cy, tn > 3 ? cx(tx) : tx, cy - ry - d.tent * 0.6 + 2, A); }
   if (d.arm) for (const s of [-1, 1]) {
     line(g, x + s * (rx - 1), cy, cx(x + s * (rx + d.arm)), cy - 2, M);
     if (d.arms4) line(g, x + s * (rx - 1), cy + R(ry * 0.4), cx(x + s * (rx + d.arm * 0.7)), cy + R(ry * 0.4) - 1, M);
@@ -238,7 +248,8 @@ function blob({ g, dna, d, p }) {
   }
   headStack(g, x, cy, rx, ry, { horn: d.horn, crest: d.crest });
   const sprout = [rim(x, cy, rx, ry, -0.3, -115), rim(x, cy, rx, ry, 0.3, -65), rim(x, cy, rx, ry, 0, -90), rim(x, cy, rx, ry, -0.65, -145), rim(x, cy, rx, ry, 0.65, -35)];
-  return { eye: [x, cy - R(ry / 3), 3], area: [x - rx, cy - ry, x + rx, cy + ry], sprout };
+  const e = [x, cy, rx, ry], an = { side: false, body: e, head: e, legs: 0, horns: d.horn ? 2 : 0, wing: null, tail: null };
+  return { eye: [x, cy - R(ry / 3), 3], area: [x - rx, cy - ry, x + rx, cy + ry], sprout, an };
 }
 
 // ---- 浮遊（地面につかない）：ただよう＝上下にゆれる・触手の先がゆれる・翼が開閉 ----
@@ -250,10 +261,13 @@ function floater({ g, dna, d, p }) {
   const cy0 = Math.max(13, up + 3), cy = cy0 + p.bob, ryi = R(ry);
   const room = SIZE - 3 - cy0 - ryi; // 下へのびる物が使える長さ（下へゆれても枠の中）
   const tent = Math.min(d.tent, room), tail = Math.min(d.tail, room);
-  if (tent >= 2) for (let i = -1; i <= 1; i++) line(g, 16 + i * rx * 0.5, cy + ryi - 1, 16 + i * rx * 0.7 + p.sway, cy + ryi + tent, A);
+  const [tw, tt] = (d.tentN ?? 3) > 3 ? [0.75, 0.95] : [0.5, 0.7];
+  if (tent >= 2) for (const i of spread(d.tentN ?? 3)) line(g, 16 + i * rx * tw, cy + ryi - 1, 16 + i * rx * tt + p.sway, cy + ryi + tent, A);
+  let wg = null;
   if (d.wing) {
     const wr = d.wing * 0.6, wo = Math.min(rx + d.wing, 13.5) - wr, wh = Math.max(2, d.wing * 0.35) + p.flap;
     ellipse(g, 16 - wo, cy, wr, wh, A); ellipse(g, 16 + wo, cy, wr, wh, A);
+    wg = ['side', 16, cy, wo, wr, wh];
   }
   if (d.arm) for (const s of [-1, 1]) {
     line(g, 16 + s * (rx - 1), cy + 1, cx(16 + s * (rx + d.arm)), cy + 3, M);
@@ -266,7 +280,9 @@ function floater({ g, dna, d, p }) {
   if (tail >= 2) line(g, 16, cy + ryi - 1, 16 + tail * 0.4 + p.sway, cy + ryi + tail, M);
   headStack(g, 16, cy, rx, ry, o);
   const sprout = [rim(16, cy, rx, ry, -0.3, -115), rim(16, cy, rx, ry, 0.3, -65), rim(16, cy, rx, ry, 0, -90), rim(16, cy, rx, ry, -0.65, -145), rim(16, cy, rx, ry, 0.65, -35)];
-  return { eye: [16, cy - R(ry / 3), 3], area: [16 - rx, cy - ry, 16 + rx, cy + ry], sprout };
+  const e = [16, cy, rx, ry], an = { side: false, float: true, body: e, head: e, legs: 0, horns: o.horn ? 2 : 0, wing: wg,
+    tail: tail >= 2 ? [16, cy + ryi - 1, 16 + tail * 0.4 + p.sway, cy + ryi + tail] : null };
+  return { eye: [16, cy - R(ry / 3), 3], area: [16 - rx, cy - ry, 16 + rx, cy + ry], sprout, an };
 }
 
 // ---- 植物状：根（動かない）・茎の胴・頭は花や葉のかたまり・葉っぱの腕。ゆれる＝上だけ左右へ ----
@@ -284,7 +300,7 @@ function plantoid({ g, dna, d, p }) {
     const ly = Math.min(GROUND - 2, R(neck + (GROUND - neck) * t)), len = Math.max(2, d.arm * k), sx = stemX(ly);
     for (const s of [-1, 1]) leaf(g, sx + s, ly, cx(sx + s * (1 + len)), ly - R(len * 0.6), Math.max(1, len * 0.3), M);
   }
-  if (d.tent) for (const s of [-1, 1]) {
+  if (d.tent) for (const s of d.tentN ? spread(d.tentN).map((i) => i || 0.4) : [-1, 1]) { // まん中の1本は茎にかくれないよう少しずらす
     const vx = tx + s * R(hrx * 0.6), vy = hy + R(hry * 0.6);
     line(g, vx, vy, cx(vx + s - p.lean), vy + Math.min(d.tent, R((GROUND - vy) * 0.6)), M); // 地面までは垂れない
   }
@@ -292,7 +308,8 @@ function plantoid({ g, dna, d, p }) {
   headStack(g, tx, hy, hrx, hry, o);
   const sy = R(neck + (GROUND - neck) * 0.25); // 茎の上のほう
   const sprout = [[tx - 1, hy - hry + 1, -115], [tx + 1, hy - hry + 1, -65], [tx, hy - hry + 1, -90], [stemX(sy), sy, -160], [stemX(sy), sy, -20]];
-  return { eye: [tx, hy, hrx * 0.8], area: [tx - hrx, hy - hry, tx + hrx, hy + hry], sprout };
+  const e = [tx, hy, hrx, hry], an = { side: false, body: e, head: e, legs: 0, horns: o.horn ? 2 : 0, wing: d.wing ? ['petal', tx, hy, hrx, hry, d.wing] : null, tail: null, root: rw };
+  return { eye: [tx, hy, hrx * 0.8], area: [tx - hrx, hy - hry, tx + hrx, hy + hry], sprout, an };
 }
 
 // ---- 結晶状：角ばった胴・とがった突起・GLOW の芯。またたく＝芯の光だけが変わる ----
@@ -342,7 +359,9 @@ function crystal({ g, dna, d, p }) {
   for (let dy = -r; dy <= r; dy++) for (let dx = Math.abs(dy) - r; dx <= r - Math.abs(dy); dx++) put(g, x + dx, cy + dy, p.glow === 0 && (dx || dy) ? A : GL);
   const sh = Math.max(1, R(half(gs)) - 1); // 肩
   const sprout = [[x - 1, gt + 2, -112], [x + 1, gt + 2, -68], [x - sh, gs + 1, -145], [x + sh, gs + 1, -35], [x, gt + 1, -90]];
-  return { eye: [x, GROUND - R(h * 0.72), Math.max(2, m * 0.6)], area: [x - m, gt, x + m, GROUND], sprout };
+  const e = [x, gm, m, gm - gt], an = { side: false, body: e, head: e, legs: 0, horns: 0, wing: d.wing ? ['fan', x, gs + 2, Math.min(d.wing, gs)] : null, tail: null, base: b,
+    neck: [x, GROUND - R(h * 0.72), m * 0.75, Math.max(2, R(h * 0.22))] };
+  return { eye: [x, GROUND - R(h * 0.72), Math.max(2, m * 0.6)], area: [x - m, gt, x + m, GROUND], sprout, an };
 }
 
 export const PLANS = { biped, quad, blob, floater, plantoid, crystal };
