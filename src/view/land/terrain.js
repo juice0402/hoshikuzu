@@ -14,7 +14,7 @@ const quantile = (vals, f) => { const s = Float32Array.from(vals).sort(); return
 
 export function buildLand(model, W, H) {
   const HZ = Math.round(H * 0.5), n = W * H, T = model.terrain, G = model.ground, Wt = model.water;
-  const g = { W, H, HZ, blades: [], key: `${model.key}|${W}x${H}`, mask: new Uint8Array(n), alb: new Uint8ClampedArray(n * 3), face: new Float32Array(n), far: new Float32Array(n), edge: new Uint8Array(n), z: new Float32Array(n), emit: [], water: [] };
+  const g = { W, H, HZ, blades: [], key: `${model.key}|${W}x${H}`, mask: new Uint8Array(n), alb: new Uint8ClampedArray(n * 3), face: new Float32Array(n), far: new Float32Array(n), edge: new Uint8Array(n), z: new Float32Array(n), emit: [], water: [], cls: new Uint8Array(n), rank: new Uint8Array(n) }; // cls・rank：季節（season.js）が色をぬりなおす所の種類と順（雪のつもる順・岸からの近さ）
   const nt = makeNoise(model.fixed.terrainSeed, 5), ns = makeNoise(`${model.fixed.terrainSeed}:s`, 2), nd = makeNoise(`${model.fixed.terrainSeed}:d`, 4);
   const nw = makeNoise2(model.fixed.waterSeed, 4), nv = makeNoise2(`${model.fixed.floraSeed}:g`, 4), nvF = makeNoise2(`${model.fixed.floraSeed}:g`, 2), n2 = makeNoise2(`${model.fixed.terrainSeed}:d2`, 3);
   const wrap = (u) => u - Math.floor(u);
@@ -60,6 +60,7 @@ export function buildLand(model, W, H) {
       let c = mix(T.far, model.ground.grass, G.vegFar * 0.45 * into ** 0.8).map((v) => v * (0.9 + str * 0.2));
       if (T.snowFar > 0 && into < T.snowFar * 0.45 + str * 0.35 - 0.04) c = mix(G.snow, [196, 210, 234], cl(-sl)); // 雪は山のいただきだけ
       if (T.style === 'spire' && into < 0.5 && farH[x] > 0.5) c = mix(c, T.crystal ?? [190, 160, 240], 0.45);
+      g.cls[i] = 1; g.rank[i] = Math.round(cl(into) * 255);
       g.mask[i] = K.FAR; put(i, c); g.face[i] = sl * (1 - into * 0.6); g.far[i] = 0.62; g.edge[i] = y === ft ? 1 : 0; g.z[i] = 0;
       continue;
     }
@@ -68,7 +69,8 @@ export function buildLand(model, W, H) {
       const pv = nd(wrap(x * 0.05 + 0.3), 0.5 + into * 0.2);
       let c = pv < 0.35 + G.vegFar * 0.4 ? mix(G.grass, G.soil, 0.25) : G.soil;
       if (G.vegFar > 0.25 && nv(x * 0.11, (y - mt) * 0.32 + x * 0.013) + (dither(x, y) * 0.06) > 0.6 - G.vegFar * 0.15) c = G.grassLo; // 遠くの林（たてのすじにならないよう、丸いかたまりに）
-      if (T.snowNear > 0 && into < T.snowNear) c = G.snow;
+      g.cls[i] = c === G.soil ? 3 : 2; g.rank[i] = Math.round(cl(into) * 255);
+      if (T.snowNear > 0 && into < T.snowNear) { c = G.snow; g.cls[i] = 8; }
       g.mask[i] = K.MID; put(i, c); g.face[i] = sl; g.far[i] = 0.36; g.edge[i] = y === mt ? 1 : 0; g.z[i] = 0.02;
       continue;
     }
@@ -76,19 +78,20 @@ export function buildLand(model, W, H) {
     const [z, X, D] = groundUV(x, y), veg = gv[gi], wat = wv[gi]; gi++;
     g.z[i] = z; g.far[i] = (1 - z) ** 1.7 * 0.4;
     if (wat > wTh) {
+      g.cls[i] = Wt.frozen > 0.45 ? 11 : 10;
       if (Wt.frozen > 0.45) { g.mask[i] = K.ICE; put(i, Math.abs(n2(X * 5, D * 12) - 0.5) < 0.02 ? [170, 192, 222] : [206, 222, 242]); }
       else { g.mask[i] = K.WATER; put(i, Wt.col); g.water.push(i); }
       continue;
     }
-    g.mask[i] = K.GROUND;
+    g.mask[i] = K.GROUND; g.cls[i] = veg < gTh ? 4 : 6; g.rank[i] = Math.round(cl(veg) * 255);
     const fleck = dither(x, y) + (nd(wrap(x * 0.31), y / H) - 0.5) * 1.4;
     let c = veg < gTh ? (n2(X * 3.5, D * 8) + fleck * 0.06 > 0.5 ? G.grass : G.grassLo) : mix(G.soil, [0, 0, 0], fleck > 0.35 ? 0.12 : 0);
     if (veg < gTh && z > 0.45 && Math.sin(x * 12.9898 + Math.floor(y / 2) * 78.233) * 43758.5 % 1 > 0.82) c = mix(c, [255, 255, 255], 0.12); // 手前の草の葉先
     if (G.dunes && veg >= gTh) { const dn = Math.sin(D * 7 + X * 1.4 + n2(X, D * 2) * 4); if (dn > 0.55) c = mix(c, [255, 240, 200], 0.18); else if (dn < -0.7) c = mix(c, [60, 40, 30], 0.16); } // 砂丘の筋
     if (G.pebbles && veg >= gTh && fleck > 0.62) c = mix(T.stone, [0, 0, 0], 0.15); // 荒れ地の小石
-    if (veg > snowTh) c = G.snow;
+    if (veg > snowTh) { c = G.snow; g.cls[i] = 8; }
     else if (veg < gTh && z > 0.35 && hashF(x, y) < 0.04 + 0.12 * z) g.blades.push(x, y, 1 + Math.round(z * 3), Math.round(z * 100)); // 風でゆれる草の葉（x, y, 高さ, 奥行き）
-    if (G.lava > 0 && Math.abs(n2(X * 2.5, D * 6) - 0.5) < 0.016 * G.lava) { c = [60, 40, 36]; g.emit.push([x, y]); }
+    if (G.lava > 0 && Math.abs(n2(X * 2.5, D * 6) - 0.5) < 0.016 * G.lava) { c = [60, 40, 36]; g.emit.push([x, y]); g.cls[i] = 9; }
     put(i, c);
   }
   // 岸：水のとなりの地面は浜（凍っていれば雪）
@@ -96,14 +99,22 @@ export function buildLand(model, W, H) {
     const i = y * W + x;
     if (g.mask[i] !== K.GROUND) continue;
     const nb = [i - 1, i + 1, i - W, i + W].some((j) => j >= 0 && j < n && (g.mask[j] === K.WATER || g.mask[j] === K.ICE));
-    if (nb) put(i, Wt.frozen > 0.45 ? G.snow : G.sand);
+    if (nb) { put(i, Wt.frozen > 0.45 ? G.snow : G.sand); if (g.cls[i] !== 8) g.cls[i] = 7; }
+  }
+  // 水の岸からの近さ（横と、たて×2 の近い方・ドット）：冬に岸から凍る（season.js）
+  for (const i of g.water) {
+    const x = i % W, y = (i / W) | 0;
+    let d = 255;
+    for (let k = 1; k < 64 && k < d; k++) if ((x - k >= 0 && g.mask[i - k] !== K.WATER) || (x + k < W && g.mask[i + k] !== K.WATER)) { d = k; break; }
+    for (let k = 1; k * 2 < d && k < 32; k++) if ((y - k > HZ && g.mask[i - k * W] !== K.WATER) || (y + k < H && g.mask[i + k * W] !== K.WATER)) { d = k * 2; break; }
+    g.rank[i] = d;
   }
   return g;
 }
 
 // 光を当てた背景を out（RGBA）に描く
 export function lightLand(g, model, L, out) {
-  const { W, H, HZ, mask, alb, face, far, edge } = g, haze = model.sky.haze;
+  const { W, H, HZ, alb, face, far, edge } = g, mask = g.smask || g.mask, haze = model.sky.haze; // smask：冬に岸から凍った水（season.js）
   const up = Math.max(0, Math.min(1, L.key[1] * 1.2));
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const i = y * W + x, o = i * 4, k = mask[i];
@@ -128,7 +139,7 @@ export function lightLand(g, model, L, out) {
 // 画面へ重ねる（毎こま）：地形は横に広く作ってあり、遠い所ほど少し、近い所ほど大きくずらして写す（ゆっくりした奥行きのずれ）
 // cam.M：横のゆとり・cam.shift(k)：k（0 空〜1 手前）の層のずれ。vm に画面の種類（空・地面・水など）を入れる
 export function composeLand(g, lit, b, vm, cam, L) {
-  const GW = g.W, W = b.W, H = g.H, HZ = g.HZ, d = b.d, mask = g.mask, M = cam.M, sF = cam.shift(0.12), sM = cam.shift(0.3);
+  const GW = g.W, W = b.W, H = g.H, HZ = g.HZ, d = b.d, mask = g.smask || g.mask, M = cam.M, sF = cam.shift(0.12), sM = cam.shift(0.3);
   for (let y = 0; y < H; y++) {
     if (y > HZ + 1) { // 地面：行ごとに、その奥行きの分だけずらす（地面は平らなので行ごとでよい）
       const z = (y - HZ) / (H - HZ), off = M - cam.shift(0.35 + 0.65 * z), src = y * GW + off;

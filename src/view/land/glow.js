@@ -43,12 +43,15 @@ export function drawLandGlow(ctx, info) {
   // 光の粒：昼は花粉やちりが日ざしにきらめく／夜はほたる（草が多く、暖かく、雨でない時）
   const G = model.ground, wx = info.wx, calm = 1 - Math.min(1, wx.rain * 2 + wx.snow);
   const hash = (i, s) => { const h = Math.sin(i * 12.9898 + s * 78.233) * 43758.5453; return h - Math.floor(h); };
-  if (!info.lite && G.vegNear > 0.2 && L.day > 0.4 && calm > 0) for (let i = 0; i < 16; i++) {
+  // 季節（season.js）：花粉は春と夏に多く、冬はなし・ほたるは夏の夜に多く、冬と秋はなし
+  const se = info.season, pk = se ? Math.max(0, Math.min(2, 1 + se.spring * 1.2 + se.summer * 0.5 - se.winter * 1.4 - se.autumn * 0.6 + Math.max(0, se.wet) * 0.3)) : 1;
+  const fk = se ? Math.max(0, Math.min(2, 1 + se.summer * 1.1 - se.winter * 1.6 - se.autumn * 0.9 - se.spring * 0.5)) : 1;
+  if (!info.lite && G.vegNear > 0.2 && L.day > 0.4 && calm > 0) for (let i = 0; i < Math.round(16 * pk); i++) {
     const x = ((hash(i, 1) * (W + 20) + info.t * (3 + hash(i, 2) * 4) * model.fixed.wind) % (W + 20) + W + 20) % (W + 20) - 10;
     const y = HZ + H * 0.05 + hash(i, 3) * H * 0.4 + Math.sin(info.t * 0.9 + i) * 3;
     glowAt(ctx, x, y, 1.1, 1.1, '255,246,214', 0.3 * L.day * calm * (0.5 + 0.5 * Math.sin(info.t * 2 + i * 1.7)));
   }
-  if (G.vegNear > 0.3 && model.tT > 6 && L.night + L.twi * 0.5 > 0.3 && calm > 0) for (let i = 0; i < 14; i++) {
+  if (G.vegNear > 0.3 && model.tT > 6 && L.night + L.twi * 0.5 > 0.3 && calm > 0) for (let i = 0; i < Math.round(14 * fk * (info.lite ? 0.5 : 1)); i++) {
     const x = hash(i, 4) * W + Math.sin(info.t * 0.4 + i * 2.1) * 10, y = HZ + H * (0.15 + hash(i, 5) * 0.32) + Math.sin(info.t * 0.7 + i) * 4, blink = Math.max(0, Math.sin(info.t * (1.2 + hash(i, 6)) + i * 3));
     glowAt(ctx, x, y, 2.2, 2.2, '200,255,120', 0.55 * blink * (L.night + L.twi * 0.5) * calm);
   }

@@ -1,14 +1,16 @@
-// 時間帯と光（見た目だけ。しくみの時間とは別）：12分で1日。昼が約2/3、夜が約1/3
+// 時間帯と光（見た目だけ。しくみの時間とは別）：5分で1日（12/9 しょーくん「5分くらいで何か進んでほしい」・季節は season.js）。昼が約2/3、夜が約1/3
 // 太陽の高さで 空の色・日ざし（暖色）・まわりの光（寒色の影）を決める。空の天体（太陽・月・輪）と雲もここ
 import { makeRng } from '../../core/rng.js';
 import { mix } from '../pixels.js';
 import { dither, drawBall } from '../planet.js';
 
-export const DAY_SEC = 720;
-const DAYLEN = 0.66;
+export const DAY_SEC = 300;
+export const DAYLEN = 0.66;
 const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 export function dayPhase(nowMs, model) { const p = (nowMs / 1000) / DAY_SEC + model.fixed.dayOffset; return p - Math.floor(p); }
+// 何日め（季節の時計 season.js が使う）
+export function dayCount(nowMs, model) { return Math.floor((nowMs / 1000) / DAY_SEC + model.fixed.dayOffset); }
 // 太陽：elev −1〜1（0 が地平）。x は窓の左（0）から右（1）。夜は月の道すじ mx
 export function sunAt(phase) {
   const day = phase < DAYLEN, a = day ? (Math.PI * phase) / DAYLEN : Math.PI + (Math.PI * (phase - DAYLEN)) / (1 - DAYLEN);
