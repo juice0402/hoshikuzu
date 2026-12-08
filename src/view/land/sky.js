@@ -91,6 +91,18 @@ export function drawSkyBodies(b, g, model, L, sun, bodies, t) {
   }
   return moons;
 }
+// 太陽がどれだけ空に見えているか（0〜1・窓の外の左右と上は空とみなす）。山のうしろにかくれた時は、なめらかな光のにじみも弱める（12/8：山の手前に太陽が出て見えた）
+export function sunVisible(g, model, sun) {
+  if (sun.x == null || sun.elev <= -0.1) return 0;
+  const r = model.sky.sun, sx = Math.round(sun.x * g.W), sy = Math.round(g.HZ - sun.elev * g.HZ * 0.92);
+  let n = 0, on = 0;
+  for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) {
+    if (x * x + y * y > r * r + 0.5) continue;
+    const X = sx + x, Y = sy + y; n++;
+    if (X < 0 || X >= g.W || Y < 0 || (Y < g.H && g.mask[Y * g.W + X] === 1)) on++;
+  }
+  return n ? on / n : 0;
+}
 // 月を空にだけ描く（drawBall で一時的な画面に描いてから、空の所へ写す）
 const moonBuf = { W: 0, H: 0, d: null };
 function drawBallMasked(b, g, cx, cy, r, Lm, col, L) {
