@@ -65,19 +65,38 @@ function span(g, y, kinds) {
 export function walkSpan(g, y, kinds, x, m) {
   const best = span(g, y, kinds);
   if (!best || x == null) return best;
-  const c = x + (m >> 1), need = Math.min(m * 2, best[1] - best[0]);
+  const c = Math.max(0, Math.min(g.W - 1, x + (m >> 1))), need = Math.min(m * 2, best[1] - best[0]); // 窓の外にいる時は、そのはしにつづく所
   return runs(g, y, kinds).find((r) => r[0] <= c && c <= r[1] && r[1] - r[0] >= need) || best;
 }
 // 生き物の歩き：1体ごとに前のこまの場所・向きをおぼえて、そこから少しずつ動く
 // （雨や地形が変わって歩ける所が変わっても、瞬間移動せずに歩いて入る）。はじめて見えた時だけ時刻から場所を決める
 const walkers = new Map();
 export const debugWalkers = () => walkers; // 確かめ用（歩きのとび・群れのつき方を外から見る）
+const rnd = (id, k) => (hashString(`${id}:${k}`) % 10007) / 10007; // 見た目だけの気まぐれ（同じ1体・同じ回なら同じ）
+// 窓のはし：歩ける所 sp が 窓のはしの先までつづくか（open＝空や雲の上は いつもつづく）。M＝地形の横のゆとり・m＝体・n＝群れの数
+export function edgeOf(g, sp, M, m, n, open) {
+  const back = m * (2 + 0.85 * (n - 1)); // 先頭が ここまで出ると、群れのいちばんうしろも窓の外
+  return { l: open || sp[0] <= 0, r: open || sp[1] >= g.W - 1, L: M - back, R: g.W - M + back - m };
+}
+// 窓の外から入りなおす：つづいている側（両方なら半々）の外から、窓へ向かって歩いてくる。どちらもつづいていない時は、その場で少しずつあらわれる
+function enter(w, id, g, rs, need, edge, lo, hi, t, open) {
+  w.k = (w.k || 0) + 1;
+  const r = rnd(id, `in${w.k}`), a = rs[0], b = rs[rs.length - 1];
+  const okL = open || (a && a[0] <= 0 && a[1] - a[0] >= need), okR = open || (b && b[1] >= g.W - 1 && b[1] - b[0] >= need);
+  const side = okL && okR ? (r < 0.5 ? 'l' : 'r') : okL ? 'l' : okR ? 'r' : null;
+  w.away = null; w.fx = []; w.next = t + 6 + rnd(id, `next${w.k}`) * 14;
+  if (side === 'l') { w.x = edge.L; w.dir = true; } else if (side === 'r') { w.x = edge.R; w.dir = false; }
+  else { w.x = lo + r * (hi - lo); w.born = t; }
+  return side;
+}
 let lastSeen = -1e9;
 const seen = new Map();
 // しばらく見えなかった物が、また見えた時：消えかけていた明るさから少しずつもどる（f は前に見えた時の明るさ）
 const reborn = (o, t) => { if (o && t - o.t > 0.3) o.born = t - 1.2 * Math.max(0, Math.min(1, o.f ?? 1) - (t - o.t)); }; // 動かない物の出入り（pid → あらわれた時刻・最後に見えた時刻と絵）
 export const debugThings = { onFrame: null }; // 確かめ用：毎こまの描く物の一覧（sx は画面の x） // 前に生き物を描いた時刻（ひらいた時・長く見ていなかった時は、いる物をすぐ見せる）
-export function walk(id, j, lo, hi, speed, t, sinkTo) {
+// edge（12/9 しょーくん「はしで折り返すと、陸が左右に広がって見えない」）：{ l, r }＝歩ける所が窓の左・右のはしの先までつづく。
+// L・R＝群れのうしろまで窓の外に出きる所。つづく側へは はしの外まで歩いて出ていく（away＝出ている間・描かない。入りなおすのは drawThings）
+export function walk(id, j, lo, hi, speed, t, sinkTo, edge = null) {
   let w = walkers.get(id);
   if (!w) {
     const wspan = hi - lo, pos = (((j * 0.618034) % 1) * wspan * 2 + t * speed) % (wspan * 2), dir = pos < wspan;
@@ -85,10 +104,22 @@ export function walk(id, j, lo, hi, speed, t, sinkTo) {
     walkers.set(id, w);
   }
   const dt = Math.min(0.25, Math.max(0, t - w.t)); w.t = t; // 長く止まっていた後も、とばさない
-  if (w.x < lo) { w.dir = true; w.x = Math.min(lo, w.x + speed * 3 * dt); } // 歩ける所の外にいる時は、急いで歩いて入る
-  else if (w.x > hi) { w.dir = false; w.x = Math.max(hi, w.x - speed * 3 * dt); }
-  else { w.x += (w.dir ? speed : -speed) * dt; if (w.x >= hi) { w.x = hi; w.dir = false; } else if (w.x <= lo) { w.x = lo; w.dir = true; } }
-  const inside = w.x >= lo && w.x <= hi;
+  if (w.away != null) return w;
+  const L = edge?.l ? edge.L : lo, R = edge?.r ? edge.R : hi;
+  // ときどき気まぐれに向きを変える（6〜20秒ごとに 3回に1回ほど・かる／にげるで向きを変えたすぐ後はしない）
+  if (w.next == null || t >= w.next) {
+    w.k = (w.k || 0) + 1;
+    if (w.next != null && rnd(id, `turn${w.k}`) < 0.35 && t - (w.turnT ?? -9) > 3 && w.x > lo && w.x < hi) { w.dir = !w.dir; w.turnT = t; }
+    w.next = t + 6 + rnd(id, `next${w.k}`) * 14;
+  }
+  if (w.x < L) { w.dir = true; w.x = Math.min(L, w.x + speed * 3 * dt); } // 歩ける所の外にいる時は、急いで歩いて入る
+  else if (w.x > R) { w.dir = false; w.x = Math.max(R, w.x - speed * 3 * dt); }
+  else {
+    w.x += (w.dir ? speed : -speed) * dt;
+    if (w.x >= R) { w.x = R; if (edge?.r) w.away = t + 2 + rnd(id, `away${w.k}`) * 8; else w.dir = false; } // 窓の右の外へ出ていった
+    else if (w.x <= L) { w.x = L; if (edge?.l) w.away = t + 2 + rnd(id, `away${w.k}`) * 8; else w.dir = true; }
+  }
+  const inside = w.x >= L && w.x <= R;
   w.sink += ((inside ? sinkTo : 0) - w.sink) * Math.min(1, dt * 2); // 水に入る・出る時は、ゆっくりしずむ・うかぶ
   return w;
 }
@@ -279,7 +310,7 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
     const m = Math.max(10, Math.round(S_SIZE * scaleAt(s.z) * 1.3));
     list.push({ pid: `st:${s.seed}`, y: s.y, kind: 'tr', img: sized(key, img, m, [S_ROLE.FOSSIL]), gx: s.x - (m >> 1), top: s.y - m + 1, z: s.z });
   }
-  vehicles(list, g, v, t);
+  vehicles(list, g, v, t, cam.M);
   // 生き物（ルール版4）：見ている場所にいる系統から。多い2つ＋かる系統1つ＋40秒ごとに入れかわる1つ（いつか全部が見える）
   // ルール版5：見ている場所＝窓の場所の地域（model.where）。陸ならその緯度の岸、岸なら陸と浅い海、海なら岸からも少し
   // 草を食べる系統は群れで・かる系統は近くの獲物へかけより、獲物はにげる・共生の小さな系統は相手の背に乗る
@@ -322,25 +353,27 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
     if (!sp) continue;
     const dtz = prev ? Math.min(0.25, Math.max(0, t - prev.t)) : 0;
     reborn(prev, t); // しばらく見えなかった1体は、また少しずつあらわれる
-    const sc = scaleAt(z), lo = sp[0], hi = Math.max(lo + 1, sp[1] - m);
+    const sc = scaleAt(z), lo = sp[0], hi = Math.max(lo + 1, sp[1] - m), edge = edgeOf(g, sp, cam.M, m, n, fly);
     let speed = (3 + ((j * 7) % 5) * 1.4) * sc;
     if (!fly && hi - lo < m * 1.2) speed *= Math.max(0.25, (hi - lo) / (m * 1.2)); // せまい所では、ゆっくり
     // かる・にげる：前のこまの、近い奥行きの相手を見て向きと速さを決める
     // 向きを変えるのは 0.8秒に1回まで・重なっている時と、にげる先が行き止まりの時は変えない（12/8：ぶるぶるふりむいていた）
-    if (prev) {
+    if (prev && prev.away == null) {
       let want = null, wd = 0, ox = 0, hunt = false;
       for (const [, o] of walkers) {
-        if (o === prev || o.lid === l.id || o.z == null || Math.abs(o.z - z) > 0.15 || Math.abs(o.t - t) > 1) continue;
+        if (o === prev || o.lid === l.id || o.z == null || o.away != null || Math.abs(o.z - z) > 0.15 || Math.abs(o.t - t) > 1) continue;
         const dx = o.x - prev.x, dist = Math.abs(dx);
         if (l.traits.meat > 0.55 && o.meat < 0.45 && dist < 90) { want = dx > 0; wd = dist; ox = o.x; hunt = true; speed *= 1.7; break; }
         if (o.meat > 0.55 && l.traits.meat < 0.45 && dist < 45) { want = dx < 0; wd = dist; speed *= 1.5; break; }
       }
       // 行き止まり：その向きにもう体1つぶんも歩けない・追う相手が歩ける所の外にいる（12/8：はしで行ったり来たりしていた）
-      const wall = (want ? hi - prev.x : prev.x - lo) < Math.max(m, 12) || (hunt && (want ? ox > hi : ox < lo));
+      const wall = (want ? (edge.r ? Infinity : hi - prev.x) : (edge.l ? Infinity : prev.x - lo)) < Math.max(m, 12) || (hunt && (want ? ox > hi : ox < lo));
       if (want != null && want !== prev.dir && !wall && wd > 4 && t - (prev.turnT ?? -9) > 0.8) { prev.dir = want; prev.turnT = t; }
     }
-    const w = walk(id, j, lo, hi, speed, t, swim ? m * 0.38 : 0);
-    if (w.born == null) w.born = t - lastSeen > 5 ? t - 9 : t; // ひらいた時からいる物はすぐ、あとから来た物は少しずつ
+    const w = walk(id, j, lo, hi, speed, t, swim ? m * 0.38 : 0, edge), rows = () => (fly ? [] : runs(g, rowOf(g, z), kinds));
+    // ひらいた時からいる物はすぐ。あとから来た物は、つづく側の窓の外から歩いてくる（つづく側がなければ、その場で少しずつ）
+    if (w.born == null) w.born = t - lastSeen > 5 ? t - 9 : enter(w, id, g, rows(), m * 2, edge, lo, hi, t, fly) ? t - 9 : t;
+    if (w.away != null) { if (t < w.away) { w.zk = z; w.last = []; continue; } enter(w, id, g, rows(), m * 2, edge, lo, hi, t, fly); } // 窓の外へ出ている間
     w.zk = z; w.zs = w.zs == null ? z : w.zs + (z - w.zs) * Math.min(1, dtz * 1.5);
     const zd = fly ? z : w.zs, fade = Math.min(1, (t - w.born) / 1.2);
     w.f = fade;
@@ -352,7 +385,7 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
       const y0 = fly ? Math.round(g.HZ - (0.12 + (((j + i * 37) * 0.29) % 0.4)) * g.H * 0.9 * sci) : ground; // 遠い空の物は地平に近く見える
       let x = Math.round(w.x), dir = w.dir; // 先頭は歩いた所そのまま（歩ける所が変わった時も、歩いて入る）
       if (i) {
-        const tx = Math.max(lo, Math.min(hi, w.x + (w.dir ? -1 : 1) * i * mi * 0.85)), fx = w.fx[i] ?? tx, step = speed * 2.2 * dtz;
+        const tx = Math.max(edge.l ? edge.L : lo, Math.min(edge.r ? edge.R : hi, w.x + (w.dir ? -1 : 1) * i * mi * 0.85)), fx = w.fx[i] ?? tx, step = speed * 2.2 * dtz;
         const nx = fx + Math.max(-step, Math.min(step, tx - fx));
         w.fx[i] = nx; x = Math.round(nx);
         if (Math.abs(tx - nx) > 4) dir = tx > nx; // 少しおくれているだけなら先頭と同じ向き
@@ -410,7 +443,7 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
   }
   if (debugThings.onFrame) debugThings.onFrame(list, t);
 }
-function vehicles(list, g, v, t) {
+function vehicles(list, g, v, t, M) {
   vehiclesOf(v.civs).forEach((q, i) => {
     const j = hashString(q.seed) % 997, f = Math.floor(t * 4 + j) % 4, key = `vh:${q.seed}:${q.kind}:${f}`, img = memo(key, () => squareV(drawVehicle(q.kind, q.seed, { material: q.mat, energy: q.en, hue: q.hue }, f)));
     const sky = q.kind === 'balloon' || q.kind === 'airship', wet = q.kind === 'boat' || q.kind === 'sub';
@@ -424,8 +457,10 @@ function vehicles(list, g, v, t) {
     if (!sp) return;
     const dtz = prev ? Math.min(0.25, Math.max(0, t - prev.t)) : 0;
     reborn(prev, t);
-    const w = walk(id, j, sp[0], Math.max(sp[0] + 1, sp[1] - m), (sky ? 4 : 7) * scaleAt(z), t, 0);
-    if (w.born == null) w.born = t - lastSeen > 5 ? t - 9 : t;
+    const lo = sp[0], hi = Math.max(lo + 1, sp[1] - m), edge = edgeOf(g, sky ? [0, g.W - 1] : sp, M, m, 1, sky), rows = () => (sky ? [] : runs(g, rowOf(g, z), wet ? [K.WATER] : [K.GROUND]));
+    const w = walk(id, j, lo, hi, (sky ? 4 : 7) * scaleAt(z), t, 0, edge); // 乗り物も、つづく側は窓の外へ出ていき、また入ってくる
+    if (w.born == null) w.born = t - lastSeen > 5 ? t - 9 : enter(w, id, g, rows(), m * 2, edge, lo, hi, t, sky) ? t - 9 : t;
+    if (w.away != null) { if (t < w.away) { w.zk = z; w.last = []; return; } enter(w, id, g, rows(), m * 2, edge, lo, hi, t, sky); }
     w.zk = z; w.zs = w.zs == null ? z : w.zs + (z - w.zs) * Math.min(1, dtz * 1.5);
     if (!sky) z = w.zs;
     const ground = rowOf(g, z);

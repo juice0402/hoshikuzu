@@ -1,7 +1,7 @@
 // 地上の生き物の歩き（src/view/land/things.js の walk・walkSpan）：地形や順位が変わっても瞬間移動しない
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { walk, walkSpan } from '../src/view/land/things.js';
+import { walk, walkSpan, edgeOf } from '../src/view/land/things.js';
 import { K } from '../src/view/land/terrain.js';
 
 // 1行だけの地形：'#' が地面・'~' が水・'.' が空き
@@ -42,4 +42,25 @@ test('いまいる所がつづいていれば、いちばん長い所へ移ら�
   assert.deepEqual(walkSpan(g, 0, [K.GROUND], null, 4), [14, 33]);
   assert.deepEqual(walkSpan(g, 0, [K.GROUND], 3, 4), [1, 10]);
   assert.deepEqual(walkSpan(g, 0, [K.GROUND], 11, 4), [14, 33], 'いまいる所がなくなったら、いちばん長い所');
+});
+
+test('窓のはしの先までつづく所では、はしで折り返さずに外へ出ていく（12/9）', () => {
+  const run = (id, edge) => {
+    let t = 10, w = walk(id, 2, 0, 100, 20, t, 0, edge), far = w.x;
+    w.dir = true; w.next = 1e9; // 気まぐれのふりむきは止めて見る
+    for (let i = 0; i < 60 * 20 && w.away == null; i++) { t += 1 / 60; w = walk(id, 2, 0, 100, 20, t, 0, edge); far = Math.max(far, w.x); }
+    return { w, far };
+  };
+  const open = run('t4:0', { l: false, r: true, L: -30, R: 130 });
+  assert.ok(open.w.away != null && open.far >= 130 - 1e-9, '右の外へ出ていった');
+  const closed = run('t5:0', { l: false, r: false, L: -30, R: 130 });
+  assert.ok(closed.w.away == null && closed.far <= 100 + 1e-9, 'つづいていない側（水・崖）では折り返す');
+});
+
+test('窓のはし：つづく側と、群れのうしろまで出きる所', () => {
+  const g = grid('####################~~~~~~~~~~', 'w2');
+  const e = edgeOf(g, [0, 19], 7, 10, 3, false);
+  assert.equal(e.l, true); assert.equal(e.r, false);
+  assert.ok(e.L + 10 + 2 * 10 * 0.85 <= 7, '先頭が L まで出ると、いちばんうしろの子も窓の外');
+  assert.deepEqual([edgeOf(g, [3, 9], 7, 10, 1, true).l, edgeOf(g, [3, 9], 7, 10, 1, true).r], [true, true], '空はいつもつづく');
 });
