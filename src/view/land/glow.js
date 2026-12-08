@@ -73,7 +73,8 @@ export function drawLandGlow(ctx, info) {
   const sh = ctx.createLinearGradient(-W * 0.12, 0, W * 0.12, 0);
   sh.addColorStop(0, 'rgba(255,255,255,0)'); sh.addColorStop(0.5, `rgba(220,230,255,${0.035 + 0.03 * L.night})`); sh.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = sh; ctx.fillRect(-W * 0.12, -H, W * 0.24, H * 2); ctx.restore();
-  if (L.night > 0.2) for (const [y, w] of [[2.5, 0.42], [H - 3.5, 0.42]]) { glowAt(ctx, W / 2, y, W * w, 1.6, '255,176,104', 0.18 * L.night); glowAt(ctx, W * 0.05, y, 4, 1.4, '255,176,104', 0.14 * L.night); glowAt(ctx, W * 0.95, y, 4, 1.4, '255,176,104', 0.14 * L.night); }
+  const rl = (info.lamp ?? 1) * Math.min(1, L.night + L.twi * 0.6 + L.over * 0.4); // 屋内灯がついていて、外が暗いほどガラスにうつる
+  if (rl > 0.1) for (const [y, w] of [[2.5, 0.42], [H - 3.5, 0.42]]) { glowAt(ctx, W / 2, y, W * w, 1.6, '255,176,104', 0.18 * rl); glowAt(ctx, W * 0.05, y, 4, 1.4, '255,176,104', 0.14 * rl); glowAt(ctx, W * 0.95, y, 4, 1.4, '255,176,104', 0.14 * rl); }
   // 月のにじみ（夜）
   if (L.night > 0.2) for (const m of info.moons) glowAt(ctx, m[0], m[1], m[2] * 4, m[2] * 4, '200,214,255', 0.12 * L.night);
   ctx.restore();

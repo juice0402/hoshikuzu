@@ -20,14 +20,14 @@ export function sunAt(phase) {
 export function lightAt(model, sun, wx = { over: 0, heat: 0 }) {
   const S = model.sky, e = sun.elev, over = wx.over || 0, heat = wx.heat || 0;
   const day = ss(-0.1, 0.28, e), twi = Math.max(0, 1 - Math.abs(e - 0.02) / 0.24), night = 1 - ss(-0.22, 0.02, e);
-  let zen = mix([6, 8, 22], S.zen, day), hor = mix([18, 22, 48], S.hor, day);
+  let zen = mix([12, 16, 40], S.zen, day), hor = mix([32, 38, 74], S.hor, day); // 夜も物の形がわかる明るさ（12/8：夜が暗くて見えにくい）
   hor = mix(hor, S.dusk, twi * 0.8 * (1 - S.starsDay * 0.6));
   zen = mix(zen, mix(S.zen, [62, 56, 116], 0.55), twi * 0.4);
   const warm = 1 - ss(0.06, 0.5, e), up = ss(-0.04, 0.16, e);
   const key = [1.0, 0.97, 0.88].map((c, i) => (c + ([1.12, 0.68, 0.42][i] - c) * warm) * up * (1 - over * 0.7) * (1 + heat * [0.3, 0.18, 0.02][i])); // かけ算の色（小数）なので mix（整数にまるめる）は使わない
   if (over > 0) { const gz = (zen[0] + zen[1] + zen[2]) / 3, gh = (hor[0] + hor[1] + hor[2]) / 3; zen = mix(zen, [gz * 0.85, gz * 0.88, gz * 0.95], over * 0.75); hor = mix(hor, [gh, gh, gh * 1.04], over * 0.7); }
   const sky = mix(zen, hor, 0.5).map((c) => c / 255);
-  const amb = sky.map((c, i) => (0.22 + c * 0.3 * day + [0.03, 0.06, 0.15][i] * night + [0.06, 0.02, 0.06][i] * twi) * (1 + over * 0.25 * day));
+  const amb = sky.map((c, i) => (0.22 + c * 0.3 * day + [0.18, 0.24, 0.38][i] * night + [0.06, 0.02, 0.06][i] * twi) * (1 + over * 0.25 * day));
   const hazeC = mix(hor, zen, 0.15);
   return { zen, hor, key, amb, day, twi, night, hazeC, over, stars: Math.max(S.starsDay, night) * (1 - S.haze * 0.45) * (1 - over * 0.9), dir: sun.x == null ? 0 : (sun.x - 0.5) * 2 };
 }
