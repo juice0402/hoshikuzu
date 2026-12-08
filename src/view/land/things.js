@@ -8,7 +8,7 @@ import { drawCreature, FRAMES } from '../../art/creature.js';
 import { makeCulture, randomBuilding, drawBuilding, MATERIALS, B_ROLE } from '../../art/building.js';
 import { ROLE } from '../../art/palette.js';
 import { drawGiant, G_SIZE } from '../../art/giant.js';
-import { drawTrace, drawStrata, T_SIZE, S_SIZE } from '../../art/traces.js';
+import { drawTrace, drawStrata, T_SIZE, S_SIZE, S_ROLE } from '../../art/traces.js';
 import { makeRng, hashString } from '../../core/rng.js';
 import { mix } from '../pixels.js';
 import { K } from './terrain.js';
@@ -181,7 +181,7 @@ function strataSlots(g, model, v) {
   return memo(`ss:${g.key}:${sig}`, () => {
     const r = makeRng('land-strata', model.fixed.terrainSeed);
     for (let tries = 0; tries < 40; tries++) {
-      const z = 0.34 + 0.3 * r.next(), y = rowOf(g, z), x = r.int(10, g.W - 11);
+      const z = 0.5 + 0.3 * r.next(), y = rowOf(g, z), x = r.int(10, g.W - 11);
       if (g.mask[y * g.W + x] === K.GROUND && g.mask[y * g.W + x - 6] === K.GROUND && g.mask[y * g.W + x + 6] === K.GROUND) return [{ x, y, z, layers: L, seed: `${model.fixed.terrainSeed}:strata:${sig}` }];
     }
     return [];
@@ -287,8 +287,8 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
   }
   for (const s of strataSlots(g, model, v)) {
     const key = `stimg:${s.seed}`, img = memo(key, () => drawStrata(s.seed, s.layers, { stone: model.terrain.stone, soil: model.ground.soil }));
-    const m = Math.max(8, Math.round(S_SIZE * scaleAt(s.z) * 1.25));
-    list.push({ y: s.y, kind: 'tr', img: sized(key, img, m, [ROLE.GLOW]), gx: s.x - (m >> 1), top: s.y - m + 1, z: s.z });
+    const m = Math.max(10, Math.round(S_SIZE * scaleAt(s.z) * 1.6));
+    list.push({ y: s.y, kind: 'tr', img: sized(key, img, m, [S_ROLE.FOSSIL]), gx: s.x - (m >> 1), top: s.y - m + 1, z: s.z });
   }
   // 生き物（ルール版4）：見ている場所にいる系統から。多い2つ＋かる系統1つ＋40秒ごとに入れかわる1つ（いつか全部が見える）
   // ルール版5：見ている場所＝窓の場所の地域（model.where）。陸ならその緯度の岸、岸なら陸と浅い海、海なら岸からも少し

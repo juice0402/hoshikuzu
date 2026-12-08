@@ -84,4 +84,13 @@ export const SCENES = [
   sc('すみかと骨・夕方', 'window', 'eco-0', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.6 }),
   sc('光合成の星・朝', 'window', 'eco-6', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.15 }),
   sc('町の多い氷の星', 'window', 'eco-4', { gather: 300, form: 'ice', ticks: 12000 }, { time: 0.4 }),
+  // 49〜：ルール版5（地域を地図から・まざる子・すみつく命・植物の進化・化石の地層・深い海・めったに出ない地形のくらし）
+  sc('陸の町・昼', 'window', 'v5-4', { gather: 300, form: 'rock', ticks: 14000 }, { time: 0.4 }),
+  sc('まざる子の海', 'window', 'v5i-6', { gather: 300, form: 'ice', ticks: 14000 }, { time: 0.35 }),
+  sc('すみつく命', 'window', 'v5i-7', { gather: 300, form: 'ice', ticks: 14000 }, { time: 0.45 }),
+  sc('とげと毒の草・岸', 'window', 'v5-0', { gather: 300, form: 'rock', ticks: 14000 }, { time: 0.4 }),
+  sc('地層と化石・夕方', 'window', 'v5-1', { gather: 300, form: 'rock', ticks: 14000 }, { time: 0.6 }),
+  sc('深い海の星', 'window', 'v5i-0', { gather: 300, form: 'ice', ticks: 14000 }, { time: 0.3 }),
+  sc('キノコの谷のくらし', 'window', 'v5-9', { gather: 300, form: 'rock', ticks: 14000 }, { time: 0.75 }),
+  sc('光合成と警告色', 'window', 'v5i-1', { gather: 300, form: 'ice', ticks: 14000 }, { time: 0.4 }),
 ];
