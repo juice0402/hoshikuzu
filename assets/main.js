@@ -74,6 +74,7 @@ function resize() {
   // ボタン（1行の文字と光の線）と知らせの大きさ・場所。ドット絵の1ピクセルは画面の点の整数倍（にじまない）
   const st = document.documentElement.style, ui = L.ui;
   for (const [k2, val] of [['--ip', ui.ip], ['--px', ui.px], ['--rowh', ui.rowh], ['--gap', ui.gap], ['--dock-r', ui.dockR], ['--dock-b', ui.dockB], ['--corner-t', ui.cornerT], ['--toast-t', ui.toastT]]) st.setProperty(k2, `${val}px`);
+  st.setProperty('--win-b', `${(L.oy + (L.win.y0 + L.win.h) * L.scale) / dpr}px`); // 窓の下のはし（生き物のホログラムが少しかかる）
 }
 addEventListener('resize', resize); resize();
 
