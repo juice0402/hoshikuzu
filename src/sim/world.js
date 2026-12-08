@@ -6,7 +6,7 @@ import { firstGenome, mutateGenome, fuseGenome, takeoverGenome, traits, withGene
 import { regionGeo, rollRare, lookMaps, rareBandOf, LAND, COAST, TW, TH, lowElev } from './geo.js';
 import { updateCivs, compactRuins } from './civ.js';
 import { addEvent, eventText } from './events.js';
-import { nature, applyStar } from './nature.js';
+import { nature, applyStar, seasonMap, seasonAmp, planetSeason, winterFx } from './nature.js';
 import { rootName, childName, lineageName, uniqueNames } from './naming.js';
 
 export { eventText };
@@ -306,10 +306,10 @@ export function total(L) { return REGIONS.reduce((a, g) => a + (L.pops[g.id] || 
 const living = (s) => s.lineages.filter((L) => !L.extinct);
 
 // よく似た2つの系統を1つにまとめる（ルール版6・処理の上限で多様性をへらさない工夫）：生き方と体と好きな気温が近い組のうち、
-// 小さい方の数を大きい方へ足す。小さい方は「まとめられた」として記録から消える（絶滅のできごとにはしない）
+// 小さい方の数を大きい方へ足す。小さい方は「まとめられた」として記録から消える（絶滅のできごとにはしない）。ルール版8：冬のすごし方や群れ方がちがう物はまとめない
 function mergeSimilar(s, list) {
   const T = new Map(list.map((L) => [L.id, traits(L.genome)]));
-  const dist = (A, B) => { const a = T.get(A.id), b = T.get(B.id); return Math.abs(a.meat - b.meat) * 2 + Math.abs(a.size - b.size) + Math.abs(a.aquatic - b.aquatic) + Math.abs(a.buoyancy - b.buoyancy) + Math.abs(a.photo - b.photo) * 2 + Math.abs((a.decomp ?? 0) - (b.decomp ?? 0)) + Math.abs(A.genome.tempCenter - B.genome.tempCenter) / 15 + (A.genome.dna.bodyPlan !== B.genome.dna.bodyPlan ? 0.5 : 0) + Math.abs(A.genome.parasite - B.genome.parasite) + Math.abs(A.genome.brainPotential - B.genome.brainPotential) * 3 + Math.abs(A.genome.cooperation - B.genome.cooperation) * 2 + Math.abs(A.genome.symbiosis - B.genome.symbiosis); }; // 知恵と協力のちがう系統はまとめない（文明のたねを消さない）
+  const dist = (A, B) => { const a = T.get(A.id), b = T.get(B.id); if (a.winter !== b.winter || a.social !== b.social) return Infinity; return Math.abs(a.meat - b.meat) * 2 + Math.abs(a.size - b.size) + Math.abs(a.aquatic - b.aquatic) + Math.abs(a.buoyancy - b.buoyancy) + Math.abs(a.photo - b.photo) * 2 + Math.abs((a.decomp ?? 0) - (b.decomp ?? 0)) + Math.abs(A.genome.tempCenter - B.genome.tempCenter) / 15 + (A.genome.dna.bodyPlan !== B.genome.dna.bodyPlan ? 0.5 : 0) + Math.abs(A.genome.parasite - B.genome.parasite) + Math.abs(A.genome.brainPotential - B.genome.brainPotential) * 3 + Math.abs(A.genome.cooperation - B.genome.cooperation) * 2 + Math.abs(A.genome.symbiosis - B.genome.symbiosis); }; // 知恵と協力のちがう系統はまとめない（文明のたねを消さない）
   let best = null, bd = COEF.mergeDist;
   for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) { const x = dist(list[i], list[j]); if (x < bd) { bd = x; best = [list[i], list[j]]; } }
   if (!best) return false;
@@ -339,7 +339,9 @@ export function step(s, k = 1) {
   const per = (rate) => (k === 1 ? rate : 1 - (1 - Math.min(1, rate)) ** k); // k tick のあいだに減る割合
   const q = s.queue; s.queue = [];
   q.forEach((a) => apply(s, a));
-  s.stardust = r3(s.stardust + s.collectors * 0.4 * k);
+  // ルール版8：地上に降りたあとは宇宙へ戻れないので、惑星ができあがったら（cooled）引力がなくても1つあるのと同じだけ自然にたまる
+  const landed = s.planet && (s.planet.formStart == null || s.planet.cooled);
+  s.stardust = r3(s.stardust + (landed ? Math.max(s.collectors, 1) : s.collectors) * 0.4 * k);
   const p = s.planet;
   if (!p) return s;
   if ((s.ruleVersion || 0) < RULE_VERSION) { // 前のセーブ：系統に新しい遺伝子を・星にルール版5の地域を足して、新しいルールでそのまま続く
@@ -395,6 +397,7 @@ export function step(s, k = 1) {
   const prevRegT = Object.fromEntries(p.regions.map((g) => [g.id, g.temperature]));
   p.regions.forEach((g) => { g.temperature = regionTemp(p, g, s.tick); });
   d = derive(p);
+  const SEA = seasonMap(p); // ルール版8：地域ごとの季節の強さと冬のきびしさ（nature.js）
   if (Math.abs(p.temperature - s.tempMark) >= 12) { addEvent(s, 'climate', 'p0', { dir: Math.sign(p.temperature - s.tempMark), temp: Math.round(p.temperature) }, true); s.tempMark = p.temperature; }
   if (hadO2 < 0.12 && d.o2ratio >= 0.12) addEvent(s, 'oxygen', 'p0', {}, true);
 
@@ -402,7 +405,7 @@ export function step(s, k = 1) {
   //   ちがうのは「関係（かる・押し合う・共生）と合いかたを k tick のあいだ同じとみなす」ことだけ。k=1 は1回だけ回る）
   // 植物：成長・枯れる・食べられる。枯れた物と死んだ命は「枯れた物」になり、ゆっくり、または分解する命が栄養にもどす（ルール版6）
   // 個体群：すみ分け・かる／かられる・毒と擬態・共生と寄生（ecology.js）・移る（合っているか×あいているか）
-  const regIds = p.regions.map((g) => g.id), eco = relations(alive, tr, regIds, s.eco.host);
+  const regIds = p.regions.map((g) => g.id), eco = relations(alive, tr, regIds, s.eco.host, null, SEA);
   let ec = eco; // 刻みのなかで使う関係（ルール版7：まとめて進める時は、刻みごとに数に合わせて計算しなおす）
   s.eco.host = eco.host;
   const RG = Object.fromEntries(p.regions.map((g) => [g.id, g]));
@@ -425,7 +428,7 @@ export function step(s, k = 1) {
     // ルール版7：まとめて進める時は、刻みごとに関係（かる・押し合う・共生）と合いかた（植物・枯れた物・かりの獲物）を、
     //   その時の数と景色で計算しなおす（前は k tick のあいだ同じとみなしていて、放置の方が少しあたたかく、植物が多くなっていた）
     if (j > 0 && COEF.relRefresh) {
-      ec = relations(FX.map((x, i) => ({ id: x.L.id, genome: x.g, pops: cur[i] })), tr, regIds, ec.host, ec.pairs);
+      ec = relations(FX.map((x, i) => ({ id: x.L.id, genome: x.g, pops: cur[i] })), tr, regIds, ec.host, ec.pairs, SEA);
       FX.forEach((x, i) => { x.fit = Object.fromEntries(p.regions.map((reg) => [reg.id, fitness(x.g, x.t, reg, d, p, ec.prey[x.L.id][reg.id] || 0)])); x.P0 = { ...cur[i] }; });
       tot0 = Object.fromEntries(p.regions.map((g) => [g.id, cur.reduce((a, P) => a + (P[g.id] || 0), 0)]));
       hunt0 = huntOf(cur);
@@ -460,18 +463,23 @@ export function step(s, k = 1) {
     FX.forEach((x, i) => {
       const { L, g, t, fit, cost, P0 } = x, Pn = cur[i];
       const roomOf = (reg) => { const c = capOf(reg), sc = tot0[reg.id] > 0 ? regTot[reg.id] / tot0[reg.id] : 1; return Math.max(0, 1 - ((ec.crowd[L.id][reg.id] || 0) * sc) / c) * Math.max(0, 1 - regTot[reg.id] / (c * COEF.nicheRoom)); };
-      const score = (id) => fit[id].v * (0.35 + 0.65 * roomOf(RG[id]));
+      // ルール版8：渡る先＝となりのうち、住めて（合いかたが足りて）冬のいちばんおだやかな地域・冬の効き方（nature.js）は地域ごとに先に
+      const refugeOf = (id) => { let b = null; for (const nb of nbrs(p, id)) if (fit[nb] && d.area[nb] > 0.002 && fit[nb].v > 0.3 && (!b || SEA.W[nb] < b.W)) b = { id: nb, W: SEA.W[nb] }; return b; };
+      const WF = {}, wfOf = (id) => WF[id] || (WF[id] = winterFx(g, t, RG[id], SEA.amp[id], SEA.W[id], t.winter === 'migrate' ? refugeOf(id) : null)); // 要る地域だけ
+      const score = (id) => fit[id].v * (0.35 + 0.65 * roomOf(RG[id])) * (1 - clamp(wfOf(id).die * COEF.winterAvoid, 0, 0.9)); // 冬にきびしい所へは移りにくい
       for (const reg of p.regions) {
         const P = Pn[reg.id] || 0;
         if (P <= 0) continue;
+        const wf = wfOf(reg.id);
         const f = fit[reg.id].v, rel = P0[reg.id] > 0 ? P / P0[reg.id] : 0, hr = hunt0[reg.id] > 0 ? hunt[reg.id] / hunt0[reg.id] : 1; // 関係の数は、そのときの数に合わせる
         const scar = (reg.scar || 0) * (g.cooperation * 0.5 + t.builder * 0.5 - 0.25); // 町のあった土地は、むれる命・すみかを作る命にくらしやすく、ほかには少しくらしにくい
-        const births = P * g.birthRate * f * roomOf(reg) * cost * (0.9 + 0.2 * g.cooperation) * ec.symB[L.id][reg.id] * (1 + (s.civBoost?.[L.id] || 0)) * (1 + scar * 0.6); // 町の発明（食べ物・育てる・すみか・治す）でふえやすい
+        const births = P * g.birthRate * f * roomOf(reg) * cost * (0.9 + 0.2 * g.cooperation) * ec.symB[L.id][reg.id] * (1 + (s.civBoost?.[L.id] || 0)) * (1 + scar * 0.6) * wf.birth; // 町の発明（食べ物・育てる・すみか・治す）でふえやすい・ねむる命は少ない
         const shock = clamp((Math.abs(reg.temperature - prevRegT[reg.id]) / k) * COEF.shockDeath, 0, 0.5);
         const poison = (reg.toxin || 0) * COEF.plantToxin * (1 - t.meat) * (1 - t.toxin) * clamp(reg.plantBiomass * 3, 0, 1); // 毒の草：毒に強い体（毒をもつ系統）は平気
-        const deaths = P * (COEF.baseDeath + COEF.misfitDeath * (1 - f) ** 2 + shock + poison) + (ec.kill[L.id][reg.id] * hr + ec.hurt[L.id][reg.id] + ec.symD[L.id][reg.id]) * rel;
+        const deaths = P * (COEF.baseDeath + COEF.misfitDeath * (1 - f) ** 2 + shock + poison + wf.die) + (ec.kill[L.id][reg.id] * hr + ec.hurt[L.id][reg.id] + ec.symD[L.id][reg.id]) * rel;
         next[i][reg.id] = (next[i][reg.id] || 0) + (births - deaths) * dt;
         died[reg.id] = (died[reg.id] || 0) + deaths * dt;
+        if (wf.to) { const out = P * wf.out * dt; next[i][reg.id] -= out; next[i][wf.to] = (next[i][wf.to] || 0) + out; } // 渡る：数の一部がおだやかなとなりへ（すむ所が広がる）
         if (t.mobility > 0.2) {
           const here = score(reg.id);
           for (const nb of nbrs(p, reg.id)) {
@@ -762,8 +770,9 @@ export function view(s) {
       // ルール版3：生まれかけ（forming＝0..1・できあがったら null）・できあがった星か（cooled）・スパイスの結果
       forming: formProgress(p, s.tick), born3: p.formStart != null, tilt: p.tilt ?? null, rugged: p.rugged || 0, steam: p.steam || 0, moons: p.moons || [], spices: p.spices || [],
       plant: p.regions.reduce((a, g) => a + g.plantBiomass * d.area[g.id], 0),
-      regions: p.regions.map((g) => ({ id: g.id, name: g.name, ocean: g.ocean, kind: regionKind(g), band: g.band || null, temperature: g.temperature, plant: g.plantBiomass, nutrient: g.nutrient, area: d.area[g.id] ?? 0, thorn: g.thorn || 0, toxin: g.toxin || 0, tall: g.tall || 0, detritus: g.detritus || 0, scar: g.scar || 0 })),
+      regions: p.regions.map((g) => ({ id: g.id, name: g.name, ocean: g.ocean, kind: regionKind(g), band: g.band || null, temperature: g.temperature, plant: g.plantBiomass, nutrient: g.nutrient, area: d.area[g.id] ?? 0, thorn: g.thorn || 0, toxin: g.toxin || 0, tall: g.tall || 0, detritus: g.detritus || 0, scar: g.scar || 0, season: seasonAmp(p, g) })),
       oceanFrac: d.oceanFrac, rare: p.rare ?? null, // ルール版5：地域を決めた水の高さ・めったに出ない地形（しくみの値）
+      seasonAmp: planetSeason(p, d.area), // ルール版8：季節の強さ（0〜1）。regions[].season は地域ごと（窓の担当との約束）
       terra: p.terra ? { v: p.terra.v, d: p.terra.d } : null, // ルール版6：地形の変わった分（見た目も同じ地図を使う）
     },
     lineages: alive, fossils, strata: strataLayers(s),

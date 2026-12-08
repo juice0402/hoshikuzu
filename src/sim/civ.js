@@ -22,7 +22,7 @@ export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick
   for (const L of ctx.alive) {
     const t = ctx.traits.get(L.id), pop = Math.min(ctx.total.get(L.id), ctx.lo?.get(L.id) ?? Infinity); // ずっと条件をみたしている時だけ（まとめて進める時は刻みのなかでいちばん少ない数）
     const has = s.civs.some((c) => c.lineageId === L.id && (c.state === 'alive' || s.tick - (c.ended ?? -1e9) < COEF.civRest)); // ほろびた系統は、しばらく町を作らない
-    const swarm = L.genome.cooperation * clamp(Math.log10(pop + 1) / 4, 0, 1);
+    const swarm = L.genome.cooperation * (1 + COEF.herdCiv * (t.herd ?? 0) * (1 + 0.5 * (t.builder ?? 0))) * clamp(Math.log10(pop + 1) / 4, 0, 1); // ルール版8：群れる命は協力と合わさって少し考えやすい（巣を作る命はもう少し）
     const smart = t.sapience >= COEF.civSapience || swarm >= COEF.civSwarm;
     const ready = !has && t.manipulation >= (t.sapience >= COEF.civSapience ? 0.25 : 0.12) && smart && pop >= COEF.civPopulation;
     if (ready) s.civProgress[L.id] = (s.civProgress[L.id] || 0) + k; else delete s.civProgress[L.id]; // 0 の系統は記録しない（セーブがふくらまない）

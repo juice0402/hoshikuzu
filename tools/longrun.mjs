@@ -5,6 +5,7 @@
 //   新しさ：体のかたち（体型＋器官の段）・生き方（食べ方・光合成・分解・共生・毒の段）・町の技術の組み合わせが、前の区切りから新しく出た数
 import { createUniverse, act, step, runFor, beginCatchUp, advance, view } from '../src/sim/world.js';
 import { traits } from '../src/sim/genome.js';
+import { makeRng } from '../src/core/rng.js';
 import { writeFile } from 'node:fs/promises';
 import { existsSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
 
@@ -16,15 +17,20 @@ const CK = arg('save', null), STOP_AT = Date.now() + Number(arg('minutes', 1e9))
 let stopped = false;
 const CH = ['rock', 'ice', 'mystic'], q = (v, n = 3) => Math.min(n, Math.floor(v * (n + 1)));
 
+// --tilt：遊ぶ人の星のように軸を傾ける（生まれかけの 0〜24度＋スパイス。seed で 0〜40度）。つけないと前と同じ傾きなし
+const TILT = process.argv.includes('--tilt');
 function born(seed, i) {
   const s = createUniverse(seed);
   for (let j = 0; j < 300; j++) act(s, 'gather');
   step(s); act(s, 'form', CH[i % 3]); step(s);
+  if (TILT) s.planet.tilt = Math.round(makeRng('lr-tilt', seed).range(0, 40) * 1000) / 1000;
   return s;
 }
 // 体のかたちと生き方の「しるし」（いま生きている系統から）
 const bodySig = (dna) => [dna.bodyPlan, ...['armDev', 'legDev', 'eyeDev', 'wingDev', 'tailDev', 'tentacleDev', 'finDev', 'hornDev'].map((k) => q(dna[k] ?? 0)), (dna.parts || []).map((x) => `${x.t}${x.n}`).join('')].join('');
-const roleSig = (g, t) => [q(t.meat), q(t.photo), q(t.decomp ?? 0), q(g.symbiosis), g.parasite >= 0.5 ? 'p' : 'm', q(t.toxin), q(t.builder)].join('');
+// ルール版8：冬のすごし方（そのまま・ねむる・渡る）・群れ方（ひとり・つがい・群れ・巣。群れと巣は大きさ2段）も（いちばん多くて 8,192×3×6 種類）
+const WAY = { stay: '', sleep: 'z', migrate: 'w' }, SOC = { solo: '', pair: 'p', herd: 'h', colony: 'c' };
+const roleSig = (g, t) => [q(t.meat), q(t.photo), q(t.decomp ?? 0), q(g.symbiosis), g.parasite >= 0.5 ? 'p' : 'm', q(t.toxin), q(t.builder), WAY[t.winter] ?? '', SOC[t.social] ?? '', t.group > 5 ? 'L' : ''].join('');
 function sample(s, seen) {
   const v = view(s), alive = s.lineages.filter((L) => !L.extinct), fresh = { body: 0, role: 0, tech: 0 };
   for (const L of alive) {
@@ -42,6 +48,7 @@ function metrics(s, seen, fresh, ms) {
   return {
     tick: s.tick, lineagesEver: s.nextLineage - 1, alive: alive.length, plans: new Set(alive.map((L) => L.genome.dna.bodyPlan)).size,
     bodies: new Set(alive.map((L) => bodySig(L.genome.dna))).size, roles: new Set(alive.map((L, i) => roleSig(L.genome, T[i]))).size,
+    sleep: cnt((L, t) => t.winter === 'sleep'), migrate: cnt((L, t) => t.winter === 'migrate'), herd: cnt((L, t) => t.social === 'herd' || t.social === 'colony'), season: v.planet.seasonAmp ?? 0, // ルール版8
     hunters: cnt((L, t) => t.meat > 0.55), photo: cnt((L, t) => t.photo > 0.4), decomp: cnt((L, t) => (t.decomp ?? 0) > 0.5), parasites: cnt((L) => L.genome.parasite >= 0.5 && s.eco?.host?.[L.id]), mutual: cnt((L) => L.genome.parasite < 0.5 && s.eco?.host?.[L.id]),
     landPop: Math.round(alive.reduce((a, L) => a + ['r0', 'r1', 'r2', 'r4', 'r5', 'r6', 'r8'].reduce((b, r) => b + (L.pops[r] || 0), 0), 0)), seaPop: Math.round(alive.reduce((a, L) => a + (L.pops.r3 || 0) + (L.pops.r7 || 0), 0)),
     civsEver: s.nextCiv - 1, civsAlive: s.civs.filter((c) => c.state === 'alive').length, techs: s.civs.reduce((a, c) => a + (c.techs?.length || 0), 0), maxTech: Math.max(0, ...s.civs.map((c) => c.techLevel || 0)),
@@ -86,7 +93,7 @@ for (let i = FROM; i < N && !stopped; i++) {
       const row = { seed, mode, hours: h, ...m };
       rows.push(row); mine.push(row);
       acc.save?.();
-      console.log(`${seed} ${mode} ${h}h 系統${m.lineagesEver}/生${m.alive} 体${m.bodies}(新${m.newBody}) 生き方${m.roles}(新${m.newRole}) かる${m.hunters} 光${m.photo} 分解${m.decomp} 寄${m.parasites} 共${m.mutual} 陸${m.landPop}/海${m.seaPop} 町${m.civsEver}/生${m.civsAlive} 技${m.techs}(新${m.newTech}) ${m.temp}度 O2${m.o2} 地層${m.strata} ${m.saveKB}KB ${m.msPerHour}ms/時`);
+      console.log(`${seed} ${mode} ${h}h 系統${m.lineagesEver}/生${m.alive} 体${m.bodies}(新${m.newBody}) 生き方${m.roles}(新${m.newRole}) 眠${m.sleep} 渡${m.migrate} 群${m.herd} かる${m.hunters} 光${m.photo} 分解${m.decomp} 寄${m.parasites} 共${m.mutual} 陸${m.landPop}/海${m.seaPop} 町${m.civsEver}/生${m.civsAlive} 技${m.techs}(新${m.newTech}) ${m.temp}度 O2${m.o2} 地層${m.strata} ${m.saveKB}KB ${m.msPerHour}ms/時`);
       if (Date.now() > STOP_AT) { stopped = true; break; }
     }
     if (stopped) break;
@@ -94,7 +101,7 @@ for (let i = FROM; i < N && !stopped; i++) {
 }
 // くらべる（both のとき）：区切りごとに、星ぜんぶの平均（通常 vs 放置）
 if (MODE === 'both') {
-  const keys = ['lineagesEver', 'alive', 'bodies', 'roles', 'hunters', 'photo', 'decomp', 'parasites', 'mutual', 'landPop', 'seaPop', 'civsEver', 'civsAlive', 'techs', 'temp', 'o2', 'co2', 'water', 'plant', 'strata', 'newBody', 'newRole'];
+  const keys = ['lineagesEver', 'alive', 'bodies', 'roles', 'sleep', 'migrate', 'herd', 'hunters', 'photo', 'decomp', 'parasites', 'mutual', 'landPop', 'seaPop', 'civsEver', 'civsAlive', 'techs', 'temp', 'o2', 'co2', 'water', 'plant', 'strata', 'newBody', 'newRole'];
   for (const h of HOURS) {
     // 星ごとの差は大きい（小さな差で行き先が変わる）ので、平均ではなく真ん中の値（中央値）でくらべる
     const avg = (mode, k) => { const r = rows.filter((x) => x.mode === mode && x.hours === h).map((x) => x[k]).sort((a, b) => a - b); return r.length ? (r[(r.length - 1) >> 1] + r[r.length >> 1]) / 2 : 0; };

@@ -84,7 +84,7 @@ export function rootName(g, pops, rare = null) {
   return fit(n);
 }
 
-// くらし方の変わり目（名前の頭につく）：かる・群れ・速い・かしこい・分解・寒さ／暑さ
+// くらし方の変わり目（名前の頭につく）：かる・群れ・速い・かしこい・分解・寒さ／暑さ・渡る・ねむる
 function habitOf(G, g, tp, tc) {
   if ((g.meat ?? 0) >= 0.55 && (G.meat ?? 0) < 0.55) return 'カリ';
   if ((g.cooperation ?? 0) >= 0.5 && (G.cooperation ?? 0) < 0.5) return 'ムレ';
@@ -93,6 +93,9 @@ function habitOf(G, g, tp, tc) {
   if ((g.decomp ?? 0) >= 0.5 && (G.decomp ?? 0) < 0.5) return 'ツチ';
   if ((g.tempCenter ?? 0) - (G.tempCenter ?? 0) <= -5) return 'サムガリ';
   if ((g.tempCenter ?? 0) - (G.tempCenter ?? 0) >= 5) return 'アツガリ';
+  // ルール版8：冬のすごし方・群れ方が変わった（渡る子・ねむる子・群れる子）
+  if (tc.winter !== tp.winter && tc.winter !== 'stay') return tc.winter === 'migrate' ? 'ワタリ' : 'ネムリ';
+  if ((tc.social === 'herd' || tc.social === 'colony') && tp.social !== tc.social) return 'ムレ';
   return '';
 }
 // 分かれた子：親の名前を受けつぎ、いちばん変わった所を1つだけ
