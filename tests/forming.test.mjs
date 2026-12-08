@@ -21,7 +21,7 @@ function spiced(seed, seq) {
 }
 
 test('材料のあとは生まれかけ：formTicks のあいだ命はなく、できあがると命の時間になる', () => {
-  assert.equal(RULE_VERSION, 5);
+  assert.equal(RULE_VERSION, 6);
   const s = forming('f1');
   const v = view(s);
   assert.equal(v.phase, 'forming');

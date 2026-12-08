@@ -115,7 +115,7 @@ function buildingSlots(g, model, civs) {
       const material = MATERIALS.includes(c.material) ? c.material : MATERIALS[0];
       // 建物の表：建材（文明の素材）× 手・触手・共生（入口の形）× くらす所（土台）× 技術の段（建てられる物と大きさ）
       // 技術が4段をこえると、同じ色の機械の建物がまじる（文明が進んだしるし）
-      const tech = c.techLevel ?? 0, habitat = c.habitat || undefined;
+      const tech = Math.min(6, c.techLevel ?? 0), habitat = c.habitat || undefined; // ルール版6：技術の段に終わりはないが、建物の表は6段まで
       const cul = memo(`cul:${c.cultureSeed}:${material}:${c.floatTech}:${c.hands}:${habitat}:${tech}`, () => makeCulture(c.cultureSeed, { material, floatTech: c.floatTech, hands: c.hands, habitat, tech }));
       const mach = tech >= 4 && material !== 'machine' ? memo(`cul:${c.cultureSeed}:machine:${c.floatTech}:${c.hands}:${habitat}:${tech}`, () => makeCulture(c.cultureSeed, { material: 'machine', hue: cul.hue, floatTech: c.floatTech, hands: c.hands, habitat, tech })) : null;
       const n = c.state === 'ruin' ? 2 : Math.min(5, 1 + Math.floor(c.buildings / 2)); // 町が大きいほど、奥まで家が広がる

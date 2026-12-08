@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createUniverse, act, step, runFor, replay, checkInvariants, view, catchUp, total, derive } from '../src/sim/world.js';
-import { firstGenome } from '../src/sim/genome.js';
+import { firstGenome, withParts } from '../src/sim/genome.js';
 
 // 星屑を集めて惑星をつくるところまで
 function born(seed, choice = 'ice') {
@@ -94,7 +94,7 @@ function withPeople(seed, choice, gene) {
   runFor(s, 50);
   const p = s.planet;
   const g = firstGenome('people', { temperature: p.regions[1].temperature, o2ratio: 0 });
-  const genome = { ...g, ...gene, dna: { ...g.dna, ...(gene.dna || {}) }, respiration: 'chemo', brainPotential: 1, cooperation: 1, tempWidth: 60 };
+  const genome = { ...g, ...gene, dna: withParts({ ...g.dna, ...(gene.dna || {}), parts: undefined }), respiration: 'chemo', brainPotential: 1, cooperation: 1, tempWidth: 60 }; // 器官の値を指定したら部位も合わせる（ルール版6）
   s.lineages.push({ id: 'L900', parentId: null, gen: 0, born: s.tick, extinct: null, genome, pops: { r0: 500, r1: 500, r2: 500, r3: 500 }, low: 0, peak: 0, why: null });
   for (let i = 0; i < 400 && !s.civs.length; i++) step(s);
   return s;

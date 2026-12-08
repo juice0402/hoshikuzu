@@ -47,6 +47,10 @@ export function eventText(ev) {
     case 'radiation': return '大きな絶滅のあと、いっきに新しい命が広がった';
     case 'fusion': return `系統 ${g.parent} と系統 ${g.host} がまざった命 ${ev.target} が生まれた`;
     case 'takeover': return `系統 ${g.parent} が、系統 ${g.host} の体をのっとった`;
+    case 'invent': return `町 ${ev.target} が発明した（${g.fn}・${g.mat}・${g.en}・${g.lv} 段）`;
+    case 'fuseTech': return `町 ${ev.target} が、ふたつの技術をまぜて発明した（${g.fn}・${g.lv} 段）`;
+    case 'migrate': return `町 ${ev.target} が、すむ場所をうつした`;
+    case 'trade': return `町 ${ev.target} と町 ${g.other} が、品物をやりとりしはじめた`;
     case 'thorns': return 'とげのある草が広がった';
     case 'poisonPlant': return '毒のある草が広がった';
     case 'tallTrees': return '背の高い木がのびた';

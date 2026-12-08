@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createUniverse, act, step, runFor, view, derive, strataLayers, checkInvariants } from '../src/sim/world.js';
-import { fuseGenome, takeoverGenome, firstGenome, withGenes } from '../src/sim/genome.js';
+import { fuseGenome, takeoverGenome, firstGenome, withGenes, withParts } from '../src/sim/genome.js';
 import { regionGeo, regionAt, lookMaps, rollRare, MW, MH } from '../src/sim/geo.js';
 import { RULE_VERSION } from '../src/sim/params.js';
 
@@ -87,8 +87,8 @@ test('岸をとおって、命が海から陸へ広がる（いくつかの星�
 test('まざる子：共生の相手と体の部品・色・性質がまざる／すみつく命は相手の体をのっとる', () => {
   const a = withGenes({ ...firstGenome('fa', { temperature: 15, o2ratio: 0.2 }), photo: 0, symbiosis: 0.9, parasite: 0.1 });
   const h = withGenes({ ...firstGenome('fh', { temperature: 25, o2ratio: 0.2 }), photo: 0.9 });
-  a.dna = { ...a.dna, hue: 20, hornDev: 0, wingDev: 0, tailDev: 0, eyeDev: 0.2 };
-  h.dna = { ...h.dna, hue: 140, hornDev: 0.9, wingDev: 0.8, tailDev: 0.9, eyeDev: 0.9, bodyPlan: 'quad', legDev: 0.7 };
+  a.dna = withParts({ ...a.dna, hue: 20, hornDev: 0, wingDev: 0, tailDev: 0, eyeDev: 0.2, parts: undefined });
+  h.dna = withParts({ ...h.dna, hue: 140, hornDev: 0.9, wingDev: 0.8, tailDev: 0.9, eyeDev: 0.9, bodyPlan: 'quad', legDev: 0.7, parts: undefined });
   let fromHost = 0, photo = 0;
   for (let k = 0; k < 12; k++) {
     const c = fuseGenome(a, h, `k${k}`);

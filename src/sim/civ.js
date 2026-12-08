@@ -7,8 +7,9 @@
 //   町どうし：同じ地域にいると出会う → 知識と道が伝わる・かる性質どうしは争う・共生の強い町どうしはまざる
 // 浮く建物は「低い重力＋浮遊鉱石＋浮く体か技術」のときだけ。滅びた町は遺跡になり、知識の痕跡を次へ残す
 import { clamp, makeRng } from '../core/rng.js';
-import { COEF } from './params.js';
+import { COEF, NEIGHBORS } from './params.js';
 import { addEvent } from './events.js';
+import { tryInvent, fuseTech, techEffects, techLevelOf } from './tech.js';
 
 export const ENERGY = ['fire', 'electric', 'bio', 'crystal', 'geo', 'sun'];
 const DIRTY = { fire: 1.4, electric: 1, bio: 0.2, crystal: 0.3, geo: 0.5, sun: 0.1 }; // 道ごとの汚れ方
@@ -35,30 +36,71 @@ export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick
     if (c.state === 'ruin') { c.ruin = Math.round(clamp(c.ruin + 0.002 * k, 0, 1) * 1000) / 1000; continue; }
     const L = s.lineages.find((l) => l.id === c.lineageId);
     const pop = L && !L.extinct ? ctx.total.get(L.id) || 0 : 0;
-    c.low = pop < 40 ? (c.low || 0) + k : 0; // 数が少ない日がつづいたら、ほろびる（すぐにはほろびない）
+    c.low = pop < 40 * (1 - 0.4 * Math.min(1, ((c.techs || []).filter((x) => x.fn === 'heal' || x.fn === 'shelter').length) / 4)) ? (c.low || 0) + k : 0; // 数が少ない日がつづいたら、ほろびる（すぐにはほろびない・治す／すみかの発明で少し強い）
     if (c.low >= COEF.civFade || !L || L.extinct) {
       c.state = 'ruin'; c.ended = s.tick;
       addEvent(s, 'ruin', c.id, { lineage: c.lineageId, tech: c.techLevel }, true);
       continue;
     }
-    const g = L.genome, t = ctx.traits.get(L.id);
-    c.home = homeOf(L);
-    c.knowledge += (pop / 1000) * (0.4 + g.brainPotential) * 0.06 * (1 + g.cooperation) * (c.means === 'swarm' ? 1.3 : 1) * k;
-    const lv = Math.min(6, Math.floor(Math.log2(1 + c.knowledge / 3)));
-    if (lv > c.techLevel) { c.techLevel = lv; addEvent(s, 'tech', c.id, { level: lv, energy: c.energy }, lv >= 3); }
+    const g = L.genome, t = ctx.traits.get(L.id), home = homeOf(L);
+    if (c.home && home !== c.home) { // 移住（ルール版6）：系統のくらす場所が変わると、町もついていく。遠い移住（ちがう緯度・海と陸）は知識が少し失われる
+      const far = (p.regions.find((x) => x.id === home)?.band !== p.regions.find((x) => x.id === c.home)?.band) || (p.regions.find((x) => x.id === home)?.ocean !== p.regions.find((x) => x.id === c.home)?.ocean);
+      if (far) c.knowledge *= 0.9;
+      c.moves = (c.moves || 0) + 1;
+      addEvent(s, 'migrate', c.id, { from: c.home, to: home }, !s.history.some((e) => e.type === 'migrate'));
+    }
+    c.home = home;
+    // ルール版6：技術は発明の組み合わせ（tech.js）。段に終わりはない。はたらきごとの効きめ（ふえる・考える・きれいにする…）
+    if (!c.techs) c.techs = []; if (!c.energies) c.energies = [c.energy];
+    const eff = techEffects(c);
+    c.knowledge += (pop / 1000) * (0.4 + g.brainPotential) * 0.06 * (1 + g.cooperation) * (c.means === 'swarm' ? 1.3 : 1) * (1 + eff.knowledge) * k;
+    const r = makeRng('civ-step', s.seed, s.tick, c.id), rate = 0.012 * (0.5 + g.brainPotential) * clamp(pop / 300, 0.3, 2) * (1 + eff.knowledge);
+    const tries = k === 1 ? (r.chance(rate) ? 1 : 0) : Math.min(4, Math.floor(rate * k + r.next()));
+    const ctx2 = { pop, manip: t.manipulation, buoyant: t.buoyancy > 0.4, water: c.habitat === 'water' || t.aquatic > 0.5, hunted: (ctx.hunted?.[L.id] || 0) > 1 };
+    for (let i = 0; i < tries; i++) {
+      const x = tryInvent(s, c, L, ctx2);
+      if (!x) continue;
+      c.techs.push(x);
+      const best = Math.max(0, ...s.civs.filter((o) => o !== c).map((o) => techLevelOf(o)), s.techMax || 0);
+      addEvent(s, 'invent', c.id, { fn: x.fn, mat: x.mat, en: x.en, lv: x.lv }, !s.history.some((e) => e.type === 'invent') || (x.lv > best && x.lv >= 4)); // はじめての発明と、星でいちばん高い段だけ歴史に
+      s.techMax = Math.max(s.techMax || 0, x.lv);
+    }
+    // 弱った町は技術を失う（遺跡にのこる＝あとで再発見されうる）
+    if (c.low > 0 && c.techs.length && r.chance(Math.min(1, 0.03 * k))) { const lost = c.techs.splice(r.int(0, c.techs.length - 1), 1)[0]; (c.lost || (c.lost = [])).push(lost); }
+    if (c.techs.length > COEF.maxTechs) (c.lost || (c.lost = [])).push(...c.techs.splice(0, c.techs.length - COEF.maxTechs)); // 古い発明は記録だけに（処理の上限）
+    if (c.lost && c.lost.length > COEF.maxTechs) c.lost.splice(0, c.lost.length - COEF.maxTechs);
+    const lv = techLevelOf(c);
+    if (lv > c.techLevel) { c.techLevel = lv; addEvent(s, 'tech', c.id, { level: lv, energy: c.energy }, false); }
+    c.techLevel = lv;
     c.buildings = clamp(Math.floor(pop / 120), 1, 16);
-    const fly = (d.gravity < 0.8 && p.floatMineral > 0.3 && (t.buoyancy > 0.4 || c.techLevel >= 3)) || (c.home === 'r8' && p.rare === 'floatRocks' && c.techLevel >= 1); // 浮かぶ岩の島の町は、早く浮く
+    const fly = (d.gravity < 0.8 && p.floatMineral > 0.3 && (t.buoyancy > 0.4 || eff.fly || lv >= 3)) || (c.home === 'r8' && p.rare === 'floatRocks' && lv >= 1) || (eff.fly && p.floatMineral > 0.15); // 浮かぶ岩の島の町・飛ぶ発明
     if (fly && !c.floatTech) addEvent(s, 'float', c.id, {}, true);
     c.floatTech = fly;
-    p.pollution += COEF.pollutionRate * c.techLevel * (pop / 1000) * (c.techLevel >= 4 ? 0.4 : 1) * (DIRTY[c.energy] ?? 1) * k;
-    if (c.techLevel >= 4) p.pollution *= k === 1 ? 0.995 : 0.995 ** k; // 修復の技術
+    const dirty = c.techs.length ? c.techs.reduce((a, x) => a + (DIRTY[x.en] ?? 0.3), 0) / c.techs.length : DIRTY[c.energy] ?? 1; // 使っているエネルギーで汚れ方がちがう
+    p.pollution += COEF.pollutionRate * Math.min(6, lv) * (pop / 1000) * dirty * k;
+    if (eff.clean) p.pollution *= (1 - eff.clean) ** k; // きれいにする発明
+    s.civBoost = s.civBoost || {}; s.civBoost[L.id] = eff.births; // 町の系統はふえやすい（world.js の出生）
   }
   // 3. 町どうし（同じ地域にいる生きている町の組）：出会い・知識と道が伝わる・争い・まざる
   const alive = s.civs.filter((c) => c.state === 'alive' && c.home);
   s.civMet = s.civMet || {};
+  const nb = (id) => (id === 'r8' ? p.rareNb || [] : [...(NEIGHBORS[id] || []), ...(p.rareNb?.includes(id) ? ['r8'] : [])]);
   for (let i = 0; i < alive.length; i++) for (let j = i + 1; j < alive.length; j++) {
     const a = alive[i], b = alive[j];
-    if (a.home !== b.home) continue;
+    if (a.home !== b.home) { // 交易（ルール版6）：となりの地域の町どうしは、かる性質どうしでなければ品物と知識をやりとりする（材料がふえ、エネルギーの道も伝わる）
+      if (!nb(a.home).includes(b.home) || a.techLevel < 1 || b.techLevel < 1) continue;
+      const La = s.lineages.find((l) => l.id === a.lineageId), Lb = s.lineages.find((l) => l.id === b.lineageId);
+      if (!La || !Lb || (La.genome.meat > 0.5 && Lb.genome.meat > 0.5)) continue;
+      const key = `${a.id}-${b.id}:trade`;
+      if (!s.civMet[key]) { s.civMet[key] = s.tick; addEvent(s, 'trade', a.id, { other: b.id }, !s.history.some((e) => e.type === 'trade')); }
+      const [hi, lo] = a.knowledge >= b.knowledge ? [a, b] : [b, a];
+      lo.knowledge += (hi.knowledge - lo.knowledge) * COEF.civTrade * k;
+      for (const [x, y] of [[a, b], [b, a]]) { const m = x.imports || (x.imports = []); if (y.material !== x.material && !m.includes(y.material)) m.push(y.material); }
+      const tr = makeRng('civ-trade', s.seed, s.tick, key);
+      shareTech(tr, hi, lo, 0.002 * k);
+      if (tr.chance(Math.min(1, 0.0005 * k))) { const f = fuseTech(s, hi, lo); if (f) { hi.techs.push(f); addEvent(s, 'fuseTech', hi.id, { fn: f.fn, lv: f.lv }, !s.history.some((e) => e.type === 'fuseTech')); } }
+      continue;
+    }
     const key = `${a.id}-${b.id}`, La = s.lineages.find((l) => l.id === a.lineageId), Lb = s.lineages.find((l) => l.id === b.lineageId);
     if (!La || !Lb) continue;
     const r = makeRng('civ-meet', s.seed, s.tick, key);
@@ -66,15 +108,25 @@ export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick
     const [hi, lo] = a.knowledge >= b.knowledge ? [a, b] : [b, a];
     lo.knowledge += (hi.knowledge - lo.knowledge) * COEF.civShare * k; // 知識が伝わる
     if (hi.energy !== lo.energy && r.chance(Math.min(1, 0.002 * k))) { lo.energy = hi.energy; addEvent(s, 'adopt', lo.id, { energy: hi.energy, from: hi.id }, false); }
+    for (const x of hi.energies || []) if (!(lo.energies || (lo.energies = [])).includes(x) && r.chance(Math.min(1, 0.002 * k))) lo.energies.push(x);
+    shareTech(r, hi, lo, 0.004 * k);
     const fierce = La.genome.meat > 0.5 && Lb.genome.meat > 0.5, tight = (p.regions.find((g) => g.id === a.home)?.plantBiomass ?? 1) < 0.2;
     if (fierce || (tight && Math.max(La.genome.meat, Lb.genome.meat) > 0.35)) { // 争い：どちらの数もへる（弱い方が多くへる）
-      for (const [L, c] of [[La, a], [Lb, b]]) L.pops[a.home] = Math.round((L.pops[a.home] || 0) * (1 - (c === lo ? 0.006 : 0.003) * k) * 1000) / 1000;
+      for (const [L, c] of [[La, a], [Lb, b]]) L.pops[a.home] = Math.round((L.pops[a.home] || 0) * (1 - (c === lo ? 0.006 : 0.003) * (1 - techEffects(c).guard) * k) * 1000) / 1000; // 守る発明で、へりにくい
       if (!s.civMet[`${key}:war`]) { s.civMet[`${key}:war`] = s.tick; addEvent(s, 'war', a.id, { other: b.id }, true); }
     } else if (La.genome.symbiosis > 0.5 && Lb.genome.symbiosis > 0.5 && !a.blend && !b.blend) { // まざる：たがいの形と色がまじる町に
       a.blend = b.cultureSeed; b.blend = a.cultureSeed;
       addEvent(s, 'merge', a.id, { other: b.id }, true);
+      for (const [x, y] of [[a, b], [b, a]]) { const f = fuseTech(s, x, y); if (f) { (x.techs || (x.techs = [])).push(f); addEvent(s, 'fuseTech', x.id, { fn: f.fn, lv: f.lv }, !s.history.some((e) => e.type === 'fuseTech')); } } // まざった町は、2つの技術から新しい発明
     }
   }
+}
+
+// 発明が伝わる（出会った町・交易の町）：知っている方から、知らない発明を1つ
+function shareTech(r, hi, lo, chance) {
+  if (!hi.techs?.length || !r.chance(Math.min(1, chance))) return;
+  const x = r.pick(hi.techs);
+  if (!(lo.techs || (lo.techs = [])).some((t) => t.sig === x.sig)) lo.techs.push({ ...x, id: `${lo.id}.${(lo.nextTech = (lo.nextTech || 0) + 1)}`, from: [x.sig], got: hi.id });
 }
 
 // 遺跡が多すぎるときは、古い物から「受けつがれる知識」にまとめる（記録の上限・世界の可能性はせばめない）
@@ -109,7 +161,7 @@ function foundCiv(s, L, t, d) {
     // ルール版5：海の町は水べ、陸の町は体しだい（泳ぐ体でも脚で陸にいれば陸の町）・浮かぶ岩の島は空
     habitat: hk === 'sea' || hk === 'deep' || (hk === 'coast' && t.aquatic > 0.6 && (t.legs ?? 0) < 0.25) ? 'water' : t.buoyancy > 0.5 || rare === 'floatRocks' ? 'sky' : (t.legs ?? 1) < 0.2 && t.aquatic < 0.6 ? 'burrow' : t.aquatic > 0.6 && (t.legs ?? 0) < 0.2 ? 'water' : 'land',
     nomad: t.mobility > 0.7 && g.builder < 0.35 && r.chance(0.6), // よく動く体ですみかを作らない → 町ごとさすらう
-    floatTech: false, knowledge: legacy, techLevel: 0, buildings: 1, state: 'alive', ruin: 0, home,
+    floatTech: false, knowledge: legacy, techLevel: 0, buildings: 1, state: 'alive', ruin: 0, home, techs: [], energies: [energy],
   };
   s.civs.push(c);
   addEvent(s, 'civ', c.id, { lineage: L.id, material, means: c.means, energy, nomad: c.nomad }, true);

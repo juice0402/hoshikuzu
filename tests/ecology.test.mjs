@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { relations } from '../src/sim/ecology.js';
-import { traits, firstGenome, mutateGenome, withGenes } from '../src/sim/genome.js';
+import { traits, firstGenome, mutateGenome, withGenes, withParts } from '../src/sim/genome.js';
 import { createUniverse, act, step, runFor, view } from '../src/sim/world.js';
 import { ENERGY } from '../src/sim/civ.js';
 import { drawTrace, T_SIZE } from '../src/art/traces.js';
@@ -10,7 +10,7 @@ import { inspectPixels } from '../src/art/raster.js';
 // 見た目と遺伝子を指定した系統を作る（関係の式だけをためす）
 function lin(id, gene, dna, pops = { r1: 400 }) {
   const g = withGenes({ ...firstGenome(`t-${id}`, { temperature: 15, o2ratio: 0.2 }), ...gene });
-  g.dna = { ...g.dna, ...dna };
+  g.dna = withParts({ ...g.dna, ...dna, parts: undefined }); // 器官の値を指定したら、部位もそれに合わせる（ルール版6）
   return { id, genome: g, pops };
 }
 const rel = (list) => relations(list, new Map(list.map((L) => [L.id, traits(L.genome)])), ['r1']);
@@ -79,7 +79,7 @@ test('町は組み合わせで決まる（エネルギーの道・手段）・�
   step(s); act(s, 'form', 'rock'); step(s); runFor(s, 50);
   for (const [id, sym] of [['L901', 0.9], ['L902', 0.9]]) {
     const g = firstGenome(id, { temperature: s.planet.regions[1].temperature, o2ratio: 0 });
-    const genome = withGenes({ ...g, respiration: 'chemo', brainPotential: 1, cooperation: 1, tempWidth: 60, symbiosis: sym, meat: 0.1, dna: { ...g.dna, armDev: 0.8, bodyPlan: 'quad', legDev: 0.8, finDev: 0, tentacleDev: 0, wingDev: 0 } }); // 陸にすむ体（同じ地域にとどまる）
+    const genome = withGenes({ ...g, respiration: 'chemo', brainPotential: 1, cooperation: 1, tempWidth: 60, symbiosis: sym, meat: 0.1, dna: withParts({ ...g.dna, armDev: 0.8, bodyPlan: 'quad', legDev: 0.8, finDev: 0, tentacleDev: 0, wingDev: 0 , parts: undefined }) }); // 陸にすむ体（同じ地域にとどまる）
     s.lineages.push({ id, parentId: null, gen: 0, born: s.tick, extinct: null, genome, pops: { r1: 1500 }, low: 0, peak: 0, why: null });
   }
   for (let i = 0; i < 600 && s.civs.filter((c) => c.state === 'alive').length < 2; i++) step(s);
