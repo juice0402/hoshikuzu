@@ -7,7 +7,7 @@ import { randomPlant, drawPlant } from '../../art/plant.js';
 import { drawCreature, FRAMES } from '../../art/creature.js';
 import { B_ROLE } from '../../art/building.js';
 import { CIV_GLOW } from '../../art/building-civ.js';
-import { buildingSlots, overgrown, townFx, MOSS_ROLES, DEEP_WL } from './town.js';
+import { buildingSlots, overgrown, townFx, nomadCamp, MOSS_ROLES, DEEP_WL } from './town.js';
 import { ROLE } from '../../art/palette.js';
 import { drawGiant, G_SIZE } from '../../art/giant.js';
 import { drawTrace, drawStrata, T_SIZE, S_SIZE, S_ROLE } from '../../art/traces.js';
@@ -260,10 +260,13 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
   for (const s of buildingSlots(g, model, v, { memo, span, rowOf, scaleAt })) { // 町の場所と絵は town.js
     const sc = scaleAt(s.z), m = Math.max(8, Math.round(64 * sc * 1.3)), lift = s.float ? Math.round((30 + Math.sin(t * 0.7 + s.i) * 2) * sc) : 0;
     const base = s.ruin ? overgrown(s.key, s.bd.img, s.ruin, memo) : s.bd.img, key = s.ruin ? `ov:${s.key}:${Math.round(s.ruin * 4)}` : s.key;
-    const drift = s.nomad ? Math.round(Math.sin(t * 0.05 + s.i * 1.7) * 18 * sc) : 0; // さすらう町は、ゆっくり動きつづける
+    // さすらう町：浮く家は空をゆっくりただよう・地面の家はときどき たたんで となりに建てなおす（town.js の nomadCamp）
+    const camp = s.nomad && !s.float && s.lo != null ? nomadCamp(s, m, t) : null;
+    if (camp && camp.away) continue; // たたんでいる間（前の場所の家は網の目で消える）
+    const drift = s.nomad && s.float ? Math.round(Math.sin(t * 0.05 + s.i * 1.7) * 18 * sc) : 0;
     // 深い海の町は 海面の行（s.y）から下が海の中：水の色に少しそめる（明かりが見えるように 0.5 まで）・影なし
     const top = s.deep ? s.y - Math.round((DEEP_WL * m) / 64) : s.y - m + 1 - lift;
-    list.push({ pid: `bd:${s.cid}:${s.i}`, y: s.y, kind: 'bd', img: sized(key, base, m, [B_ROLE.WIN, ROLE.GLOW, ...CIV_GLOW]), gx: s.x + drift, top, z: s.z, ruin: s.ruin, lift, energy: s.energy, i: s.i, fx: s.ruin ? null : s.bd.img.fx, swim: !!s.deep, wy: s.deep ? s.y : Infinity, wk: s.deep ? 0.5 : 0.85 });
+    list.push({ pid: camp ? `bd:${s.cid}:${s.i}:c${camp.e}` : `bd:${s.cid}:${s.i}`, y: s.y, kind: 'bd', img: sized(key, base, m, [B_ROLE.WIN, ROLE.GLOW, ...CIV_GLOW]), gx: camp ? camp.x : s.x + drift, top, z: s.z, ruin: s.ruin, lift, energy: s.energy, i: s.i, fx: s.ruin ? null : s.bd.img.fx, swim: !!s.deep, wy: s.deep ? s.y : Infinity, wk: s.deep ? 0.5 : 0.85 });
   }
   // 命の跡（ルール版4）：すみか（塚・巣・サンゴ）と、最近ほろびた系統の骨。町のない星でも、命のくらしが景色に残る
   for (const s of traceSlots(g, model, v)) {
@@ -436,7 +439,7 @@ function collectGlow(s, x0, roles, L, info) {
   for (let y = 0; y < n; y += step) for (let x = 0; x < n; x += step) {
     const v = px[y][s.flip ? n - 1 - x : x];
     if (!roles.includes(v) || v === ROLE.EYE) continue;
-    const c = pal[v], a = s.kind === 'bd' ? 0.28 * (L.night + L.twi * 0.5) : 0.2 + 0.25 * L.night, r = Math.max(1.5, (s.kind === 'bd' ? 4 : 3) * scaleAt(s.z));
+    const c = pal[v], a = (s.kind === 'bd' ? 0.28 * (L.night + L.twi * 0.5) : 0.2 + 0.25 * L.night) * (s.fade ?? 1), r = Math.max(1.5, (s.kind === 'bd' ? 4 : 3) * scaleAt(s.z));
     if (info.lights.length < 50) info.lights.push([x0 + x, s.top + y, `${c[0]},${c[1]},${c[2]}`, r, a]);
   }
 }
