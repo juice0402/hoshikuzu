@@ -1,16 +1,29 @@
-// 文明（03 の 7）：知性・人口・操作の手段がそろうと町ができる。手がなくても共生や触手で建てられる。
+// 文明（03 の 7・ルール版4）：固定のタイプではなく、いくつかの軸の組み合わせで性質が決まる
+//   手段 means：腕・触手・共生（手のかわり）・群れ swarm（1体の脳は小さいが、協調と数で考える＝群体の知性）
+//   住み方 habitat：水べ・空・地下・陸（体から）＋ さすらう nomad（よく動く体で、すみかを作らない）
+//   材料 material：まわりにある物×体から重みつきで（岩・殻・菌＝育てる建物・結晶）
+//   エネルギーの道 energy：火・電気・命の力・結晶の共鳴・地熱・光（星の資源と体から重みつきで・ほかの町から伝わる）
+//   技術 techLevel：えらんだ道の深さ。汚れ方は道でちがう（火と電気は汚れ、ほかは少ない）＝道で行く末が分かれる
+//   町どうし：同じ地域にいると出会う → 知識と道が伝わる・かる性質どうしは争う・共生の強い町どうしはまざる
 // 浮く建物は「低い重力＋浮遊鉱石＋浮く体か技術」のときだけ。滅びた町は遺跡になり、知識の痕跡を次へ残す
-import { clamp } from '../core/rng.js';
+import { clamp, makeRng } from '../core/rng.js';
 import { COEF } from './params.js';
 import { addEvent } from './events.js';
 
+export const ENERGY = ['fire', 'electric', 'bio', 'crystal', 'geo', 'sun'];
+const DIRTY = { fire: 1.4, electric: 1, bio: 0.2, crystal: 0.3, geo: 0.5, sun: 0.1 }; // 道ごとの汚れ方
+const pickW = (r, w) => { const ks = Object.keys(w).filter((k) => w[k] > 0); let x = r.next() * ks.reduce((a, k) => a + w[k], 0); for (const k of ks) { x -= w[k]; if (x <= 0) return k; } return ks[0]; };
+const homeOf = (L) => Object.keys(L.pops).reduce((a, r) => ((L.pops[r] || 0) > (L.pops[a] || 0) ? r : a), Object.keys(L.pops)[0] || 'r1');
+
 export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick の数（world.js の step）
   const p = s.planet;
-  // 1. 文明の芽：条件を一定の期間みたした系統だけ
+  // 1. 文明の芽：条件を一定の期間みたした系統だけ（1体がかしこい・または群れで考える）
   for (const L of ctx.alive) {
     const t = ctx.traits.get(L.id), pop = ctx.total.get(L.id);
-    const has = s.civs.some((c) => c.lineageId === L.id && c.state === 'alive');
-    const ready = !has && t.manipulation >= 0.25 && t.sapience >= COEF.civSapience && pop >= COEF.civPopulation;
+    const has = s.civs.some((c) => c.lineageId === L.id && (c.state === 'alive' || s.tick - (c.ended ?? -1e9) < COEF.civRest)); // ほろびた系統は、しばらく町を作らない
+    const swarm = L.genome.cooperation * clamp(Math.log10(pop + 1) / 4, 0, 1);
+    const smart = t.sapience >= COEF.civSapience || swarm >= COEF.civSwarm;
+    const ready = !has && t.manipulation >= (t.sapience >= COEF.civSapience ? 0.25 : 0.12) && smart && pop >= COEF.civPopulation;
     s.civProgress[L.id] = ready ? (s.civProgress[L.id] || 0) + k : 0;
     if (s.civProgress[L.id] >= COEF.civTicks) {
       s.civProgress[L.id] = 0;
@@ -22,42 +35,78 @@ export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick
     if (c.state === 'ruin') { c.ruin = Math.round(clamp(c.ruin + 0.002 * k, 0, 1) * 1000) / 1000; continue; }
     const L = s.lineages.find((l) => l.id === c.lineageId);
     const pop = L && !L.extinct ? ctx.total.get(L.id) || 0 : 0;
-    if (pop < 40) {
+    c.low = pop < 40 ? (c.low || 0) + k : 0; // 数が少ない日がつづいたら、ほろびる（すぐにはほろびない）
+    if (c.low >= COEF.civFade || !L || L.extinct) {
       c.state = 'ruin'; c.ended = s.tick;
       addEvent(s, 'ruin', c.id, { lineage: c.lineageId, tech: c.techLevel }, true);
       continue;
     }
     const g = L.genome, t = ctx.traits.get(L.id);
-    c.knowledge += (pop / 1000) * (0.4 + g.brainPotential) * 0.06 * (1 + g.cooperation) * k;
+    c.home = homeOf(L);
+    c.knowledge += (pop / 1000) * (0.4 + g.brainPotential) * 0.06 * (1 + g.cooperation) * (c.means === 'swarm' ? 1.3 : 1) * k;
     const lv = Math.min(6, Math.floor(Math.log2(1 + c.knowledge / 3)));
-    if (lv > c.techLevel) { c.techLevel = lv; addEvent(s, 'tech', c.id, { level: lv }, lv >= 3); }
+    if (lv > c.techLevel) { c.techLevel = lv; addEvent(s, 'tech', c.id, { level: lv, energy: c.energy }, lv >= 3); }
     c.buildings = clamp(Math.floor(pop / 120), 1, 16);
     const fly = d.gravity < 0.8 && p.floatMineral > 0.3 && (t.buoyancy > 0.4 || c.techLevel >= 3);
     if (fly && !c.floatTech) addEvent(s, 'float', c.id, {}, true);
     c.floatTech = fly;
-    p.pollution += COEF.pollutionRate * c.techLevel * (pop / 1000) * (c.techLevel >= 4 ? 0.4 : 1) * k;
+    p.pollution += COEF.pollutionRate * c.techLevel * (pop / 1000) * (c.techLevel >= 4 ? 0.4 : 1) * (DIRTY[c.energy] ?? 1) * k;
     if (c.techLevel >= 4) p.pollution *= k === 1 ? 0.995 : 0.995 ** k; // 修復の技術
+  }
+  // 3. 町どうし（同じ地域にいる生きている町の組）：出会い・知識と道が伝わる・争い・まざる
+  const alive = s.civs.filter((c) => c.state === 'alive' && c.home);
+  s.civMet = s.civMet || {};
+  for (let i = 0; i < alive.length; i++) for (let j = i + 1; j < alive.length; j++) {
+    const a = alive[i], b = alive[j];
+    if (a.home !== b.home) continue;
+    const key = `${a.id}-${b.id}`, La = s.lineages.find((l) => l.id === a.lineageId), Lb = s.lineages.find((l) => l.id === b.lineageId);
+    if (!La || !Lb) continue;
+    const r = makeRng('civ-meet', s.seed, s.tick, key);
+    if (!s.civMet[key]) { s.civMet[key] = s.tick; addEvent(s, 'contact', a.id, { other: b.id }, !s.history.some((e) => e.type === 'contact')); }
+    const [hi, lo] = a.knowledge >= b.knowledge ? [a, b] : [b, a];
+    lo.knowledge += (hi.knowledge - lo.knowledge) * COEF.civShare * k; // 知識が伝わる
+    if (hi.energy !== lo.energy && r.chance(Math.min(1, 0.002 * k))) { lo.energy = hi.energy; addEvent(s, 'adopt', lo.id, { energy: hi.energy, from: hi.id }, false); }
+    const fierce = La.genome.meat > 0.5 && Lb.genome.meat > 0.5, tight = (p.regions.find((g) => g.id === a.home)?.plantBiomass ?? 1) < 0.2;
+    if (fierce || (tight && Math.max(La.genome.meat, Lb.genome.meat) > 0.35)) { // 争い：どちらの数もへる（弱い方が多くへる）
+      for (const [L, c] of [[La, a], [Lb, b]]) L.pops[a.home] = Math.round((L.pops[a.home] || 0) * (1 - (c === lo ? 0.006 : 0.003) * k) * 1000) / 1000;
+      if (!s.civMet[`${key}:war`]) { s.civMet[`${key}:war`] = s.tick; addEvent(s, 'war', a.id, { other: b.id }, true); }
+    } else if (La.genome.symbiosis > 0.5 && Lb.genome.symbiosis > 0.5 && !a.blend && !b.blend) { // まざる：たがいの形と色がまじる町に
+      a.blend = b.cultureSeed; b.blend = a.cultureSeed;
+      addEvent(s, 'merge', a.id, { other: b.id }, true);
+    }
   }
 }
 
+// 遺跡が多すぎるときは、古い物から「受けつがれる知識」にまとめる（記録の上限・世界の可能性はせばめない）
+export function compactRuins(s) {
+  const ruins = s.civs.filter((c) => c.state === 'ruin');
+  if (ruins.length <= COEF.maxRuins) return;
+  const drop = new Set(ruins.slice(0, ruins.length - COEF.maxRuins).map((c) => c.id));
+  for (const c of s.civs) if (drop.has(c.id)) s.legacy = (s.legacy || 0) + c.knowledge * 0.2 * (1 - c.ruin);
+  s.civs = s.civs.filter((c) => !drop.has(c.id));
+}
+
 function foundCiv(s, L, t, d) {
-  const p = s.planet;
-  const n = s.nextCiv++;
-  const hands = (L.genome.dna.armDev ?? 0) >= 0.25;
-  let material = 'stone';
-  if (t.aquatic > 0.6) material = 'shell';
-  else if (!hands && L.genome.symbiosis >= 0.4) material = 'fungus'; // 手のかわりに共生で育てる建物
-  else if (p.floatMineral > 0.4) material = 'crystal';
-  else if (p.regions.reduce((a, r) => a + r.plantBiomass, 0) / p.regions.length > 0.55) material = 'fungus';
-  const legacy = s.civs.filter((c) => c.state === 'ruin').reduce((a, c) => a + c.knowledge * 0.2 * (1 - c.ruin), 0);
+  const p = s.planet, n = s.nextCiv++, g = L.genome, r = makeRng('civ', s.seed, n);
+  const hands = (g.dna.armDev ?? 0) >= 0.25, plants = p.regions.reduce((a, x) => a + x.plantBiomass, 0) / p.regions.length;
+  const has = (m) => p.choice === m || p.accent === m;
+  const means = t.sapience < COEF.civSapience ? 'swarm' : hands ? 'arms' : (g.dna.tentacleDev ?? 0) * 0.8 >= 0.25 ? 'tentacle' : 'symbiosis';
+  // 材料：まわりにある物×体（水の体は殻・共生と植物は菌＝育てる建物・浮遊鉱石は結晶・岩の星は石）
+  const material = pickW(r, { stone: 1 + (has('rock') ? 1 : 0), shell: t.aquatic * 2.5, fungus: g.symbiosis * 2 + plants * 1.2 + (means === 'symbiosis' ? 1 : 0), crystal: p.floatMineral * 3 + (has('mystic') ? 1 : 0) });
+  // エネルギーの道：星の資源と体から（電気だけが道ではない）
+  const energy = pickW(r, {
+    fire: d.o2ratio > 0.12 ? 1 + plants : 0.05, electric: (has('rock') ? 1 : 0.3) * t.manipulation, bio: g.symbiosis * 1.5 + plants * 0.5,
+    crystal: p.floatMineral * 2.5, geo: p.internalHeat * 1.5 + (p.rugged || 0), sun: d.light * 0.6 + g.photo * 1.5,
+  });
+  const legacy = (s.legacy || 0) * 0.5 + s.civs.filter((c) => c.state === 'ruin').reduce((a, c) => a + c.knowledge * 0.2 * (1 - c.ruin), 0);
   const c = {
     id: `C${n}`, lineageId: L.id, born: s.tick, ended: null, cultureSeed: `${s.seed}-C${n}`,
-    material, hands, means: hands ? 'arms' : (L.genome.dna.tentacleDev ?? 0) * 0.8 >= 0.25 ? 'tentacle' : 'symbiosis',
+    material, hands, means, energy,
     // くらす所は、その生き物の体から（水にすむ・浮く・脚がない → 水べ・空・穴）。建物の土台と形の表に使う
     habitat: t.aquatic > 0.6 ? 'water' : t.buoyancy > 0.5 ? 'sky' : (t.legs ?? 1) < 0.2 ? 'burrow' : 'land',
-    floatTech: false, knowledge: legacy, techLevel: 0, buildings: 1, state: 'alive', ruin: 0,
+    nomad: t.mobility > 0.7 && g.builder < 0.35 && r.chance(0.6), // よく動く体ですみかを作らない → 町ごとさすらう
+    floatTech: false, knowledge: legacy, techLevel: 0, buildings: 1, state: 'alive', ruin: 0, home: homeOf(L),
   };
   s.civs.push(c);
-  addEvent(s, 'civ', c.id, { lineage: L.id, material, means: c.means }, true);
-  void d;
+  addEvent(s, 'civ', c.id, { lineage: L.id, material, means: c.means, energy, nomad: c.nomad }, true);
 }

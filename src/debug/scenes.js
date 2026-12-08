@@ -79,4 +79,9 @@ export const SCENES = [
   sc('光る湖・夜', 'window', 'rare-18', { gather: 300, form: 'rock', ticks: 3000 }, { time: 0.82 }),
   sc('光る湖の星（宇宙）', 'space', 'rare-18', { gather: 300, form: 'rock', ticks: 3000 }),
   sc('写す（結晶の森）', 'window', 'rare-29', { gather: 300, form: 'mystic', ticks: 3000 }, { time: 0.4, tap: '写す', wait: 4500, card: true }),
+  // 45〜：生き物どうしの関係（ルール版4）：町のないにぎやかな星・すみかと骨・たくさんの町
+  sc('町のないにぎやかな星・昼', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.35 }),
+  sc('すみかと骨・夕方', 'window', 'eco-0', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.6 }),
+  sc('光合成の星・朝', 'window', 'eco-6', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.15 }),
+  sc('町の多い氷の星', 'window', 'eco-4', { gather: 300, form: 'ice', ticks: 12000 }, { time: 0.4 }),
 ];

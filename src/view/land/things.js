@@ -8,6 +8,7 @@ import { drawCreature, FRAMES } from '../../art/creature.js';
 import { makeCulture, randomBuilding, drawBuilding, MATERIALS, B_ROLE } from '../../art/building.js';
 import { ROLE } from '../../art/palette.js';
 import { drawGiant, G_SIZE } from '../../art/giant.js';
+import { drawTrace, T_SIZE } from '../../art/traces.js';
 import { makeRng, hashString } from '../../core/rng.js';
 import { mix } from '../pixels.js';
 import { K } from './terrain.js';
@@ -16,6 +17,8 @@ import { pickForms } from './biome.js';
 const cache = new Map();
 const memo = (k, f) => { if (!cache.has(k)) { if (cache.size > 1400) cache.clear(); cache.set(k, f()); } return cache.get(k); };
 const MOSS = 31; // 遺跡にしげる草の色（役わりの番号）
+// エネルギーの道ごとの明かりの色（火・電気・命の力・結晶の共鳴・地熱・光）
+export const ENERGY_COL = { fire: [255, 178, 96], electric: [214, 236, 255], bio: [150, 255, 170], crystal: [210, 170, 255], geo: [255, 110, 80], sun: [255, 240, 150] };
 
 // 奥行き z（0 地平・1 手前）→ 大きさの倍率（遠近法）
 export const scaleAt = (z) => Math.max(0.14, Math.min(1, 0.06 + 0.94 * z));
@@ -102,11 +105,13 @@ function floraSlots(g, model) {
 }
 
 function buildingSlots(g, model, civs) {
-  const sig = civs.map((c) => `${c.id}${c.state}${c.buildings}${c.floatTech ? 'f' : ''}${c.material}${Math.round(c.ruin * 5)}${c.habitat}${c.techLevel}`).join(',');
+  const sig = civs.map((c) => `${c.id}${c.state}${c.buildings}${c.floatTech ? 'f' : ''}${c.material}${Math.round(c.ruin * 5)}${c.habitat}${c.techLevel}${c.energy}${c.blend ? 'b' : ''}`).join(',');
   return memo(`bd:${g.key}:${sig}`, () => {
     const out = [], r = makeRng('land-town', model.fixed.terrainSeed);
     let k = 0;
-    for (const c of civs.slice(-2)) {
+    // 見せる町：生きている大きな町から3つ＋いちばん新しい遺跡1つ（前は最後の2つだけ）
+    const pick = [...civs.filter((c) => c.state === 'alive').sort((a, b) => b.buildings - a.buildings || (a.id < b.id ? -1 : 1)).slice(0, 3), ...civs.filter((c) => c.state === 'ruin').slice(-1)];
+    for (const c of pick) {
       const material = MATERIALS.includes(c.material) ? c.material : MATERIALS[0];
       // 建物の表：建材（文明の素材）× 手・触手・共生（入口の形）× くらす所（土台）× 技術の段（建てられる物と大きさ）
       // 技術が4段をこえると、同じ色の機械の建物がまじる（文明が進んだしるし）
@@ -115,13 +120,15 @@ function buildingSlots(g, model, civs) {
       const mach = tech >= 4 && material !== 'machine' ? memo(`cul:${c.cultureSeed}:machine:${c.floatTech}:${c.hands}:${habitat}:${tech}`, () => makeCulture(c.cultureSeed, { material: 'machine', hue: cul.hue, floatTech: c.floatTech, hands: c.hands, habitat, tech })) : null;
       const n = c.state === 'ruin' ? 2 : Math.min(5, 1 + Math.floor(c.buildings / 2)); // 町が大きいほど、奥まで家が広がる
       for (let i = 0; i < n; i++, k++) {
-        const z = 0.36 + ((k * 0.37 + r.next() * 0.08) % 0.36), y = rowOf(g, z), sp = span(g, y, [K.GROUND]), w = Math.round(64 * scaleAt(z) * 1.3);
+        const z = 0.36 + ((k * 0.37 + r.next() * 0.08) % 0.36), y = rowOf(g, z), sp = span(g, y, habitat === 'water' ? [K.GROUND, K.WATER] : [K.GROUND]), w = Math.round(64 * scaleAt(z) * 1.3); // 水べの町は水の上にも（柱で立つ）
         if (!sp || sp[1] - sp[0] < w) continue;
         const x = Math.round(sp[0] + ((k * 0.618 + r.next() * 0.2) % 1) * (sp[1] - sp[0] - w));
-        const cu = mach && i % 3 === 2 ? mach : cul;
-        const key = `bd:${c.cultureSeed}:${i}:${cu.material}:${c.floatTech}:${habitat}:${tech}`;
+        // まざった町（ルール版4）：1つおきに相手の町の形と色
+        const other = c.blend && i % 2 === 1 ? memo(`cul:${c.blend}:${material}:${c.floatTech}:${c.hands}:${habitat}:${tech}`, () => makeCulture(c.blend, { material, floatTech: c.floatTech, hands: c.hands, habitat, tech })) : null;
+        const cu = other || (mach && i % 3 === 2 ? mach : cul);
+        const key = `bd:${other ? c.blend : c.cultureSeed}:${i}:${cu.material}:${c.floatTech}:${habitat}:${tech}`;
         const bd = memo(key, () => { const d = randomBuilding(cu, `w${i}`); return { d, img: drawBuilding(d, cu) }; });
-        out.push({ x, y, z, key, bd, ruin: c.state === 'ruin' ? Math.min(1, 0.5 + c.ruin * 0.5) : 0, float: bd.d.foundation === 'floating', i });
+        out.push({ x, y, z, key, bd, ruin: c.state === 'ruin' ? Math.min(1, 0.5 + c.ruin * 0.5) : 0, float: bd.d.foundation === 'floating', i, energy: c.energy, nomad: c.nomad && c.state === 'alive' });
       }
     }
     return out;
@@ -139,6 +146,30 @@ function overgrown(key, img, ruin) {
     }
     const palette = img.palette.slice(); palette[MOSS] = [74, 112, 62];
     return { pixels: px, palette };
+  });
+}
+
+// 命の跡の場所：すみかを作る系統（builder）の塚・巣・サンゴと、最近ほろびた系統の骨。数は系統の数の大きさから
+function traceSlots(g, model, v) {
+  const sig = v.civs.filter((c) => c.state === 'alive' && c.means === 'swarm').map((c) => c.id + c.techLevel).join(',') + '|' + v.lineages.filter((l) => l.traits.builder > 0.45).map((l) => `${l.id}${Math.round(Math.log10(l.pop + 1))}`).join(',') + '|' + (v.fossils || []).filter((f) => v.tick - f.t < 4000).map((f) => f.id).join(',');
+  return memo(`ts:${g.key}:${sig}`, () => {
+    const out = [];
+    const place = (kind, seed, dna, size, k, n, water) => {
+      const r = makeRng('land-trace', model.fixed.terrainSeed, seed);
+      for (let tries = 0, got = 0; tries < n * 12 && got < n; tries++) {
+        const z = 0.28 + 0.55 * r.next(), y = rowOf(g, z), x = r.int(4, g.W - 5);
+        if (g.mask[y * g.W + x] !== (water ? K.WATER : K.GROUND)) continue;
+        out.push({ kind, seed: `${seed}:${got}`, dna, size, k, x, y, z }); got++;
+      }
+    };
+    for (const l of v.lineages) {
+      if (l.traits.builder <= 0.45 || l.pop < 20) continue;
+      const kind = l.traits.aquatic > 0.6 ? 'reef' : l.traits.buoyancy > 0.5 ? 'nest' : 'mound';
+      place(kind, l.dna.seed, l.dna, l.traits.size, kind === 'nest' ? 0.7 : 1.1, 1 + Math.min(3, Math.floor(Math.log10(l.pop))), kind === 'reef');
+    }
+    for (const f of (v.fossils || []).filter((f) => v.tick - f.t < 4000).slice(-3)) place('bones', f.dna.seed, f.dna, f.size, 0.5 + f.size * 0.5, 1, false);
+    for (const c of v.civs.filter((c) => c.state === 'alive' && c.means === 'swarm')) { const l = v.lineages.find((x) => x.id === c.lineageId); if (l) place('mound', `${c.cultureSeed}:hive`, l.dna, 1, 1.6, 2 + Math.min(3, c.techLevel), false); } // 群れで考える町の大きな塚
+    return out;
   });
 }
 
@@ -223,14 +254,29 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
   for (const s of buildingSlots(g, model, v.civs)) {
     const sc = scaleAt(s.z), m = Math.max(8, Math.round(64 * sc * 1.3)), lift = s.float ? Math.round((30 + Math.sin(t * 0.7 + s.i) * 2) * sc) : 0;
     const base = s.ruin ? overgrown(s.key, s.bd.img, s.ruin) : s.bd.img, key = s.ruin ? `ov:${s.key}:${Math.round(s.ruin * 4)}` : s.key;
-    list.push({ y: s.y, kind: 'bd', img: sized(key, base, m, [B_ROLE.WIN, ROLE.GLOW]), gx: s.x, top: s.y - m + 1 - lift, z: s.z, ruin: s.ruin, lift });
+    const drift = s.nomad ? Math.round(Math.sin(t * 0.05 + s.i * 1.7) * 18 * sc) : 0; // さすらう町は、ゆっくり動きつづける
+    list.push({ y: s.y, kind: 'bd', img: sized(key, base, m, [B_ROLE.WIN, ROLE.GLOW]), gx: s.x + drift, top: s.y - m + 1 - lift, z: s.z, ruin: s.ruin, lift, energy: s.energy });
   }
-  // 生き物：多い系統から少しだけ（全部はシミュレートしない）。奥にも小さく散らす
+  // 命の跡（ルール版4）：すみか（塚・巣・サンゴ）と、最近ほろびた系統の骨。町のない星でも、命のくらしが景色に残る
+  for (const s of traceSlots(g, model, v)) {
+    const key = `trimg:${s.kind}:${s.seed}`, img = memo(key, () => drawTrace(s.kind, s.seed, s.dna, s.size));
+    const m = Math.max(5, Math.round(T_SIZE * scaleAt(s.z) * s.k));
+    list.push({ y: s.y, kind: 'tr', img: sized(key, img, m, [ROLE.GLOW]), gx: s.x - (m >> 1), top: s.y - m + 1 + (s.kind === 'reef' ? Math.round(m * 0.3) : 0), z: s.z, glow: s.kind === 'reef', wy: s.kind === 'reef' ? s.y - Math.round(m * 0.1) : Infinity });
+  }
+  // 生き物（ルール版4）：見ている場所（近くの陸＝温帯・水べ＝海）にいる系統から。多い2つ＋かる系統1つ＋40秒ごとに入れかわる1つ（いつか全部が見える）
+  // 草を食べる系統は群れで・かる系統は近くの獲物へかけより、獲物はにげる・共生の小さな系統は相手の背に乗る
   // 1体ごとの数（奥行き・速さ・出だし）は「系統と何体目か」から決める（多い順が入れかわっても、同じ1体は同じ所に）
-  const shown = [];
-  v.lineages.slice(0, 3).forEach((l) => { const n = Math.max(1, Math.min(3, Math.round(Math.log10(l.pop + 1)))); for (let i = 0; i < n && shown.length < 8; i++) shown.push([l, `${l.id}:${i}`]); });
-  for (const [l, id] of shown) {
-    const j = hashString(id) % 997, prev = walkers.get(id), px = prev ? prev.x : null;
+  const local = (l) => (l.pops.r1 || 0) + (l.pops.r3 || 0) * (l.traits.aquatic > 0.55 ? 0.8 : 0.1) + ((l.pops.r0 || 0) + (l.pops.r2 || 0)) * 0.12;
+  const riders = v.lineages.filter((l) => l.host && l.traits.size < 0.45 && v.lineages.some((h) => h.id === l.host && h.traits.size > l.traits.size));
+  const here = v.lineages.filter((l) => local(l) >= 1 && !riders.includes(l)).sort((a, b) => local(b) - local(a) || (a.id < b.id ? -1 : 1));
+  const picks = here.slice(0, 2), hunter = here.find((l) => l.traits.meat > 0.55 && !picks.includes(l));
+  if (hunter) picks.push(hunter);
+  const rest = here.filter((l) => !picks.includes(l));
+  if (rest.length) picks.push(rest[Math.floor(t / 40) % rest.length]);
+  let count = 0;
+  for (const l of picks) {
+    const herd = l.traits.meat < 0.3 && (l.genome?.cooperation ?? 0) > 0.35, n = Math.max(1, Math.min(herd ? 4 : 3, Math.round(Math.log10(local(l) + 1)) + (herd ? 1 : 0)));
+    const id = `${l.id}:0`, j = hashString(id) % 997, prev = walkers.get(id), px = prev ? prev.x : null;
     const fly = l.traits.buoyancy > 0.5 || l.dna.bodyPlan === 'floater', swim = !fly && l.traits.aquatic > 0.55 && g.water.length > 40;
     // 奥行き：ほとんどは手前〜なかほど、ときどき遠くに小さく。泳ぐ物は水、歩く物は陸の行だけ（その奥行きになければ近い奥行きをさがす・なければ出さない）
     const kinds = swim ? [K.WATER] : [K.GROUND, K.ICE];
@@ -241,13 +287,35 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
       if (s2 && (fly || s2[1] - s2[0] >= m2 * 1.3)) { z = z2; sp = s2; m = m2; break; }
     }
     if (!sp) continue;
-    const sc = scaleAt(z), ground = rowOf(g, z), y0 = fly ? Math.round(g.HZ - (0.12 + ((j * 0.29) % 0.4)) * g.H * 0.9 * sc) : ground; // 遠い空の物は地平に近く見える
-    const lo = sp[0], hi = Math.max(lo + 1, sp[1] - m), speed = (3 + ((j * 7) % 5) * 1.4) * sc;
+    const sc = scaleAt(z), lo = sp[0], hi = Math.max(lo + 1, sp[1] - m);
+    let speed = (3 + ((j * 7) % 5) * 1.4) * sc;
+    // かる・にげる：前のこまの、近い奥行きの相手を見て向きと速さを決める
+    if (prev) {
+      for (const [, o] of walkers) {
+        if (o === prev || o.lid === l.id || o.z == null || Math.abs(o.z - z) > 0.15 || Math.abs(o.t - t) > 1) continue;
+        const dx = o.x - prev.x, dist = Math.abs(dx);
+        if (l.traits.meat > 0.55 && o.meat < 0.45 && dist < 90) { prev.dir = dx > 0; speed *= 1.7; break; }
+        if (o.meat > 0.55 && l.traits.meat < 0.45 && dist < 45) { prev.dir = dx < 0; speed *= 1.5; break; }
+      }
+    }
     const w = walk(id, j, lo, hi, speed, t, swim ? m * 0.38 : 0);
-    const x = Math.round(w.x), dir = w.dir, f = Math.floor(t * 5 + j) % FRAMES;
-    const key = `cr:${l.dna.seed}:${f}`, img = memo(key, () => drawCreature(l.dna, f));
-    const bob = fly ? Math.round(Math.sin(t * 1.3 + j) * 3 * sc) : 0, sink = Math.round(w.sink);
-    list.push({ y: ground, kind: 'cr', img: sized(key, img, m, [ROLE.EYE, ROLE.GLOW]), gx: x, top: y0 - m + 1 + bob + sink, z, flip: !dir, fly, swim, wy: swim ? y0 - 1 : Infinity });
+    w.z = z; w.lid = l.id; w.meat = l.traits.meat;
+    for (let i = 0; i < n && count < 10; i++, count++) {
+      // 群れ：2体めからは先頭のうしろに少しずつずれてついていく
+      const zi = fly ? z : Math.min(1, Math.max(0.26, z + (i ? ((i % 2 ? 1 : -1) * 0.04 * Math.ceil(i / 2)) : 0))), mi = Math.max(6, Math.round(32 * scaleAt(zi))), ground = rowOf(g, zi), sci = scaleAt(zi);
+      const y0 = fly ? Math.round(g.HZ - (0.12 + (((j + i * 37) * 0.29) % 0.4)) * g.H * 0.9 * sci) : ground; // 遠い空の物は地平に近く見える
+      const x = Math.round(Math.max(lo, Math.min(hi, w.x + (i ? (w.dir ? -1 : 1) * i * mi * 0.85 : 0)))), dir = w.dir, f = Math.floor(t * 5 + j + i * 2) % FRAMES;
+      if (!fly && i && g.mask[ground * g.W + Math.min(g.W - 1, x + (mi >> 1))] !== (swim ? K.WATER : K.GROUND) && g.mask[ground * g.W + Math.min(g.W - 1, x + (mi >> 1))] !== K.ICE) continue;
+      const key = `cr:${l.dna.seed}:${f}`, img = memo(key, () => drawCreature(l.dna, f));
+      const bob = fly ? Math.round(Math.sin(t * 1.3 + j + i) * 3 * sci) : 0, sink = Math.round(w.sink), top = y0 - mi + 1 + bob + sink;
+      list.push({ y: ground, kind: 'cr', img: sized(key, img, mi, [ROLE.EYE, ROLE.GLOW]), gx: x, top, z: zi, flip: !dir, fly, swim, wy: swim ? y0 - 1 : Infinity });
+      // 共生：小さな系統が、先頭の背に乗る
+      const rd = i === 0 && riders.find((o) => o.host === l.id);
+      if (rd) {
+        const m2 = Math.max(5, Math.round(mi * 0.45)), rk = `cr:${rd.dna.seed}:${(f + 1) % FRAMES}`, rimg = memo(rk, () => drawCreature(rd.dna, (f + 1) % FRAMES));
+        list.push({ y: ground + 0.1, kind: 'cr', img: sized(rk, rimg, m2, [ROLE.EYE, ROLE.GLOW]), gx: x + ((mi - m2) >> 1), top: top - Math.round(m2 * 0.55), z: zi, flip: !dir, fly: true, swim: false, wy: Infinity });
+      }
+    }
   }
   for (const [k, w] of walkers) if (Math.abs(t - w.t) > 10) walkers.delete(k); // しばらく見えない1体はわすれる
   list.sort((a, c) => a.y - c.y); // 奥から順に
@@ -255,6 +323,7 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
   for (const s of list) {
     const glowRoles = s.kind === 'bd' ? (L.night + L.twi * 0.5 > 0.35 && !s.ruin ? [B_ROLE.WIN, ROLE.GLOW] : [ROLE.GLOW]) : s.glow || s.kind === 'cr' ? [ROLE.GLOW, ROLE.EYE] : [];
     const pal = litPalette(s.img.palette, L, hz(s.z), glowRoles, s.ruin), x = cam.x(s.gx, s.z);
+    if (s.kind === 'bd' && !s.ruin && ENERGY_COL[s.energy] && glowRoles.includes(B_ROLE.WIN)) pal[B_ROLE.WIN] = ENERGY_COL[s.energy]; // 夜の窓の明かりは、エネルギーの道の色
     if (!s.fly && !s.swim) castShadow(b, vm, s.img, x, s.top + (s.lift || 0), L, s.flip, !!s.lift);
     blit(b, s.img, pal, x, s.top, s.flip, L, !s.ruin, s.wy, wcol);
     if (glowRoles.length && info.lights.length < 50) collectGlow(s, x, glowRoles, L, info);

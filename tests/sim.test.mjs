@@ -78,6 +78,9 @@ test('全滅しても、環境がもどれば命はまた生まれる', () => {
   s.stardust = 1e7;
   for (let i = 0; i < 7; i++) act(s, 'warm');
   for (let i = 0; i < 2500 && view(s).lineages.length; i++) { if (i % 20 === 0) act(s, 'warm'); step(s); }
+  // ルール版4は極地に逃げこむ系統や光合成する系統が生きのこることがある。残った数を0にして全滅を作る（ためしたいのは再生）
+  for (const L of s.lineages) if (!L.extinct) L.pops = {};
+  for (let i = 0; i < 10; i++) step(s);
   assert.equal(view(s).lineages.length, 0, '暑さで全滅');
   assert.ok(s.history.some((e) => e.type === 'extinct'), '絶滅の原因が残る');
   for (let i = 0; i < 12; i++) act(s, 'cool');
