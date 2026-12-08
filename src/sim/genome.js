@@ -80,7 +80,7 @@ export function mutateGenome(g0, key, boost = 1) {
 // ルール版6：部位から働きを数える（前の器官の値の式と同じ向き。殻は守るが重く遅い・翼は体と殻が重いほど飛びにくい・部位が多いほどエネルギーがいる）
 function partBased(g, d) {
   const size = ((d.bodyW ?? 0.5) + (d.bodyH ?? 0.5)) / 2, b = partTraits(d, size);
-  const mobility = clamp(Math.max(b.legs, b.buoyancy * 0.8, b.aquatic * 0.7), 0, 1);
+  const mobility = clamp(Math.max(b.legs, b.buoyancy * 0.8, b.fin * 0.6), 0, 1);
   const manipulation = clamp(Math.max(b.grip, g.symbiosis * 0.6), 0, 1);
   const sapience = clamp(g.brainPotential * 0.5 + g.cooperation * 0.25 + manipulation * 0.25, 0, 1);
   const defense = clamp(b.defense + size * 0.25 + (d.bodyPlan === 'crystal' ? 0.35 : 0) + g.builder * 0.2, 0, 1);

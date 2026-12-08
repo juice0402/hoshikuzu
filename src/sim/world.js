@@ -307,7 +307,7 @@ const living = (s) => s.lineages.filter((L) => !L.extinct);
 // 小さい方の数を大きい方へ足す。小さい方は「まとめられた」として記録から消える（絶滅のできごとにはしない）
 function mergeSimilar(s, list) {
   const T = new Map(list.map((L) => [L.id, traits(L.genome)]));
-  const dist = (A, B) => { const a = T.get(A.id), b = T.get(B.id); return Math.abs(a.meat - b.meat) * 2 + Math.abs(a.size - b.size) + Math.abs(a.aquatic - b.aquatic) + Math.abs(a.buoyancy - b.buoyancy) + Math.abs(a.photo - b.photo) * 2 + Math.abs((a.decomp ?? 0) - (b.decomp ?? 0)) + Math.abs(A.genome.tempCenter - B.genome.tempCenter) / 40 + (A.genome.dna.bodyPlan !== B.genome.dna.bodyPlan ? 0.5 : 0) + Math.abs(A.genome.parasite - B.genome.parasite); };
+  const dist = (A, B) => { const a = T.get(A.id), b = T.get(B.id); return Math.abs(a.meat - b.meat) * 2 + Math.abs(a.size - b.size) + Math.abs(a.aquatic - b.aquatic) + Math.abs(a.buoyancy - b.buoyancy) + Math.abs(a.photo - b.photo) * 2 + Math.abs((a.decomp ?? 0) - (b.decomp ?? 0)) + Math.abs(A.genome.tempCenter - B.genome.tempCenter) / 15 + (A.genome.dna.bodyPlan !== B.genome.dna.bodyPlan ? 0.5 : 0) + Math.abs(A.genome.parasite - B.genome.parasite) + Math.abs(A.genome.brainPotential - B.genome.brainPotential) * 3 + Math.abs(A.genome.cooperation - B.genome.cooperation) * 2 + Math.abs(A.genome.symbiosis - B.genome.symbiosis); }; // 知恵と協力のちがう系統はまとめない（文明のたねを消さない）
   let best = null, bd = COEF.mergeDist;
   for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) { const x = dist(list[i], list[j]); if (x < bd) { bd = x; best = [list[i], list[j]]; } }
   if (!best) return false;
@@ -519,9 +519,10 @@ export function step(s, k = 1) {
       // 似た組がなければ、いちばん少ない系統が押し出される。どちらでも新しい枝分かれは止めない
       const now = living(s);
       if (now.length >= COEF.maxLineages + Math.round((p.mutagen || 0) * COEF.mutagenRoom)) {
+        // 枝分かれできるのは、いちばん少ない系統の2倍より多い系統だけ（前と同じ）。あきは「よく似た組のまとめ」で作り、なければ少ない系統が押し出される
+        const weak = now.filter((o) => o !== L).sort((a, b) => total(a) - total(b) || (a.id < b.id ? -1 : 1))[0];
+        if (!weak || total(weak) >= tot.get(L.id) * 0.5) continue;
         if (!mergeSimilar(s, now.filter((o) => o !== L))) {
-          const weak = now.filter((o) => o !== L).sort((a, b) => total(a) - total(b) || (a.id < b.id ? -1 : 1))[0];
-          if (!weak || total(weak) >= tot.get(L.id) * 0.5) continue;
           weak.extinct = s.tick; weak.why = 'compete';
           addEvent(s, 'extinct', weak.id, { cause: 'compete', peak: weak.peak }, weak.peak >= 150);
         }

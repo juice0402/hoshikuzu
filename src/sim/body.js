@@ -43,22 +43,21 @@ export function syncDevs(d) {
   return o;
 }
 
-// 部位から働きを数える（genome.js の traits が使う）
+// 部位から働きを数える（genome.js の traits が使う）。前の器官の値の式と同じ見た目なら同じくらいの働きになるよう合わせ、
+// 数がふえるほど少しずつ強く（脚がふえると歩きやすい・目がふえると見つけやすい・角がふえると守りやすい）
 export function partTraits(d, size) {
-  const P = d.parts, legless = LEGLESS.includes(d.bodyPlan);
-  const legs = legless ? 0 : clamp(amount(P, 'leg') / 2, 0, 1);
-  const shell = amount(P, 'shell'), wings = amount(P, 'wing');
-  const buoyancy = clamp(d.bodyPlan === 'floater' ? 0.85 : (wings * 0.55) / (0.55 + size + shell * 0.8), 0, 1);
-  const aquatic = clamp(Math.max(amount(P, 'fin') * 0.45, d.bodyPlan === 'blob' ? 0.35 : 0, amount(P, 'tentacle') * 0.1), 0, 1);
-  const grip = amount(P, 'arm') * 0.5 + amount(P, 'tentacle') * 0.15;
-  const detect = clamp(amount(P, 'eye') * 0.3 + amount(P, 'antenna') * 0.2, 0, 1);
-  const defense = clamp(amount(P, 'horn') * 0.3 + amount(P, 'spike') * 0.15 + shell * 0.55, 0, 1);
-  const show = clamp(amount(P, 'frill') * 0.4, 0, 0.4);
-  const tail = amount(P, 'tail');
-  const upkeep = P.reduce((a, x) => a + x.n * (x.sym ? 2 : 1) * x.s * UPKEEP[x.t], 0);
-  return { legs, buoyancy, aquatic, grip: clamp(grip, 0, 1), detect, defense, show, tail: clamp(tail, 0, 1), shell: clamp(shell, 0, 1), upkeep, count: P.reduce((a, x) => a + x.n * (x.sym ? 2 : 1), 0) };
+  const P = d.parts, legless = LEGLESS.includes(d.bodyPlan), big = (t) => biggest(P, t), cnt = (t) => count(P, t);
+  const shell = clamp(amount(P, 'shell'), 0, 1);
+  const legs = legless ? 0 : clamp(big('leg') * (0.85 + 0.075 * Math.min(6, cnt('leg'))), 0, 1);
+  const buoyancy = clamp(d.bodyPlan === 'floater' ? 0.85 : big('wing') * 0.7 * (1 + 0.075 * Math.max(0, cnt('wing') - 2)) * (1.05 / (0.55 + size + shell * 0.8)), 0, 1); // 体と殻が重いほど飛びにくい
+  const aquatic = clamp(Math.max(big('fin') * (0.9 + 0.05 * Math.min(4, cnt('fin'))), d.bodyPlan === 'blob' ? 0.35 : 0, big('tentacle') * 0.3), 0, 1);
+  const grip = Math.max(big('arm') * clamp(cnt('arm') / 2, 0.5, 1.3), big('tentacle') * 0.8 * (0.8 + 0.07 * Math.min(6, cnt('tentacle'))));
+  const eyes = cnt('eye'), detect = clamp(big('eye') * (0.6 + 0.2 * Math.min(3, eyes)) + Math.max(0, eyes - 3) * 0.04 + amount(P, 'antenna') * 0.2, 0, 1);
+  const defense = clamp(big('horn') * 0.55 * (1 + 0.1 * Math.max(0, cnt('horn') - 1)) + amount(P, 'spike') * 0.15 + shell * 0.55, 0, 1);
+  const show = clamp(amount(P, 'frill') * 0.4, 0, 0.4), tail = clamp(big('tail') * (1 + 0.1 * Math.max(0, cnt('tail') - 1)), 0, 1);
+  const upkeep = 0.85 * P.reduce((a, x) => a + x.n * (x.sym ? 2 : 1) * x.s * UPKEEP[x.t], 0); // 部位が多く大きいほどエネルギーがいる
+  return { legs, buoyancy, aquatic, fin: big('fin'), grip: clamp(grip, 0, 1), detect, defense, show, tail, shell, upkeep, count: P.reduce((a, x) => a + x.n * (x.sym ? 2 : 1), 0) };
 }
-
 // 変異（向きを決めずランダム）：どの体が残るかは環境と関係が決める
 export function mutateParts(parts0, key, boost = 1) {
   const r = makeRng('body-mutate', key), P = parts0.map((x) => ({ ...x }));
