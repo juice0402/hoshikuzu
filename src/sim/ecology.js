@@ -26,15 +26,19 @@ function catchable(a, b, ga) {
 const looksLike = (da, db) => clamp(1 - hueDist(da.hue, db.hue) * 3, 0, 1) * (da.pattern === db.pattern ? 1 : 0.6);
 
 // alive：生きている系統・tr：traits・regions：地域の id。もどり値は系統ごと・地域ごとの項
-export function relations(alive, tr, regions, prevHost = {}) {
+// pairs：体どうしの相性（押し合う・かれる）は数によらないので、同じ歩のなかで数だけ変えて計算しなおす時は前の物を使う（ルール版7）
+export function relations(alive, tr, regions, prevHost = {}, pairs = null) {
   const n = alive.length, ids = alive.map((L) => L.id), T = ids.map((id) => tr.get(id)), G = alive.map((L) => L.genome);
-  const ov = [], vul = [];
-  for (let i = 0; i < n; i++) { ov.push(new Float32Array(n)); vul.push(new Float32Array(n)); }
-  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
-    ov[i][j] = i === j ? 1 : overlap(T[i], T[j], G[i], G[j]);
-    vul[i][j] = i === j || T[i].meat < 0.3 ? 0 : catchable(T[i], T[j], G[i]);
+  let ov = pairs?.ov, vul = pairs?.vul;
+  if (!ov) {
+    ov = []; vul = [];
+    for (let i = 0; i < n; i++) { ov.push(new Float32Array(n)); vul.push(new Float32Array(n)); }
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+      ov[i][j] = i === j ? 1 : overlap(T[i], T[j], G[i], G[j]);
+      vul[i][j] = i === j || T[i].meat < 0.3 ? 0 : catchable(T[i], T[j], G[i]);
+    }
   }
-  const out = { crowd: {}, prey: {}, kill: {}, hurt: {}, symB: {}, symD: {}, host: {}, mimic: {}, hunted: {} };
+  const out = { crowd: {}, prey: {}, kill: {}, hurt: {}, symB: {}, symD: {}, host: {}, mimic: {}, hunted: {}, pairs: { ov, vul } };
   for (const id of ids) { out.crowd[id] = {}; out.prey[id] = {}; out.kill[id] = {}; out.hurt[id] = {}; out.symB[id] = {}; out.symD[id] = {}; out.mimic[id] = 0; out.hunted[id] = 0; }
   // 共生の相手：前の相手がまだ生きていれば続ける。いなければ、いちばん多い場所でいちばん多いほかの系統
   for (let i = 0; i < n; i++) {

@@ -394,7 +394,8 @@ export function step(s, k = 1) {
   //   ちがうのは「関係（かる・押し合う・共生）と合いかたを k tick のあいだ同じとみなす」ことだけ。k=1 は1回だけ回る）
   // 植物：成長・枯れる・食べられる。枯れた物と死んだ命は「枯れた物」になり、ゆっくり、または分解する命が栄養にもどす（ルール版6）
   // 個体群：すみ分け・かる／かられる・毒と擬態・共生と寄生（ecology.js）・移る（合っているか×あいているか）
-  const eco = relations(alive, tr, p.regions.map((g) => g.id), s.eco.host);
+  const regIds = p.regions.map((g) => g.id), eco = relations(alive, tr, regIds, s.eco.host);
+  let ec = eco; // 刻みのなかで使う関係（ルール版7：まとめて進める時は、刻みごとに数に合わせて計算しなおす）
   s.eco.host = eco.host;
   const RG = Object.fromEntries(p.regions.map((g) => [g.id, g]));
   const gens0 = Math.floor(s.tick / COEF.generation) - Math.floor((s.tick - k) / COEF.generation);
@@ -406,10 +407,21 @@ export function step(s, k = 1) {
     const cost = (1 - t.organCost * COEF.organCost) * (1 - 0.1 * g.brainPotential) * (1 - 0.25 * t.toxin) * (1 - 0.2 * t.photo * t.mobility); // 器官・脳・毒・動く光合成は重い
     return { L, g, t, fit, cost, P0: { ...L.pops } };
   });
-  const tot0 = Object.fromEntries(p.regions.map((g) => [g.id, alive.reduce((a, L) => a + (L.pops[g.id] || 0), 0)]));
+  let tot0 = Object.fromEntries(p.regions.map((g) => [g.id, alive.reduce((a, L) => a + (L.pops[g.id] || 0), 0)]));
   let cur = FX.map((x) => ({ ...x.P0 })), died = {}, press = {};
-  const hunt0 = Object.fromEntries(p.regions.map((g) => [g.id, FX.reduce((a, x) => a + (x.t.meat >= 0.3 ? (x.P0[g.id] || 0) * x.t.meat : 0), 0)]));
+  const huntOf = (P) => Object.fromEntries(p.regions.map((g) => [g.id, FX.reduce((a, x, i) => a + (x.t.meat >= 0.3 ? (P[i][g.id] || 0) * x.t.meat : 0), 0)]));
+  let hunt0 = huntOf(FX.map((x) => x.P0));
+  // ルール版7：刻みのなかでいちばん少なかった数・多かった数（「ずっと〜だった」の判定を、まとめて進める時も刻みごとに）
+  const lo = FX.map(() => Infinity), hi = FX.map(() => -Infinity);
   for (let j = 0; j < sub; j++) {
+    // ルール版7：まとめて進める時は、刻みごとに関係（かる・押し合う・共生）と合いかた（植物・枯れた物・かりの獲物）を、
+    //   その時の数と景色で計算しなおす（前は k tick のあいだ同じとみなしていて、放置の方が少しあたたかく、植物が多くなっていた）
+    if (j > 0 && COEF.relRefresh) {
+      ec = relations(FX.map((x, i) => ({ id: x.L.id, genome: x.g, pops: cur[i] })), tr, regIds, ec.host, ec.pairs);
+      FX.forEach((x, i) => { x.fit = Object.fromEntries(p.regions.map((reg) => [reg.id, fitness(x.g, x.t, reg, d, p, ec.prey[x.L.id][reg.id] || 0)])); x.P0 = { ...cur[i] }; });
+      tot0 = Object.fromEntries(p.regions.map((g) => [g.id, cur.reduce((a, P) => a + (P[g.id] || 0), 0)]));
+      hunt0 = huntOf(cur);
+    }
     // 4. 植物と枯れた物
     const bioPrev = Object.fromEntries(p.regions.map((g) => [g.id, g.plantBiomass]));
     for (const g of p.regions) {
@@ -439,17 +451,17 @@ export function step(s, k = 1) {
     died = {};
     FX.forEach((x, i) => {
       const { L, g, t, fit, cost, P0 } = x, Pn = cur[i];
-      const roomOf = (reg) => { const c = capOf(reg), sc = tot0[reg.id] > 0 ? regTot[reg.id] / tot0[reg.id] : 1; return Math.max(0, 1 - ((eco.crowd[L.id][reg.id] || 0) * sc) / c) * Math.max(0, 1 - regTot[reg.id] / (c * COEF.nicheRoom)); };
+      const roomOf = (reg) => { const c = capOf(reg), sc = tot0[reg.id] > 0 ? regTot[reg.id] / tot0[reg.id] : 1; return Math.max(0, 1 - ((ec.crowd[L.id][reg.id] || 0) * sc) / c) * Math.max(0, 1 - regTot[reg.id] / (c * COEF.nicheRoom)); };
       const score = (id) => fit[id].v * (0.35 + 0.65 * roomOf(RG[id]));
       for (const reg of p.regions) {
         const P = Pn[reg.id] || 0;
         if (P <= 0) continue;
         const f = fit[reg.id].v, rel = P0[reg.id] > 0 ? P / P0[reg.id] : 0, hr = hunt0[reg.id] > 0 ? hunt[reg.id] / hunt0[reg.id] : 1; // 関係の数は、そのときの数に合わせる
         const scar = (reg.scar || 0) * (g.cooperation * 0.5 + t.builder * 0.5 - 0.25); // 町のあった土地は、むれる命・すみかを作る命にくらしやすく、ほかには少しくらしにくい
-        const births = P * g.birthRate * f * roomOf(reg) * cost * (0.9 + 0.2 * g.cooperation) * eco.symB[L.id][reg.id] * (1 + (s.civBoost?.[L.id] || 0)) * (1 + scar * 0.6); // 町の発明（食べ物・育てる・すみか・治す）でふえやすい
+        const births = P * g.birthRate * f * roomOf(reg) * cost * (0.9 + 0.2 * g.cooperation) * ec.symB[L.id][reg.id] * (1 + (s.civBoost?.[L.id] || 0)) * (1 + scar * 0.6); // 町の発明（食べ物・育てる・すみか・治す）でふえやすい
         const shock = clamp((Math.abs(reg.temperature - prevRegT[reg.id]) / k) * COEF.shockDeath, 0, 0.5);
         const poison = (reg.toxin || 0) * COEF.plantToxin * (1 - t.meat) * (1 - t.toxin) * clamp(reg.plantBiomass * 3, 0, 1); // 毒の草：毒に強い体（毒をもつ系統）は平気
-        const deaths = P * (COEF.baseDeath + COEF.misfitDeath * (1 - f) ** 2 + shock + poison) + (eco.kill[L.id][reg.id] * hr + eco.hurt[L.id][reg.id] + eco.symD[L.id][reg.id]) * rel;
+        const deaths = P * (COEF.baseDeath + COEF.misfitDeath * (1 - f) ** 2 + shock + poison) + (ec.kill[L.id][reg.id] * hr + ec.hurt[L.id][reg.id] + ec.symD[L.id][reg.id]) * rel;
         next[i][reg.id] = (next[i][reg.id] || 0) + (births - deaths) * dt;
         died[reg.id] = (died[reg.id] || 0) + deaths * dt;
         if (t.mobility > 0.2) {
@@ -462,12 +474,15 @@ export function step(s, k = 1) {
     });
     for (const n of next) for (const id of Object.keys(n)) n[id] = r3(Math.max(0, n[id]));
     cur = next;
+    cur.forEach((P, i) => { const T = REGIONS.reduce((a, g) => a + (P[g.id] || 0), 0); lo[i] = Math.min(lo[i], T); hi[i] = Math.max(hi[i], T); });
   }
+  s.eco.host = ec.host;
   for (const g of p.regions) {
     if (g.scar) g.scar = g.scar < 0.001 ? 0 : Math.round(g.scar * (1 - per(0.00005)) * 1e5) / 1e5; // 町のあった土地は、ゆっくりもとにもどる
     g.plantCenter = r3(g.plantCenter + (g.temperature - g.plantCenter) * per(COEF.plantAdapt));
     if (gens0 > 0 && g.plantBiomass > 0.02) plantEvolve(s, g, press[g.id] || 0, d, gens0);
   }
+  const totLo = new Map(), totHi = new Map();
   FX.forEach((x, i) => {
     const L = x.L;
     let best = null;
@@ -475,7 +490,7 @@ export function step(s, k = 1) {
     L.why = Math.abs(p.temperature - p.prevTemp) / k > 1.5 ? 'shock' : x.fit[best].why;
     L.pops = cur[i];
     const T = total(L);
-    tot.set(L.id, T);
+    tot.set(L.id, T); totLo.set(L.id, lo[i]); totHi.set(L.id, hi[i]);
     L.peak = Math.max(L.peak, Math.round(T));
   });
 
@@ -495,7 +510,7 @@ export function step(s, k = 1) {
 
   // 6. 世代：絶滅の判定・変異と分岐・命の発生
   for (const L of alive) {
-    if (tot.get(L.id) < 1) {
+    if (totHi.get(L.id) < 1) { // どの刻みでも1より少ない
       L.low += k;
       if (L.low >= COEF.extinctGrace) {
         L.extinct = s.tick;
@@ -572,7 +587,7 @@ export function step(s, k = 1) {
   // 7. 文明
   const alive2 = living(s);
   s.civBoost = {};
-  updateCivs(s, d, { alive: alive2, traits: new Map(alive2.map((L) => [L.id, tr.get(L.id) || traits(L.genome)])), total: new Map(alive2.map((L) => [L.id, total(L)])), hunted: eco.hunted }, k);
+  updateCivs(s, d, { alive: alive2, traits: new Map(alive2.map((L) => [L.id, tr.get(L.id) || traits(L.genome)])), total: new Map(alive2.map((L) => [L.id, total(L)])), lo: totLo, hi: totHi, hunted: eco.hunted }, k);
   s.phase = s.civs.some((c) => c.state === 'alive') ? 'civ' : alive2.length ? 'life' : 'planet';
 
   // 8. 制約の検証（有限・マイナスなし）。古い絶滅系統は少しずつ整理

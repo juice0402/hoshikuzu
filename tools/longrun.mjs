@@ -6,9 +6,14 @@
 import { createUniverse, act, step, runFor, beginCatchUp, advance, view } from '../src/sim/world.js';
 import { traits } from '../src/sim/genome.js';
 import { writeFile } from 'node:fs/promises';
+import { existsSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
 
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
 const N = Number(arg('seeds', 6)), HOURS = arg('hours', '1,10').split(',').map(Number), MODE = arg('mode', 'both'), TAG = arg('tag', 'lr'), JSONOUT = arg('json', null);
+// 長い時間（1,000〜10,000時間）：--save フォルダ で区切りと100時間ごとに星の途中を書き、同じコマンドでつづきから。
+//   --minutes M で M 分たったら途中を書いて止まる（何回かに分けて進める）・--seed-from K で K 番目の星から・--names a,b で星の名前をえらぶ
+const CK = arg('save', null), STOP_AT = Date.now() + Number(arg('minutes', 1e9)) * 60000, FROM = Number(arg('seed-from', 0)), NAMES = arg('names', null)?.split(',');
+let stopped = false;
 const CH = ['rock', 'ice', 'mystic'], q = (v, n = 3) => Math.min(n, Math.floor(v * (n + 1)));
 
 function born(seed, i) {
@@ -50,7 +55,9 @@ function metrics(s, seen, fresh, ms) {
 function runTo(s, hours, mode, seen, acc) {
   const target = hours * 3600, chunk = mode === 'exact' ? 3600 : 86400;
   const t0 = performance.now(), start = s.tick;
+  let nextCk = (Math.floor((s.tick - acc.base) / 360000) + 1) * 360000;
   while (s.tick - acc.base < target) {
+    if (acc.save && s.tick - acc.base >= nextCk) { acc.save(); nextCk += 360000; if (Date.now() > STOP_AT) { stopped = true; break; } }
     const n = Math.min(chunk, target - (s.tick - acc.base));
     const add = () => { const f = sample(s, seen).fresh; acc.fresh.body += f.body; acc.fresh.role += f.role; acc.fresh.tech += f.tech; };
     if (mode === 'exact') { for (let left = n; left > 0;) left -= runFor(s, left); add(); }
@@ -60,16 +67,29 @@ function runTo(s, hours, mode, seen, acc) {
 }
 
 const rows = [];
-for (let i = 0; i < N; i++) {
-  const seed = `${TAG}-${i}`;
+for (let i = FROM; i < N && !stopped; i++) {
+  const seed = NAMES ? NAMES[i] : `${TAG}-${i}`;
+  if (!seed) break;
   for (const mode of MODE === 'both' ? ['exact', 'coarse'] : [MODE]) {
-    const s = born(seed, i), seen = { body: new Set(), role: new Set(), tech: new Set() }, acc = { base: s.tick, fresh: { body: 0, role: 0, tech: 0 } };
+    const file = CK && `${CK}/${seed}-${mode}.json`, ck = file && existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
+    const s = ck ? ck.s : born(seed, i), seen = ck ? { body: new Set(ck.seen.body), role: new Set(ck.seen.role), tech: new Set(ck.seen.tech) } : { body: new Set(), role: new Set(), tech: new Set() };
+    const acc = ck ? ck.acc : { base: s.tick, fresh: { body: 0, role: 0, tech: 0 }, h: 0, done: 0 }, mine = ck ? ck.rows : [];
+    rows.push(...mine);
+    if (file) acc.save = () => { const t = `${file}.tmp`; writeFileSync(t, JSON.stringify({ s, seen: { body: [...seen.body], role: [...seen.role], tech: [...seen.tech] }, acc: { ...acc, save: undefined }, rows: mine })); renameSync(t, file); };
     for (const h of HOURS) {
-      acc.fresh = { body: 0, role: 0, tech: 0 };
-      const ms = runTo(s, h, mode, seen, acc), m = metrics(s, seen, acc.fresh, ms);
-      rows.push({ seed, mode, hours: h, ...m });
+      if (h <= acc.done) continue;
+      if (acc.h !== h) { acc.fresh = { body: 0, role: 0, tech: 0 }; acc.h = h; }
+      const ms = runTo(s, h, mode, seen, acc);
+      if (stopped) { console.log(`${seed} ${mode}：${Math.round((s.tick - acc.base) / 3600)}時間まで進めて止めた（つづきは同じコマンドで）`); break; }
+      const m = metrics(s, seen, acc.fresh, ms);
+      acc.done = h;
+      const row = { seed, mode, hours: h, ...m };
+      rows.push(row); mine.push(row);
+      acc.save?.();
       console.log(`${seed} ${mode} ${h}h 系統${m.lineagesEver}/生${m.alive} 体${m.bodies}(新${m.newBody}) 生き方${m.roles}(新${m.newRole}) かる${m.hunters} 光${m.photo} 分解${m.decomp} 寄${m.parasites} 共${m.mutual} 陸${m.landPop}/海${m.seaPop} 町${m.civsEver}/生${m.civsAlive} 技${m.techs}(新${m.newTech}) ${m.temp}度 O2${m.o2} 地層${m.strata} ${m.saveKB}KB ${m.msPerHour}ms/時`);
+      if (Date.now() > STOP_AT) { stopped = true; break; }
     }
+    if (stopped) break;
   }
 }
 // くらべる（both のとき）：区切りごとに、星ぜんぶの平均（通常 vs 放置）
