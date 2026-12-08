@@ -15,7 +15,8 @@ import { makeIslands, drawIslands } from './land/islands.js';
 import { drawLandGlow } from './land/glow.js';
 import { skyBodies } from './space.js';
 
-const M = 7, DRIFT = 5, DRIFT_SEC = 80; // 横のゆとり・ずれの大きさ（手前）・ひと往復の秒
+// 横のゆとり・ずれの大きさ（手前）・ひと往復の秒。12/9 しょーくん「コロニーは地面に置いてあって、定点で見ている」→ ずれは 0（景色は動かない。雲・浮かぶ島・生き物だけが動く）
+const M = 7, DRIFT = 0, DRIFT_SEC = 80;
 let geo = null, lit = null, litKey = '', clouds = null, cloudKey = '', vm = null, islands = [];
 
 // opts：now（時計の ms）・phase（時間帯 0〜1 を決めて見たい時）・fx（ボタンを押した時刻 { rain, cool, warm }）

@@ -82,11 +82,21 @@ export function buildingSlots(g, model, v, h) {
           key = `bd:${other ? c.blend : c.cultureSeed}:${i}:${cu.material}:${c.floatTech}:${habitat}:${tech}:${look.sig}`;
           bd = memo(key, () => { const d = randomBuilding(cu, `w${i}`); return { d, img: drawBuilding(d, cu, civAdd(look, `w${i}`)) }; });
         }
-        out.push({ ...base, x, y, z, key, bd, float: bd.d.foundation === 'floating', nomad: c.nomad && c.state === 'alive' && !look.under });
+        out.push({ ...base, x, y, z, key, bd, float: bd.d.foundation === 'floating', nomad: c.nomad && c.state === 'alive' && !look.under, lo: sp[0], hi: sp[1] - w });
       }
     }
     return out;
   });
+}
+
+// さすらう町の地面の家（12/9 しょーくん：家がすべると生き物と見分けにくい）：その場で動かず、CAMP 秒ごとに たたむ
+// → GAP 秒だけ見えない → もとの場所の となり（家1つぶんほど）に建てなおす。家ごとに時をずらす。浮く家は things.js でただよう
+const CAMP = 70, GAP = 4;
+export function nomadCamp(s, m, t) {
+  const u = t / CAMP + (hashString(`camp:${s.cid}:${s.i}`) % 1000) / 1000, e = Math.floor(u);
+  if ((u - e) * CAMP > CAMP - GAP) return { away: true, e };
+  const f = makeRng('town-camp', s.cid, s.i, e).next() * 2 - 1;
+  return { away: false, e, x: Math.max(s.lo, Math.min(s.hi, Math.round(s.x + f * m * 1.2))) };
 }
 
 // 遺跡：建物の下のほうから草とつたがしげる（ruin が進むほど上まで）。上のほうは古い建物の形が残る（12/8：ぜんぶ緑の影絵に見えていた）
