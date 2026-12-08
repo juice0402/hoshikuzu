@@ -208,8 +208,8 @@ const FN = {
   },
 };
 
-// BuildingDNA → { pixels: 64×64, palette }
-export function drawBuilding(dna, culture) {
+// BuildingDNA → { pixels: 64×64, palette }。add（building-civ.js の civAdd）：町の発明の部品・菌の育ちを、輪郭の前に足す
+export function drawBuilding(dna, culture, add = null) {
   const g = makeGrid(B_SIZE);
   const r = makeRng('building-draw', dna.seed);
   const fn = dna.functionTags[0];
@@ -225,6 +225,8 @@ export function drawBuilding(dna, culture) {
   }
   if (c.shrineEmblem) c.shrineEmblem();
   for (const item of dna.decor) if (item !== 'emblem' || fn !== 'shrine') decorate(c, item, { door: d, doorCx: plan.doorCx, doorTop: d.top });
+  if (add) add.draw(c, d);
   if (dna.foundation === 'underwater') ripples(c);
-  return { pixels: finish(g), palette: buildingPalette(culture) };
+  const out = { pixels: finish(g), palette: buildingPalette(culture) };
+  return add ? add.done(out, c) : out;
 }

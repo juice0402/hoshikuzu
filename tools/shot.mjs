@@ -27,8 +27,9 @@ const server = createServer(async (req, res) => {
   try {
     const p = join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname));
     if (!p.startsWith(root)) throw 0;
+    const body = await readFile(p.endsWith('/') ? join(p, 'index.html') : p); // 先に読む（ない物＝favicon など で、200 を書いたあとに 404 を書いて落ちていた）
     res.writeHead(200, { 'content-type': TYPES[extname(p)] || 'application/octet-stream' });
-    res.end(await readFile(p.endsWith('/') ? join(p, 'index.html') : p));
+    res.end(body);
   } catch { res.writeHead(404); res.end(); }
 }).listen(0);
 const url = `http://127.0.0.1:${server.address().port}/index.html`;

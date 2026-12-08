@@ -102,4 +102,10 @@ export const SCENES = [
   sc('サンゴの島の海', 'window', 'v6i-5', { gather: 300, form: 'ice', ticks: 16000 }, { time: 0.35 }),
   sc('乗り物の夜', 'window', 'v6-5', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.82 }),
   sc('深い海の町', 'window', 'v6i-7', { gather: 300, form: 'ice', ticks: 16000 }, { time: 0.3 }),
+  // 65〜：文明の見た目（菌で育つ建物・地下の町の入り口・深い海の町・発明に合わせた部品）
+  sc('菌で育つ町・夜', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.8 }),
+  sc('地下の町の入り口・夕方', 'window', 'v6-7', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.66 }),
+  sc('深い海の町の明かり', 'window', 'v6i-6', { gather: 300, form: 'ice', ticks: 16000 }, { time: 0.74 }),
+  sc('発明に合わせた建物・昼', 'window', 'v6-5', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.4 }),
+  sc('発明の町（石）・昼', 'window', 'v6-4', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.35 }),
 ];
