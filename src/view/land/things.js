@@ -5,7 +5,9 @@
 // 場所は地形の座標（g・横に広い）。画面の x は cam.x(地形の x, z)（遠い所と近い所がゆっくりずれる）
 import { randomPlant, drawPlant } from '../../art/plant.js';
 import { drawCreature, FRAMES } from '../../art/creature.js';
-import { makeCulture, randomBuilding, drawBuilding, MATERIALS, B_ROLE } from '../../art/building.js';
+import { B_ROLE } from '../../art/building.js';
+import { CIV_GLOW } from '../../art/building-civ.js';
+import { buildingSlots, overgrown, townFx, MOSS_ROLES, DEEP_WL } from './town.js';
 import { ROLE } from '../../art/palette.js';
 import { drawGiant, G_SIZE } from '../../art/giant.js';
 import { drawTrace, drawStrata, T_SIZE, S_SIZE, S_ROLE } from '../../art/traces.js';
@@ -17,8 +19,6 @@ import { pickForms } from './biome.js';
 
 const cache = new Map();
 const memo = (k, f) => { if (!cache.has(k)) { if (cache.size > 1400) cache.clear(); cache.set(k, f()); } return cache.get(k); };
-const MOSS = 31, MOSS_L = 30, MOSS_D = 29, BLOOM = 28; // 遺跡にしげる草（役わりの番号）：ふつう・日のあたる葉・かげ・小さな花
-const MOSS_ROLES = [MOSS, MOSS_L, MOSS_D, BLOOM];
 // エネルギーの道ごとの明かりの色（火・電気・命の力・結晶の共鳴・地熱・光）
 export const ENERGY_COL = { fire: [255, 178, 96], electric: [214, 236, 255], bio: [150, 255, 170], crystal: [210, 170, 255], geo: [255, 110, 80], sun: [255, 240, 150] };
 
@@ -110,62 +110,6 @@ function floraSlots(g, model) {
       out.push({ x, y, z, dna: species[k] });
     }
     return out;
-  });
-}
-
-function buildingSlots(g, model, civs) {
-  const sig = civs.map((c) => `${c.id}${c.state}${c.buildings}${c.floatTech ? 'f' : ''}${c.material}${Math.round(c.ruin * 5)}${c.habitat}${c.techLevel}${c.energy}${c.blend ? 'b' : ''}`).join(',');
-  return memo(`bd:${g.key}:${sig}`, () => {
-    // 場所は「町と何軒目か」だけで決める（12/8：どこかの町が大きくなると、ほかの町の家がぜんぶとんでいた）
-    const out = [];
-    // 見せる町：生きている大きな町から3つ＋いちばん新しい遺跡1つ（前は最後の2つだけ）
-    const pick = [...civs.filter((c) => c.state === 'alive').sort((a, b) => b.buildings - a.buildings || (a.id < b.id ? -1 : 1)).slice(0, 3), ...civs.filter((c) => c.state === 'ruin').slice(-1)];
-    for (const c of pick) {
-      const material = MATERIALS.includes(c.material) ? c.material : MATERIALS[0];
-      // 建物の表：建材（文明の素材）× 手・触手・共生（入口の形）× くらす所（土台）× 技術の段（建てられる物と大きさ）
-      // 技術が4段をこえると、同じ色の機械の建物がまじる（文明が進んだしるし）
-      const tech = Math.min(6, c.techLevel ?? 0), habitat = c.habitat || undefined; // ルール版6：技術の段に終わりはないが、建物の表は6段まで
-      const cul = memo(`cul:${c.cultureSeed}:${material}:${c.floatTech}:${c.hands}:${habitat}:${tech}`, () => makeCulture(c.cultureSeed, { material, floatTech: c.floatTech, hands: c.hands, habitat, tech }));
-      const mach = tech >= 4 && material !== 'machine' ? memo(`cul:${c.cultureSeed}:machine:${c.floatTech}:${c.hands}:${habitat}:${tech}`, () => makeCulture(c.cultureSeed, { material: 'machine', hue: cul.hue, floatTech: c.floatTech, hands: c.hands, habitat, tech })) : null;
-      const n = c.state === 'ruin' ? 2 : Math.min(5, 1 + Math.floor(c.buildings / 2)); // 町が大きいほど、奥まで家が広がる
-      const h0 = (hashString(String(c.id)) % 1000) / 1000;
-      for (let i = 0; i < n; i++) {
-        const r = makeRng('land-town', model.fixed.terrainSeed, c.id, i), k = h0 * 7 + i;
-        const z = 0.36 + ((k * 0.37 + r.next() * 0.08) % 0.36), y = rowOf(g, z), sp = span(g, y, habitat === 'water' ? [K.GROUND, K.WATER] : [K.GROUND]), w = Math.round(64 * scaleAt(z) * 1.3); // 水べの町は水の上にも（柱で立つ）
-        if (!sp || sp[1] - sp[0] < w) continue;
-        const x = Math.round(sp[0] + ((k * 0.618 + r.next() * 0.2) % 1) * (sp[1] - sp[0] - w));
-        // まざった町（ルール版4）：1つおきに相手の町の形と色
-        const other = c.blend && i % 2 === 1 ? memo(`cul:${c.blend}:${material}:${c.floatTech}:${c.hands}:${habitat}:${tech}`, () => makeCulture(c.blend, { material, floatTech: c.floatTech, hands: c.hands, habitat, tech })) : null;
-        const cu = other || (mach && i % 3 === 2 ? mach : cul);
-        const key = `bd:${other ? c.blend : c.cultureSeed}:${i}:${cu.material}:${c.floatTech}:${habitat}:${tech}`;
-        const bd = memo(key, () => { const d = randomBuilding(cu, `w${i}`); return { d, img: drawBuilding(d, cu) }; });
-        out.push({ cid: c.id, x, y, z, key, bd, ruin: c.state === 'ruin' ? Math.min(1, 0.5 + c.ruin * 0.5) : 0, float: bd.d.foundation === 'floating', i, energy: c.energy, nomad: c.nomad && c.state === 'alive' });
-      }
-    }
-    return out;
-  });
-}
-// 遺跡：建物の下のほうから草とつたがしげる（ruin が進むほど上まで）。上のほうは古い建物の形が残る（12/8：ぜんぶ緑の影絵に見えていた）
-// 草は3つの明るさ（ふちは かげ・上と左は日のあたる葉）＋ところどころ小さな花。上からはつたが垂れる
-function overgrown(key, img, ruin) {
-  const step = Math.round(ruin * 4);
-  return memo(`ov:${key}:${step}`, () => {
-    const n = img.pixels.length, src = img.pixels, px = src.map((row) => row.slice()), level = n * (1 - (step / 4) * 0.62);
-    const hash = (x, y) => { const h = Math.sin(x * 12.9898 + y * 78.233) * 43758.5; return h - Math.floor(h); };
-    const on = (x, y) => x >= 0 && y >= 0 && x < n && y < n && !!src[y][x];
-    const vine = (x) => hash(x, 7) < 0.1 + step * 0.05; // つたが垂れる列
-    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-      if (!src[y][x]) continue;
-      const f = hash(x, y);
-      let top = -1; for (let yy = 0; yy <= y; yy++) if (src[yy][x]) { top = yy; break; } // この列の屋根
-      const grown = y > level + f * 8 - 4, hanging = vine(x) && y - top < 2 + step * 2 + Math.floor(f * 3), spot = f < 0.035 * step && (x + y) % 3 === 0;
-      if (!grown && !hanging && !spot) continue;
-      const edge = !on(x - 1, y) || !on(x + 1, y) || !on(x, y + 1), lit = !on(x, y - 1) || !on(x - 1, y) || (y > 0 && px[y - 1][x] !== MOSS && px[y - 1][x] !== MOSS_L && px[y - 1][x] !== MOSS_D && px[y - 1][x] !== BLOOM);
-      px[y][x] = edge && !lit ? MOSS_D : lit && f > 0.3 ? MOSS_L : f > 0.93 && grown ? BLOOM : (x + y) % 4 === 0 && f < 0.5 ? MOSS_D : f > 0.72 ? MOSS_L : MOSS;
-    }
-    const palette = img.palette.slice();
-    palette[MOSS] = [74, 112, 62]; palette[MOSS_L] = [118, 156, 80]; palette[MOSS_D] = [44, 72, 46]; palette[BLOOM] = [226, 210, 150];
-    return { pixels: px, palette };
   });
 }
 
@@ -280,7 +224,7 @@ function castShadow(b, vm, img, x, y, L, flip, flat, fade = 1) {
   }
 }
 // 絵を置く（左上 x, y・画面の座標）。rim：日の向きのふちを光らせる。waterY より下は水につかる
-function blit(b, img, pal, x, y, flip, L, rim, waterY = Infinity, wcol = null, fade = 1) {
+function blit(b, img, pal, x, y, flip, L, rim, waterY = Infinity, wcol = null, fade = 1, wk = 0.85) {
   const n = img.pixels.length, d = b.d, side = L.dir > 0.15 ? 1 : L.dir < -0.15 ? -1 : 0, rk = rim ? (0.35 + L.twi * 0.9) * Math.abs(L.dir) : 0;
   for (let yy = 0; yy < n; yy++) {
     const Y = y + yy;
@@ -293,7 +237,7 @@ function blit(b, img, pal, x, y, flip, L, rim, waterY = Infinity, wcol = null, f
       if (X < 0 || X >= b.W || hidden(fade, X, Y)) continue;
       let c = pal[v];
       if (rk && side) { const nx = xx + side, nv = nx < 0 || nx >= n ? 0 : row[flip ? n - 1 - nx : nx]; if (!nv) c = c.map((q, j) => q + L.key[j] * 90 * rk); } // 日の向きのとなりが空いている＝ふち
-      if (Y > waterY) c = mix(c, wcol, Math.min(0.85, 0.45 + (Y - waterY) * 0.08));
+      if (Y > waterY) c = mix(c, wcol, Math.min(wk, 0.45 + (Y - waterY) * 0.08));
       const o = (Y * b.W + X) * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2];
     }
   }
@@ -313,11 +257,13 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
     const m = Math.min(G_SIZE, Math.max(6, Math.round(G_SIZE * scaleAt(s.z) * (s.kind === 'mushroom' ? 1.7 : 1.3)))); // 建物よりも大きい（絵より大きくはしない）
     list.push({ pid: `gi:${s.kind}:${s.v}:${s.x}:${s.y}`, y: s.y, kind: 'gi', img: sized(key, img, m, [ROLE.GLOW]), gx: s.x - (m >> 1), top: s.y - m + 1, z: s.z, glow: true });
   }
-  for (const s of buildingSlots(g, model, v.civs)) {
+  for (const s of buildingSlots(g, model, v, { memo, span, rowOf, scaleAt })) { // 町の場所と絵は town.js
     const sc = scaleAt(s.z), m = Math.max(8, Math.round(64 * sc * 1.3)), lift = s.float ? Math.round((30 + Math.sin(t * 0.7 + s.i) * 2) * sc) : 0;
-    const base = s.ruin ? overgrown(s.key, s.bd.img, s.ruin) : s.bd.img, key = s.ruin ? `ov:${s.key}:${Math.round(s.ruin * 4)}` : s.key;
+    const base = s.ruin ? overgrown(s.key, s.bd.img, s.ruin, memo) : s.bd.img, key = s.ruin ? `ov:${s.key}:${Math.round(s.ruin * 4)}` : s.key;
     const drift = s.nomad ? Math.round(Math.sin(t * 0.05 + s.i * 1.7) * 18 * sc) : 0; // さすらう町は、ゆっくり動きつづける
-    list.push({ pid: `bd:${s.cid}:${s.i}`, y: s.y, kind: 'bd', img: sized(key, base, m, [B_ROLE.WIN, ROLE.GLOW]), gx: s.x + drift, top: s.y - m + 1 - lift, z: s.z, ruin: s.ruin, lift, energy: s.energy });
+    // 深い海の町は 海面の行（s.y）から下が海の中：水の色に少しそめる（明かりが見えるように 0.5 まで）・影なし
+    const top = s.deep ? s.y - Math.round((DEEP_WL * m) / 64) : s.y - m + 1 - lift;
+    list.push({ pid: `bd:${s.cid}:${s.i}`, y: s.y, kind: 'bd', img: sized(key, base, m, [B_ROLE.WIN, ROLE.GLOW, ...CIV_GLOW]), gx: s.x + drift, top, z: s.z, ruin: s.ruin, lift, energy: s.energy, i: s.i, fx: s.ruin ? null : s.bd.img.fx, swim: !!s.deep, wy: s.deep ? s.y : Infinity, wk: s.deep ? 0.5 : 0.85 });
   }
   // 命の跡（ルール版4）：すみか（塚・巣・サンゴ）と、最近ほろびた系統の骨。町のない星でも、命のくらしが景色に残る
   for (const s of traceSlots(g, model, v)) {
@@ -450,11 +396,12 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
   list.sort((a, c) => a.y - c.y); // 奥から順に
   const wcol = model.water.col.map((c, j) => c * (L.amb[j] + L.key[j] * 0.6));
   for (const s of list) {
-    const glowRoles = s.kind === 'bd' ? (L.night + L.twi * 0.5 > 0.35 && !s.ruin ? [B_ROLE.WIN, ROLE.GLOW] : [ROLE.GLOW]) : s.glow || s.kind === 'cr' ? [ROLE.GLOW, ROLE.EYE] : [];
+    const glowRoles = s.kind === 'bd' ? (L.night + L.twi * 0.5 > 0.35 && !s.ruin ? [B_ROLE.WIN, ROLE.GLOW, ...CIV_GLOW] : [ROLE.GLOW, ...CIV_GLOW]) : s.glow || s.kind === 'cr' ? [ROLE.GLOW, ROLE.EYE] : []; // 胞子と海の中の明かりは昼も光る
     const pal = litPalette(s.img.palette, L, hz(s.z), glowRoles, s.ruin), x = cam.x(s.gx, s.z);
     if (s.kind === 'bd' && !s.ruin && ENERGY_COL[s.energy] && glowRoles.includes(B_ROLE.WIN)) pal[B_ROLE.WIN] = ENERGY_COL[s.energy]; // 夜の窓の明かりは、エネルギーの道の色
     if (!s.fly && !s.swim) castShadow(b, vm, s.img, x, s.top + (s.lift || 0), L, s.flip, !!s.lift, s.fade ?? 1);
-    blit(b, s.img, pal, x, s.top, s.flip, L, !s.ruin, s.wy, wcol, s.fade ?? 1);
+    blit(b, s.img, pal, x, s.top, s.flip, L, !s.ruin, s.wy, wcol, s.fade ?? 1, s.wk);
+    if (s.fx) townFx(b, s, x, t, L, info); // 胞子・泡（town.js）
     s.sx = x;
     if (glowRoles.length && info.lights.length < 50) collectGlow(s, x, glowRoles, L, info);
   }

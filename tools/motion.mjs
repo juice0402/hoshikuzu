@@ -11,7 +11,7 @@ const root = new URL('..', import.meta.url).pathname, secs = Number(process.argv
 const { SCENES, grow } = await import(join(root, 'src/debug/scenes.js'));
 const { chromium } = createRequire(join(execSync('npm root -g').toString().trim(), 'x'))('playwright');
 const T = { '.html': 'text/html', '.js': 'text/javascript', '.woff2': 'font/woff2' };
-const server = createServer(async (req, res) => { try { const p = join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname)); res.writeHead(200, { 'content-type': T[extname(p)] || 'application/octet-stream' }); res.end(await readFile(p)); } catch { res.writeHead(404); res.end(); } }).listen(0);
+const server = createServer(async (req, res) => { try { const p = join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname)); const body = await readFile(p); res.writeHead(200, { 'content-type': T[extname(p)] || 'application/octet-stream' }); res.end(body); } catch { res.writeHead(404); res.end(); } }).listen(0);
 const url = `http://127.0.0.1:${server.address().port}/index.html`;
 const browser = await chromium.launch();
 const hook = () => import('./src/view/land/things.js').then((m) => {
