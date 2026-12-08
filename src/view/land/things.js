@@ -183,7 +183,7 @@ function strataSlots(g, model, v) {
   return memo(`ss:${g.key}:${sig}`, () => {
     const r = makeRng('land-strata', model.fixed.terrainSeed);
     for (let tries = 0; tries < 40; tries++) {
-      const z = 0.5 + 0.3 * r.next(), y = rowOf(g, z), x = r.int(10, g.W - 11);
+      const z = 0.3 + 0.22 * r.next(), y = rowOf(g, z), side = r.chance(0.5), x = side ? r.int(10, Math.round(g.W * 0.22)) : r.int(Math.round(g.W * 0.78), g.W - 11); // 町や生き物のじゃまにならないよう、左右のはしの奥に
       if (g.mask[y * g.W + x] === K.GROUND && g.mask[y * g.W + x - 6] === K.GROUND && g.mask[y * g.W + x + 6] === K.GROUND) return [{ x, y, z, layers: L, seed: `${model.fixed.terrainSeed}:strata:${sig}` }];
     }
     return [];
@@ -306,7 +306,7 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
   }
   for (const s of strataSlots(g, model, v)) {
     const key = `stimg:${s.seed}`, img = memo(key, () => drawStrata(s.seed, s.layers, { stone: model.terrain.stone, soil: model.ground.soil }));
-    const m = Math.max(10, Math.round(S_SIZE * scaleAt(s.z) * 1.6));
+    const m = Math.max(10, Math.round(S_SIZE * scaleAt(s.z) * 1.3));
     list.push({ y: s.y, kind: 'tr', img: sized(key, img, m, [S_ROLE.FOSSIL]), gx: s.x - (m >> 1), top: s.y - m + 1, z: s.z });
   }
   vehicles(list, g, v, t);
@@ -394,7 +394,7 @@ function vehicles(list, g, v, t) {
     const sky = q.kind === 'balloon' || q.kind === 'airship', wet = q.kind === 'boat' || q.kind === 'sub';
     let z = sky ? 0.35 + ((j * 0.13) % 0.3) : 0.45 + ((j * 0.37) % 0.4), sp = null, m = 0;
     for (const dz of sky ? [0] : [0, 0.08, -0.08, 0.16, -0.16, 0.24]) {
-      const z2 = Math.min(1, Math.max(0.3, z + dz)), m2 = Math.max(8, Math.round(V_W * scaleAt(z2) * 1.1));
+      const z2 = Math.min(1, Math.max(0.3, z + dz)), m2 = Math.max(10, Math.round(V_W * scaleAt(z2) * 1.4));
       const s2 = sky ? [0, g.W - m2] : walkSpan(g, rowOf(g, z2), wet ? [K.WATER] : [K.GROUND], null, m2);
       if (s2 && s2[1] - s2[0] >= m2 * 2) { z = z2; sp = s2; m = m2; break; }
     }
