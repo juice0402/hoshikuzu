@@ -1,5 +1,5 @@
 // 生き物の体型ごとの描き方（creature.js から呼ぶ）。どの体型も同じ小さな道具で描く
-// 各体型は c = { g, dna, d（器官の大きさ）, p（こまの動き） } を受けて { eye: [x, y, r], area } を返す
+// 各体型は c = { g, dna, d（器官の大きさ）, p（こまの動き） } を受けて { eye: [x, y, r], area, sprout（葉の生えぎわ5つ・使う順） } を返す
 // p は動きだけを持つ。部品の形は DNA だけで決まる（こまが変わっても同じ形の部品）
 import { makeRng, clamp } from '../core/rng.js';
 import { ROLE } from './palette.js';
@@ -154,6 +154,9 @@ function fitHorn(o, rx, ry, room) {
   return { o: h, up };
 }
 
+// 葉（光合成）の生えぎわ：だ円の上のふち（t は -1〜1 の横の位置）から1ピクセル内がわ。[x, y, 向き（度・-90 が真上）]
+const rim = (x, y, rx, ry, t, deg) => [x + t * rx, y - ry * Math.sqrt(1 - t * t) + 1, deg];
+
 // 2本ずつ扇形に広がる翼（二足・結晶）
 function fanWings(g, x, y, wing) {
   for (let i = 0; i < wing; i++) { line(g, x - 2, y, x - 2 - i, y - wing + i, A); line(g, x + 2, y, x + 2 + i, y - wing + i, A); }
@@ -185,7 +188,8 @@ function biped({ g, d, p }) {
   if (d.wing) fanWings(g, x, by - 2, Math.min(d.wing, by0 - 4));
   const hy = by - ry - R(hry) + 1;
   headStack(g, x, hy, hrx, hry, o);
-  return { eye: [x, hy, hrx], area: [x - bw, by - ry, x + bw, by + ry] };
+  const sprout = [[x - 1, hy - hry + 1, -115], [x + 1, hy - hry + 1, -65], rim(x, by, bw * 0.75, ry, -0.65, -140), rim(x, by, bw * 0.75, ry, 0.65, -40), [x, hy - hry + 1, -90]];
+  return { eye: [x, hy, hrx], area: [x - bw, by - ry, x + bw, by + ry], sprout };
 }
 
 // ---- 四足（横向き・頭は右）：歩く＝対角の脚を前後に・胴が1ピクセル上下 ----
@@ -213,7 +217,8 @@ function quad({ g, dna, d, p }) {
     line(g, cxx + rx * 0.5, cy - ry + 1, cx(cxx + rx * 0.5 + d.arm), cy - ry - d.arm + 2, M);
     if (d.arms4) line(g, cxx + rx * 0.15, cy - ry + 1, cx(cxx + rx * 0.15 + d.arm * 0.8), cy - ry - R(d.arm * 0.8) + 2, M);
   }
-  return { eye: [hx, hy, Math.min(hrx, d.hr)], area: [cxx - rx, cy - ry, cxx + rx, cy + ry] };
+  const sprout = [rim(cxx, cy, rx, ry, -0.4, -120), rim(cxx, cy, rx, ry, 0.1, -95), rim(cxx, cy, rx, ry, -0.75, -150), rim(cxx, cy, rx, ry, 0.5, -75), [hx, hy - hry + 1, -95]];
+  return { eye: [hx, hy, Math.min(hrx, d.hr)], area: [cxx - rx, cy - ry, cxx + rx, cy + ry], sprout };
 }
 
 // ---- 軟体（地面をはう）：はう＝つぶれて横に広がる → 縦にのびる ----
@@ -232,7 +237,8 @@ function blob({ g, dna, d, p }) {
     poly(g, [[x + s * (rx - 1), fy - 1], [x + s * (rx - 1), fy + 1], [cx(x + s * (rx + d.fin)), fy + 1 - R(d.fin * 0.6)]], A);
   }
   headStack(g, x, cy, rx, ry, { horn: d.horn, crest: d.crest });
-  return { eye: [x, cy - R(ry / 3), 3], area: [x - rx, cy - ry, x + rx, cy + ry] };
+  const sprout = [rim(x, cy, rx, ry, -0.3, -115), rim(x, cy, rx, ry, 0.3, -65), rim(x, cy, rx, ry, 0, -90), rim(x, cy, rx, ry, -0.65, -145), rim(x, cy, rx, ry, 0.65, -35)];
+  return { eye: [x, cy - R(ry / 3), 3], area: [x - rx, cy - ry, x + rx, cy + ry], sprout };
 }
 
 // ---- 浮遊（地面につかない）：ただよう＝上下にゆれる・触手の先がゆれる・翼が開閉 ----
@@ -259,7 +265,8 @@ function floater({ g, dna, d, p }) {
   }
   if (tail >= 2) line(g, 16, cy + ryi - 1, 16 + tail * 0.4 + p.sway, cy + ryi + tail, M);
   headStack(g, 16, cy, rx, ry, o);
-  return { eye: [16, cy - R(ry / 3), 3], area: [16 - rx, cy - ry, 16 + rx, cy + ry] };
+  const sprout = [rim(16, cy, rx, ry, -0.3, -115), rim(16, cy, rx, ry, 0.3, -65), rim(16, cy, rx, ry, 0, -90), rim(16, cy, rx, ry, -0.65, -145), rim(16, cy, rx, ry, 0.65, -35)];
+  return { eye: [16, cy - R(ry / 3), 3], area: [16 - rx, cy - ry, 16 + rx, cy + ry], sprout };
 }
 
 // ---- 植物状：根（動かない）・茎の胴・頭は花や葉のかたまり・葉っぱの腕。ゆれる＝上だけ左右へ ----
@@ -283,7 +290,9 @@ function plantoid({ g, dna, d, p }) {
   }
   if (d.fin) for (const s of [-1, 1]) poly(g, [[tx, neck - 1], [tx + s * R(hrx * 0.7), neck - 1], [cx(tx + s * (R(hrx * 0.4) + d.fin)), Math.min(GROUND - 1, neck + R(d.fin * 0.6))]], A);
   headStack(g, tx, hy, hrx, hry, o);
-  return { eye: [tx, hy, hrx * 0.8], area: [tx - hrx, hy - hry, tx + hrx, hy + hry] };
+  const sy = R(neck + (GROUND - neck) * 0.25); // 茎の上のほう
+  const sprout = [[tx - 1, hy - hry + 1, -115], [tx + 1, hy - hry + 1, -65], [tx, hy - hry + 1, -90], [stemX(sy), sy, -160], [stemX(sy), sy, -20]];
+  return { eye: [tx, hy, hrx * 0.8], area: [tx - hrx, hy - hry, tx + hrx, hy + hry], sprout };
 }
 
 // ---- 結晶状：角ばった胴・とがった突起・GLOW の芯。またたく＝芯の光だけが変わる ----
@@ -331,7 +340,9 @@ function crystal({ g, dna, d, p }) {
   // 芯：こまで大きさと明るさが変わる（1 → 2 → 1 → 0）
   const cy = GROUND - R(h * 0.33) - 1, r = p.glow === 2 ? 2 : 1;
   for (let dy = -r; dy <= r; dy++) for (let dx = Math.abs(dy) - r; dx <= r - Math.abs(dy); dx++) put(g, x + dx, cy + dy, p.glow === 0 && (dx || dy) ? A : GL);
-  return { eye: [x, GROUND - R(h * 0.72), Math.max(2, m * 0.6)], area: [x - m, gt, x + m, GROUND] };
+  const sh = Math.max(1, R(half(gs)) - 1); // 肩
+  const sprout = [[x - 1, gt + 2, -112], [x + 1, gt + 2, -68], [x - sh, gs + 1, -145], [x + sh, gs + 1, -35], [x, gt + 1, -90]];
+  return { eye: [x, GROUND - R(h * 0.72), Math.max(2, m * 0.6)], area: [x - m, gt, x + m, GROUND], sprout };
 }
 
 export const PLANS = { biped, quad, blob, floater, plantoid, crystal };

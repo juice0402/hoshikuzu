@@ -3,6 +3,7 @@ import { randomDNA, mutate, drawCreature, inspect, SIZE, FRAMES, motionOf, BODY_
 import { makeCulture, randomBuilding, drawBuilding, B_SIZE, FUNCTIONS } from '../src/art/building.js';
 import { randomPlant, drawPlant, P_SIZE, PLANT_FORMS } from '../src/art/plant.js';
 import { inspectPixels } from '../src/art/raster.js';
+import { drawStrata, S_SIZE } from '../src/art/traces.js';
 
 const $ = (id) => document.getElementById(id);
 const scale = () => Number($('scale').value);
@@ -106,6 +107,20 @@ function runMotion() {
     }
     box.append(h, row);
   }
+  // 光合成（leaf）と警告色（warn）：同じ子に、新しいキーだけ足したもの
+  const h = document.createElement('h3');
+  h.textContent = '光合成（葉・光る膜）と警告色：もと／leaf 0.5／leaf 1／warn 0.6／warn 1／両方';
+  const row = document.createElement('div');
+  row.className = 'grid';
+  for (const plan of BODY_PLANS) for (const add of [{}, { leaf: 0.5 }, { leaf: 1 }, { warn: 0.6 }, { warn: 1 }, { leaf: 0.8, warn: 0.9 }]) {
+    const base = byPlan[plan][0];
+    if (!base) continue;
+    const dna = { ...base, ...add }, { pixels, palette } = drawCreature(dna, 0);
+    const el = cell(Object.entries(add).map(([k, v]) => `${k}${v}`).join(' ') || jp(plan), pixels, palette, SIZE * scale(), inspect(pixels).ok);
+    anim.push({ kind: 'creature', dna, canvas: el.querySelector('canvas'), cell: el });
+    row.append(el);
+  }
+  box.append(h, row);
 }
 
 // ---- 建物（4つの文明 × 役目ごと）----
@@ -137,7 +152,8 @@ function runPlants() {
   box.textContent = '';
   bad.plant = 0;
   const px = P_SIZE * scale() * 2;
-  const rows = [['形ごと', {}], ['赤い惑星', { hue: 10 }], ['青い惑星', { hue: 200 }], ['紫の惑星', { hue: 280 }]];
+  const rows = [['形ごと', {}], ['赤い惑星', { hue: 10 }], ['青い惑星', { hue: 200 }], ['紫の惑星', { hue: 280 }],
+    ['とげ（evo.thorn 0.9）', { evo: { thorn: 0.9 } }], ['毒（evo.toxin 0.9）', { evo: { toxin: 0.9 } }], ['背の高さ（evo.tall 0.9）', { evo: { tall: 0.9 } }], ['ぜんぶ 0.7', { evo: { thorn: 0.7, toxin: 0.7, tall: 0.7 } }]];
   for (const [title, env] of rows) {
     const h = document.createElement('h3');
     h.textContent = title;
@@ -154,6 +170,18 @@ function runPlants() {
     }
     box.append(h, row);
   }
+  // 地層の崖と化石（48×48）：層の数 2〜6
+  const h = document.createElement('h3');
+  h.textContent = '地層と化石（48×48・古い層ほど下）';
+  const row = document.createElement('div');
+  row.className = 'grid';
+  const plans = ['blob', 'quad', 'plantoid', 'biped', 'floater', 'crystal'];
+  for (let n = 2; n <= 6; n++) {
+    const layers = Array.from({ length: n }, (_, i) => ({ plan: plans[(i + n) % 6], hue: (i * 67 + n * 30) % 360, size: ((i + n) % 4) / 3, n: 1 + ((i + n) % 3) }));
+    const { pixels, palette } = drawStrata(`${seedBase()}-st${n}`, layers, { stone: [132, 124, 114], soil: [116, 86, 60] });
+    row.append(cell(`${n}層`, pixels, palette, S_SIZE * scale(), inspectPixels(pixels).islands === 1));
+  }
+  box.append(h, row);
   void PLANT_FORMS;
 }
 
