@@ -190,8 +190,8 @@
 
   /* 生き物のホログラム（12/9）：窓の生き物をタップすると、床の投影機から うすい水色の光の板が立ち上がる。
      名前と生態の箇条書き（数字なし・1行ずつ。長い行は字を小さく）。板の上は窓に少しかかる（手前に出している感じ）・
-     右下のボタンにもかかってよい（さわれるのはボタン）。ぼかし（backdrop-filter）は使わない。--win-b＝窓の下のはし（main.js） */
-  #holo { position: fixed; left: 10px; right: 10px; top: calc(var(--win-b, 70vh) - 46px); bottom: calc(var(--dock-b) - 12px);
+     はばは長い名前が入るくらい（右のはしまでは行かない・右下のボタンにはかかってよい。さわれるのはボタン）。ぼかし（backdrop-filter）は使わない。--win-b＝窓の下のはし（main.js） */
+  #holo { position: fixed; left: 10px; width: min(300px, calc(100vw - 20px)); top: calc(var(--win-b, 70vh) - 46px); bottom: calc(var(--dock-b) - 12px);
     display: flex; flex-direction: column; align-items: stretch;
     pointer-events: none; color: #dcfbff; font: normal 14px/1.6 'Stick Hoshi', 'Hiragino Sans', system-ui, sans-serif; font-synthesis: none; letter-spacing: .05em;
     opacity: 0; transform-origin: 50% 100%; transform: scaleY(.03); transition: opacity .25s linear, transform .3s cubic-bezier(.6, 0, .9, .4); }
