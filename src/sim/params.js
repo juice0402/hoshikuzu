@@ -87,7 +87,7 @@ export const COEF = {
   civTrade: 0.001, // となりの地域の町どうしの交易で、知識が伝わる速さ
   // 地形（ルール版6）：何 tick ごとに変わるか・火山・隆起の帯の速さと動く周期・侵食と堆積・サンゴの島
   terraEvery: 600, terraVolcano: 0.004, terraUplift: 0.0015, terraCycle: 40000, terraErode: 0.02, terraReef: 0.004,
-  maxTechs: 60, // 1つの町が持つ発明の数（処理の上限。古い物は記録へ）
+  maxTechs: 40, ruinTechs: 12, // 1つの町が持つ発明の数（処理の上限。古い物は記録へ）・遺跡に残す発明の数（再発見のたね）
 };
 
 // 地域（ルール版5）：面積・気温・湿り気は景色の地図から（src/sim/geo.js）。kind：land 陸・coast 岸（水と陸のあいだ）・sea 浅い海・deep 深い海・rare めったに出ない地形

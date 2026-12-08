@@ -86,7 +86,7 @@ test('発明：困りごと×材料×エネルギー×作り方で生まれ、�
   assert.ok(techLevelOf(c) > 6, `段が6をこえる（${techLevelOf(c)}）`);
   assert.ok(new Set(c.techs.map((x) => x.fn)).size >= 6, 'いろいろなはたらき');
   const mats = materialsOf(s, c, L);
-  for (const x of c.techs.filter((x) => !x.from.length)) assert.ok(mats.includes(x.mat) || ['metal', 'glass'].includes(x.mat), `まわりにある材料（${x.mat}）`);
+  for (const x of c.techs.filter((x) => !x.n)) assert.ok(mats.includes(x.mat) || ['metal', 'glass'].includes(x.mat), `まわりにある材料（${x.mat}）`);
   const f = fuseTech(s, c, d);
   assert.ok(f && f.fused && f.lv > 1, 'ふたつの町の技術がまざる');
   const e = techEffects(c);

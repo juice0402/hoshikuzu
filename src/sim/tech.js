@@ -99,7 +99,7 @@ export function tryInvent(s, c, L, ctx) {
   if (r.next() > ok || c.knowledge < 2 * level * level) return null;
   const sig = `${fn}:${mat}:${en}:${how}:${parts.map((x) => x.fn).sort().join('+')}`;
   if (techs.some((x) => x.sig === sig)) return null;
-  return { id: `${c.id}.${(c.nextTech = (c.nextTech || 0) + 1)}`, fn, mat, en, how, lv: level, from: parts.map((x) => x.sig), sig, t: s.tick };
+  return { id: `${c.id}.${(c.nextTech = (c.nextTech || 0) + 1)}`, fn, mat, en, how, lv: level, n: parts.length, sig, t: s.tick }; // 部品は sig の中に（セーブを小さく）
 }
 
 // 2つの町の技術から、まざった発明（融合）を1つ（まざった町・交易の町）
@@ -109,7 +109,7 @@ export function fuseTech(s, a, b) {
   const x = r.pick(A), y = r.pick(B), fn = r.chance(0.5) ? x.fn : y.fn, lv = 1 + Math.max(x.lv, y.lv);
   const sig = `${fn}:${x.mat}:${y.en}:mix:${[x.fn, y.fn].sort().join('+')}`;
   if (A.some((t) => t.sig === sig)) return null;
-  return { id: `${a.id}.${(a.nextTech = (a.nextTech || 0) + 1)}`, fn, mat: x.mat, en: y.en, how: 'mix', lv, from: [x.sig, y.sig], sig, t: s.tick, fused: true };
+  return { id: `${a.id}.${(a.nextTech = (a.nextTech || 0) + 1)}`, fn, mat: x.mat, en: y.en, how: 'mix', lv, n: 2, sig, t: s.tick, fused: true };
 }
 
 // 技術の効きめ（はたらきの数で、少しずつ・上がりきらない）

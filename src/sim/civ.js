@@ -25,9 +25,9 @@ export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick
     const swarm = L.genome.cooperation * clamp(Math.log10(pop + 1) / 4, 0, 1);
     const smart = t.sapience >= COEF.civSapience || swarm >= COEF.civSwarm;
     const ready = !has && t.manipulation >= (t.sapience >= COEF.civSapience ? 0.25 : 0.12) && smart && pop >= COEF.civPopulation;
-    s.civProgress[L.id] = ready ? (s.civProgress[L.id] || 0) + k : 0;
+    if (ready) s.civProgress[L.id] = (s.civProgress[L.id] || 0) + k; else delete s.civProgress[L.id]; // 0 の系統は記録しない（セーブがふくらまない）
     if (s.civProgress[L.id] >= COEF.civTicks) {
-      s.civProgress[L.id] = 0;
+      delete s.civProgress[L.id];
       foundCiv(s, L, t, d);
     }
   }
@@ -85,7 +85,7 @@ export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick
       const near = s.civs.filter((o) => o.state === 'ruin' && (o.home === c.home || (NEIGHBORS[c.home] || []).includes(o.home)) && [...(o.techs || []), ...(o.lost || [])].length);
       if (near.length) {
         const o = r.pick(near), pool = [...(o.techs || []), ...(o.lost || [])].filter((x) => !c.techs.some((y) => y.sig === x.sig));
-        if (pool.length) { const x = r.pick(pool); c.techs.push({ ...x, id: `${c.id}.${(c.nextTech = (c.nextTech || 0) + 1)}`, from: [x.sig], got: o.id, t: s.tick }); addEvent(s, 'rediscover', c.id, { from: o.id, fn: x.fn, lv: x.lv }, !s.history.some((e) => e.type === 'rediscover')); }
+        if (pool.length) { const x = r.pick(pool); c.techs.push({ ...x, id: `${c.id}.${(c.nextTech = (c.nextTech || 0) + 1)}`, got: o.id, t: s.tick }); addEvent(s, 'rediscover', c.id, { from: o.id, fn: x.fn, lv: x.lv }, !s.history.some((e) => e.type === 'rediscover')); }
       }
     }
     // 町のあった土地（ルール版6）：町が大きく技術が進むほど、その地域の土地が変わる（あとまで残り、ゆっくりもどる）
@@ -137,11 +137,14 @@ export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick
 function shareTech(r, hi, lo, chance) {
   if (!hi.techs?.length || !r.chance(Math.min(1, chance))) return;
   const x = r.pick(hi.techs);
-  if (!(lo.techs || (lo.techs = [])).some((t) => t.sig === x.sig)) lo.techs.push({ ...x, id: `${lo.id}.${(lo.nextTech = (lo.nextTech || 0) + 1)}`, from: [x.sig], got: hi.id });
+  if (!(lo.techs || (lo.techs = [])).some((t) => t.sig === x.sig)) lo.techs.push({ ...x, id: `${lo.id}.${(lo.nextTech = (lo.nextTech || 0) + 1)}`, got: hi.id });
 }
 
 // 遺跡が多すぎるときは、古い物から「受けつがれる知識」にまとめる（記録の上限・世界の可能性はせばめない）
 export function compactRuins(s) {
+  // ルール版6：記録の上限（セーブが長い時間でふくらまない）。いない町どうしの出会いの記録・0 の町の進みを消す・遺跡の発明は少しだけ残す
+  if (s.civMet && s.tick % 600 === 0) { const ids = new Set(s.civs.map((c) => c.id)); for (const k of Object.keys(s.civMet)) { const [a, b] = k.split(':')[0].split('-'); if (!ids.has(a) || !ids.has(b)) delete s.civMet[k]; } }
+  for (const c of s.civs) if (c.state === 'ruin' && c.techs && (c.techs.length + (c.lost?.length || 0)) > COEF.ruinTechs) { const all = [...c.techs, ...(c.lost || [])].sort((a, b) => b.lv - a.lv); c.techs = all.slice(0, COEF.ruinTechs); c.lost = []; }
   const ruins = s.civs.filter((c) => c.state === 'ruin');
   if (ruins.length <= COEF.maxRuins) return;
   const drop = new Set(ruins.slice(0, ruins.length - COEF.maxRuins).map((c) => c.id));
