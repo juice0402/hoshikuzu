@@ -92,6 +92,7 @@ function floraSlots(g, model) {
     if (G.vegNear < 0.03 && !G.crystals) return out;
     const forms = pickForms(model.biome, 6, r);
     if (model.rare === 'mushroomValley') { forms[0] = 'mushroom'; forms[3] = 'glowbulb'; } // 谷の足もとにもキノコ
+    if (G.fungi) forms[2] = 'mushroom'; // 枯れた物の多い所（ルール版6）：分解するキノコがまじる
     const species = forms.map((form, k) => randomPlant(`${model.fixed.floraSeed}-${k}`, { ...model.flora, form }));
     const n = Math.round(G.vegNear * 46) + 3 + Math.round(G.crystals * 5);
     for (let tries = 0; tries < n * 6 && out.length < n; tries++) {
@@ -309,6 +310,8 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
   if (hunter) picks.push(hunter);
   const rest = here.filter((l) => !picks.includes(l));
   if (rest.length) picks.push(rest[Math.floor(t / 40) % rest.length]);
+  // めったに見えない命（ルール版6）：3分に1度、25秒だけ、星でいちばん少ない系統のどれかが窓にあらわれる
+  if (t % 180 < 25) { const rares = v.lineages.filter((l) => !picks.includes(l) && !riders.includes(l) && l.pop >= 1).sort((a, c) => a.pop - c.pop || (a.id < c.id ? -1 : 1)); if (rares.length) picks.push(rares[Math.floor(t / 180) % Math.min(3, rares.length)]); }
   let count = 0;
   for (const l of picks) {
     const herd = l.traits.meat < 0.3 && (l.genome?.cooperation ?? 0) > 0.35, n = Math.max(1, Math.min(herd ? 4 : 3, Math.round(Math.log10(local(l) + 1)) + (herd ? 1 : 0)));

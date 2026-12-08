@@ -22,7 +22,7 @@ export function eventText(ev) {
   switch (ev.type) {
     case 'planet': return `${g.name}が生まれた`;
     case 'life': return g.deep ? '深い海の熱いわき水のそばで、はじめての命が生まれた' : '海に、はじめての命が生まれた';
-    case 'revival': return 'ふたたび、命が生まれた';
+    case 'revival': return g.ancient ? 'ふたたび、地層にねむる古い命ににた命が生まれた' : 'ふたたび、命が生まれた';
     case 'speciation': return `${g.parent}から、${g.plan ? `${g.plan}の` : ''}新しい系統 ${ev.target} が分かれた`;
     case 'extinct': return `系統 ${ev.target} がいなくなった（${CAUSE[g.cause] || '数がへった'}）`;
     case 'climate': return g.dir > 0 ? '星があたたかくなっていく' : '星がひえていく';
@@ -49,6 +49,9 @@ export function eventText(ev) {
     case 'takeover': return `系統 ${g.parent} が、系統 ${g.host} の体をのっとった`;
     case 'invent': return `町 ${ev.target} が発明した（${g.fn}・${g.mat}・${g.en}・${g.lv} 段）`;
     case 'fuseTech': return `町 ${ev.target} が、ふたつの技術をまぜて発明した（${g.fn}・${g.lv} 段）`;
+    case 'uplift': return '大地がもりあがり、山がそだった';
+    case 'island': return '浅い海に、サンゴの島があらわれた';
+    case 'rediscover': return `町 ${ev.target} が、遺跡から古い技術を見つけた`;
     case 'migrate': return `町 ${ev.target} が、すむ場所をうつした`;
     case 'trade': return `町 ${ev.target} と町 ${g.other} が、品物をやりとりしはじめた`;
     case 'thorns': return 'とげのある草が広がった';

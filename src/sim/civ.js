@@ -80,6 +80,17 @@ export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick
     p.pollution += COEF.pollutionRate * Math.min(6, lv) * (pop / 1000) * dirty * k;
     if (eff.clean) p.pollution *= (1 - eff.clean) ** k; // きれいにする発明
     s.civBoost = s.civBoost || {}; s.civBoost[L.id] = eff.births; // 町の系統はふえやすい（world.js の出生）
+    // 歴史の継承（ルール版6）：同じ場所かとなりの遺跡から、古い発明を再発見する（調べる発明があると見つけやすい）
+    if (r.chance(Math.min(1, 0.0015 * k * (1 + eff.rediscover)))) {
+      const near = s.civs.filter((o) => o.state === 'ruin' && (o.home === c.home || (NEIGHBORS[c.home] || []).includes(o.home)) && [...(o.techs || []), ...(o.lost || [])].length);
+      if (near.length) {
+        const o = r.pick(near), pool = [...(o.techs || []), ...(o.lost || [])].filter((x) => !c.techs.some((y) => y.sig === x.sig));
+        if (pool.length) { const x = r.pick(pool); c.techs.push({ ...x, id: `${c.id}.${(c.nextTech = (c.nextTech || 0) + 1)}`, from: [x.sig], got: o.id, t: s.tick }); addEvent(s, 'rediscover', c.id, { from: o.id, fn: x.fn, lv: x.lv }, !s.history.some((e) => e.type === 'rediscover')); }
+      }
+    }
+    // 町のあった土地（ルール版6）：町が大きく技術が進むほど、その地域の土地が変わる（あとまで残り、ゆっくりもどる）
+    const hr = p.regions.find((x) => x.id === c.home);
+    if (hr) hr.scar = Math.round(clamp((hr.scar || 0) + 0.0002 * k * Math.min(6, lv + 1) * Math.min(2, pop / 500), 0, 1) * 1e5) / 1e5;
   }
   // 3. 町どうし（同じ地域にいる生きている町の組）：出会い・知識と道が伝わる・争い・まざる
   const alive = s.civs.filter((c) => c.state === 'alive' && c.home);

@@ -3,7 +3,7 @@ import { makeRng, clamp } from '../core/rng.js';
 import { COEF, REGIONS, NEIGHBORS, RULE_VERSION, SCHEMA_VERSION } from './params.js';
 import { relations } from './ecology.js';
 import { firstGenome, mutateGenome, fuseGenome, takeoverGenome, traits, withGenes } from './genome.js';
-import { regionGeo, rollRare, lookMaps, rareBandOf, LAND, COAST } from './geo.js';
+import { regionGeo, rollRare, lookMaps, rareBandOf, LAND, COAST, TW, TH, lowElev } from './geo.js';
 import { updateCivs, compactRuins } from './civ.js';
 import { addEvent, eventText } from './events.js';
 
@@ -127,8 +127,8 @@ function spice(s, p, type) {
   const had = (k) => done.includes(k);
   const r = makeRng('spice', s.seed, s.tick, type, done.length);
   if (type === 'comet') { // 水と、こおった粒（窒素）
-    p.water = r6(clamp(p.water + COEF.spiceWater * r.range(0.85, 1.15), 0, 2));
-    p.nitrogen = r6(p.nitrogen + 0.04);
+    p.water = r3(clamp(p.water + COEF.spiceWater * r.range(0.85, 1.15), 0, 2));
+    p.nitrogen = r3(p.nitrogen + 0.04);
     if (had('volcano')) { const sea = p.regions.find((g) => g.ocean); sea.nutrient = r3(clamp(sea.nutrient + 0.12, 0, 1)); }
   } else if (type === 'impact') { // 月が1つ・山が高くけわしく・熱くなる・軸がゆれる
     const icy = had('comet') && p.water > 0.5;
@@ -136,12 +136,12 @@ function spice(s, p, type) {
     p.moons = [...(p.moons || []), icy ? 'ice' : 'rock'];
     p.mass = r3(Math.min(3, p.mass + 0.04));
     p.rugged = r3(clamp((p.rugged || 0) + 0.25, 0, 1));
-    p.internalHeat = r6(clamp(p.internalHeat + 0.1, 0, 1));
+    p.internalHeat = r3(clamp(p.internalHeat + 0.1, 0, 1));
     p.tilt = r3(clamp((p.tilt || 0) + r.range(-8, 14), 0, 80));
   } else if (type === 'tilt') { // 季節（気候のうねり）が強く・極が夏に照らされる
     p.tilt = r3(clamp((p.tilt || 0) + (had('impact') ? 18 : 12), 0, 80));
   } else if (type === 'volcano') { // 空気がこく・あたたかく・陸がゆたか・山がふえる
-    p.co2 = r6(p.co2 + 0.18);
+    p.co2 = r3(p.co2 + 0.18);
     p.internalHeat = r3(clamp(p.internalHeat + 0.04, 0, 1));
     p.rugged = r3(clamp((p.rugged || 0) + 0.12, 0, 1));
     p.regions.forEach((g) => { if (!g.ocean) g.nutrient = r3(clamp(g.nutrient + 0.08, 0, 1)); });
@@ -170,7 +170,7 @@ export function derive(p) {
   // 地域の広さ（ルール版5）：景色の地図の上で、水の量（こおった海もふくむ）まで海・そのまわりが岸。前の版の星（key なし）は前のまま
   const oceanFrac = clamp(liquidCover + iceCover, 0, 0.95);
   let area, geo = null;
-  if (p.key) { geo = regionGeo(p.key, oceanFrac, p.rare || null); area = geo.area; }
+  if (p.key) { geo = regionGeo(p.key, oceanFrac, p.rare || null, p.terra || null); area = geo.area; }
   else { area = { r3: Math.max(liquidCover, 0.001) }; ['r0', 'r1', 'r2'].forEach((id) => { area[id] = (1 - area.r3) / 3; }); }
   return { gravity, light, atmos, pressure, retention, greenhouse, liquidCover, iceCover, humidity, o2ratio, area, oceanFrac, geo };
 }
@@ -369,12 +369,14 @@ export function step(s, k = 1) {
   const resp = Math.min(p.oxygen, breathers * COEF.respiration * k);
   const loss = per((1 - d.retention) * COEF.atmosLoss);
   const hadO2 = d.o2ratio;
-  p.co2 = r3(Math.max(0, p.co2 + p.internalHeat * COEF.volcanism * k + resp + p.pollution * 0.0004 * k - photo) * (1 - loss));
+  // 岩の風化（ルール版6）：あたたかく、しめった陸ほど二酸化炭素を岩にとじこめる＝気候をゆっくり元にもどす力（小さな差がたまって星がこわれない）
+  const weather = Math.min(p.co2, COEF.weathering * p.co2 * clamp((p.temperature + 10) / 50, 0, 2) * (1 - d.liquidCover) * clamp(d.humidity * 1.5, 0.1, 1) * k);
+  p.co2 = r6(Math.max(0, p.co2 + p.internalHeat * COEF.volcanism * k + resp + p.pollution * 0.0004 * k - photo - weather) * (1 - loss));
   p.oxygen = r6(Math.max(0, p.oxygen + photo - resp - p.oxygen * per(0.0015)) * (1 - loss)); // 岩が酸素を吸う
-  p.nitrogen = r3(p.nitrogen * (1 - per(loss * 0.5)));
-  p.internalHeat = r3(Math.max(0.15, p.internalHeat * (k === 1 ? 0.99997 : 0.99997 ** k)));
+  p.nitrogen = r6(p.nitrogen * (1 - per(loss * 0.5)));
+  p.internalHeat = r6(Math.max(0.15, p.internalHeat * (k === 1 ? 0.99997 : 0.99997 ** k)));
   p.pollution = r6(Math.max(0, p.pollution * (k === 1 ? 0.999 : 0.999 ** k)));
-  p.water = r3(Math.max(0, p.water - (k === 1 ? p.water * (1 - d.retention) * 0.0008 * (p.temperature > 70 ? 3 : 1) : p.water * per((1 - d.retention) * 0.0008 * (p.temperature > 70 ? 3 : 1)))));
+  p.water = r6(Math.max(0, p.water - (k === 1 ? p.water * (1 - d.retention) * 0.0008 * (p.temperature > 70 ? 3 : 1) : p.water * per((1 - d.retention) * 0.0008 * (p.temperature > 70 ? 3 : 1)))));
 
   // 3. 気温（目標へ少しずつ）・地域の気温
   d = derive(p);
@@ -406,6 +408,7 @@ export function step(s, k = 1) {
   });
   const tot0 = Object.fromEntries(p.regions.map((g) => [g.id, alive.reduce((a, L) => a + (L.pops[g.id] || 0), 0)]));
   let cur = FX.map((x) => ({ ...x.P0 })), died = {}, press = {};
+  const hunt0 = Object.fromEntries(p.regions.map((g) => [g.id, FX.reduce((a, x) => a + (x.t.meat >= 0.3 ? (x.P0[g.id] || 0) * x.t.meat : 0), 0)]));
   for (let j = 0; j < sub; j++) {
     // 4. 植物と枯れた物
     const bioPrev = Object.fromEntries(p.regions.map((g) => [g.id, g.plantBiomass]));
@@ -427,10 +430,11 @@ export function step(s, k = 1) {
       const det0 = g.detritus || 0, rot = det0 * COEF.rot * dt, eaten = Math.min(det0, det0 * clamp(dec / cap, 0, 1) * COEF.decompRate * dt);
       g.detritus = r6(clamp(det0 + die * 0.5 + (died[g.id] || 0) * COEF.corpse - rot - eaten, 0, 1));
       const inflow = kind === 'deep' ? 0.0008 + p.internalHeat * 0.0025 : g.ocean ? 0.0015 + 0.0004 * (p.moons?.length || 0) : kind === 'coast' ? 0.001 : kind === 'rare' && p.rare === 'mushroomValley' ? 0.0016 : 0.0006; // 深い海は底の熱から・衝突でできた月の潮が海をまぜる
-      g.nutrient = r6(clamp(g.nutrient - grow * 0.5 + die * 0.1 + rot + eaten * 0.8 + (p.internalHeat * 0.0012 + inflow + build * COEF.builderNutrient) * dt, 0, 1));
+      g.nutrient = r6(clamp(g.nutrient - grow * 0.5 + die * 0.1 + rot + eaten * 0.8 + (p.internalHeat * 0.0012 + inflow + build * COEF.builderNutrient + (g.scar || 0) * 0.0004) * dt, 0, 1)); // 町のあった土地は、耕された土のように栄養が多い
     }
     // 5. 個体群（前の刻みの値を読み、次へ書く＝処理の順で結果が変わらない）
     const regTot = Object.fromEntries(p.regions.map((g) => [g.id, cur.reduce((a, P) => a + (P[g.id] || 0), 0)]));
+    const hunt = Object.fromEntries(p.regions.map((g) => [g.id, cur.reduce((a, P, i) => a + (FX[i].t.meat >= 0.3 ? (P[g.id] || 0) * FX[i].t.meat : 0), 0)])); // かる側の数（かられる数は、かる側の数にも合わせる）
     const next = cur.map((P) => ({ ...P }));
     died = {};
     FX.forEach((x, i) => {
@@ -440,11 +444,12 @@ export function step(s, k = 1) {
       for (const reg of p.regions) {
         const P = Pn[reg.id] || 0;
         if (P <= 0) continue;
-        const f = fit[reg.id].v, rel = P0[reg.id] > 0 ? P / P0[reg.id] : 0; // 関係の数は、そのときの数に合わせる
-        const births = P * g.birthRate * f * roomOf(reg) * cost * (0.9 + 0.2 * g.cooperation) * eco.symB[L.id][reg.id] * (1 + (s.civBoost?.[L.id] || 0)); // 町の発明（食べ物・育てる・すみか・治す）でふえやすい
+        const f = fit[reg.id].v, rel = P0[reg.id] > 0 ? P / P0[reg.id] : 0, hr = hunt0[reg.id] > 0 ? hunt[reg.id] / hunt0[reg.id] : 1; // 関係の数は、そのときの数に合わせる
+        const scar = (reg.scar || 0) * (g.cooperation * 0.5 + t.builder * 0.5 - 0.25); // 町のあった土地は、むれる命・すみかを作る命にくらしやすく、ほかには少しくらしにくい
+        const births = P * g.birthRate * f * roomOf(reg) * cost * (0.9 + 0.2 * g.cooperation) * eco.symB[L.id][reg.id] * (1 + (s.civBoost?.[L.id] || 0)) * (1 + scar * 0.6); // 町の発明（食べ物・育てる・すみか・治す）でふえやすい
         const shock = clamp((Math.abs(reg.temperature - prevRegT[reg.id]) / k) * COEF.shockDeath, 0, 0.5);
         const poison = (reg.toxin || 0) * COEF.plantToxin * (1 - t.meat) * (1 - t.toxin) * clamp(reg.plantBiomass * 3, 0, 1); // 毒の草：毒に強い体（毒をもつ系統）は平気
-        const deaths = P * (COEF.baseDeath + COEF.misfitDeath * (1 - f) ** 2 + shock + poison) + (eco.kill[L.id][reg.id] + eco.hurt[L.id][reg.id] + eco.symD[L.id][reg.id]) * rel;
+        const deaths = P * (COEF.baseDeath + COEF.misfitDeath * (1 - f) ** 2 + shock + poison) + (eco.kill[L.id][reg.id] * hr + eco.hurt[L.id][reg.id] + eco.symD[L.id][reg.id]) * rel;
         next[i][reg.id] = (next[i][reg.id] || 0) + (births - deaths) * dt;
         died[reg.id] = (died[reg.id] || 0) + deaths * dt;
         if (t.mobility > 0.2) {
@@ -459,6 +464,7 @@ export function step(s, k = 1) {
     cur = next;
   }
   for (const g of p.regions) {
+    if (g.scar) g.scar = g.scar < 0.001 ? 0 : Math.round(g.scar * (1 - per(0.00005)) * 1e5) / 1e5; // 町のあった土地は、ゆっくりもとにもどる
     g.plantCenter = r3(g.plantCenter + (g.temperature - g.plantCenter) * per(COEF.plantAdapt));
     if (gens0 > 0 && g.plantBiomass > 0.02) plantEvolve(s, g, press[g.id] || 0, d, gens0);
   }
@@ -544,12 +550,23 @@ export function step(s, k = 1) {
     const sea = p.regions.find((g) => g.id === (deepStart ? 'r7' : 'r3')) || p.regions.find((g) => g.ocean);
     if (d.liquidCover > 0.05 && sea.temperature > -5 && sea.temperature < 75 && sea.nutrient > 0.08 && R.chance(per(COEF.lifeChance))) {
       const first = !s.lineages.length;
-      newLineage(s, firstGenome(`${s.seed}-${s.tick}`, { temperature: sea.temperature, o2ratio: deepStart ? 0 : d.o2ratio }), null, { [sea.id]: 20 });
+      let g0 = firstGenome(`${s.seed}-${s.tick}`, { temperature: sea.temperature, o2ratio: deepStart ? 0 : d.o2ratio }), ancient = false;
+      const rec = [...(s.strata || []), ...(s.eras || [])];
+      if (!first && rec.length && makeRng('ancient', s.seed, s.tick).chance(0.5)) { // 眠っていた命（ルール版6）：ふたたび生まれる命が、地層の古い命の形と色ににる
+        const a = rec[makeRng('ancient-pick', s.seed, s.tick).int(0, rec.length - 1)];
+        g0 = { ...g0, dna: { ...g0.dna, bodyPlan: ['blob', 'floater'].includes(a.plan) ? a.plan : g0.dna.bodyPlan, hue: a.hue ?? g0.dna.hue } };
+        ancient = true;
+      }
+      newLineage(s, g0, null, { [sea.id]: 20 });
       for (const g of p.regions) if (g === sea || g.id === 'r3') g.plantBiomass = Math.max(g.plantBiomass, 0.05); // 光のとどく浅い海には、いつも小さな藻
-      addEvent(s, first ? 'life' : 'revival', 'p0', { deep: !!deepStart }, true);
+      addEvent(s, first ? 'life' : 'revival', 'p0', { deep: !!deepStart, ancient }, true);
       s.phase = s.civs.some((c) => c.state === 'alive') ? 'civ' : 'life';
     }
   }
+
+  // 6.5 地形（ルール版6）：terraEvery tick ごとに、火山・隆起・侵食と堆積・サンゴの島で高さが少しずつ変わる
+  const tUp = Math.floor(s.tick / COEF.terraEvery) - Math.floor((s.tick - k) / COEF.terraEvery);
+  if (tUp > 0 && p.key && (p.formStart == null || p.cooled)) terraform(s, p, d, tUp, alive);
 
   // 7. 文明
   const alive2 = living(s);
@@ -564,6 +581,40 @@ export function step(s, k = 1) {
   const dead = s.lineages.filter((L) => L.extinct);
   if (dead.length > 80) { const old = dead.slice(0, dead.length - 80), drop = new Set(old.map((L) => L.id)); bury(s, old); s.lineages = s.lineages.filter((L) => !drop.has(L.id)); }
   return s;
+}
+
+// 地形の変化（ルール版6）：低い解像度の「変わった分」p.terra.d（TW×TH）を、もとの景色の地図に重ねる（geo.js の terraMaps）
+//   火山：底の熱で、星ごとの熱い点（ゆっくり動く）がもりあがる／隆起：ゆっくり動く帯がもちあがる（底の熱しだい）
+//   侵食と堆積：高い所がけずれて低い所へ（雨の多い星ほど速い）／サンゴの島：浅い海ですみかを作る命が多いと、岸ぎわの海が浅く、やがて陸に
+function terraform(s, p, d, n, alive) {
+  const T = p.terra || (p.terra = { v: 0, d: new Array(TW * TH).fill(0), hot: null });
+  const r = makeRng('terra', s.seed, s.tick), low = lowElev(p.key), D = T.d;
+  if (!T.hot) { const hr = makeRng('terra-hot', p.key); T.hot = Array.from({ length: hr.int(2, 4) }, () => [hr.int(0, TW - 1), hr.int(1, TH - 2)]); }
+  const heat = p.internalHeat, idx = (u, v) => ((v + TH) % TH) * TW + ((u + TW) % TW), add = (u, v, x) => { if (v >= 0 && v < TH) D[idx(u, v)] += x; };
+  for (const h of T.hot) { // 火山
+    const up = COEF.terraVolcano * heat * n * (1 + (p.spices || []).filter((x) => x === 'volcano').length * 0.3);
+    add(h[0], h[1], up); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) add(h[0] + a, h[1] + b, up * 0.4);
+    if (r.chance(Math.min(1, 0.04 * n))) { h[0] = (h[0] + r.int(-1, 1) + TW) % TW; h[1] = Math.max(1, Math.min(TH - 2, h[1] + r.int(-1, 1))); } // 熱い点がゆっくり動く
+  }
+  const ph = s.tick / COEF.terraCycle; // 隆起の帯
+  for (let v = 0; v < TH; v++) for (let u = 0; u < TW; u++) if (Math.sin(((u / TW) * 2 + v / TH * 0.6 + ph) * Math.PI * 2) > 0.92) D[idx(u, v)] += COEF.terraUplift * heat * n;
+  const wet = clamp(d.humidity * 1.5, 0.1, 1), H = D.map((x, i) => x + low[i]), out = D.slice(); // 侵食と堆積（全体の高さの合計は変えない）
+  for (let v = 0; v < TH; v++) for (let u = 0; u < TW; u++) {
+    const i = idx(u, v), nb = [idx(u + 1, v), idx(u - 1, v), ...(v > 0 ? [idx(u, v - 1)] : []), ...(v < TH - 1 ? [idx(u, v + 1)] : [])];
+    const avg = nb.reduce((a, j) => a + H[j], 0) / nb.length;
+    out[i] += (avg - H[i]) * COEF.terraErode * wet * Math.min(4, n);
+  }
+  const reef = alive.reduce((a, L) => a + (L.pops.r3 || 0) * traits(L.genome).builder * (traits(L.genome).aquatic > 0.6 ? 1 : 0), 0);
+  let newLand = false;
+  if (reef > 150) { // サンゴの島：岸ぎわの浅い海（海の高さのすぐ下）がもちあがる
+    const sea = [...low].map((x, i) => x + out[i]).sort((a, b) => a - b)[Math.floor(clamp(d.oceanFrac, 0, 0.95) * (TW * TH - 1))];
+    for (let i = 0; i < TW * TH; i++) { const h = low[i] + out[i]; if (h < sea && h > sea - 0.05 && r.chance(0.3)) { out[i] += COEF.terraReef * Math.min(1, reef / 1000) * n; if (low[i] + out[i] >= sea) newLand = true; } }
+  }
+  for (let i = 0; i < D.length; i++) D[i] = Math.round(clamp(out[i], -0.3, 0.3) * 1e4) / 1e4;
+  T.v++;
+  const seen = s.eco.seen, top = Math.max(...D);
+  if (top > 0.12 && !seen.uplift) { seen.uplift = s.tick; addEvent(s, 'uplift', 'p0', {}, true); }
+  if (newLand && !seen.island) { seen.island = s.tick; addEvent(s, 'island', 'p0', {}, true); }
 }
 
 // 化石（ルール版5）：古い絶滅系統は消さず、分かれ目の特徴（体型・色・大きさ・どこから分かれたか・まざった子か）だけ地層に残す。
@@ -686,8 +737,9 @@ export function view(s) {
       // ルール版3：生まれかけ（forming＝0..1・できあがったら null）・できあがった星か（cooled）・スパイスの結果
       forming: formProgress(p, s.tick), born3: p.formStart != null, tilt: p.tilt ?? null, rugged: p.rugged || 0, steam: p.steam || 0, moons: p.moons || [], spices: p.spices || [],
       plant: p.regions.reduce((a, g) => a + g.plantBiomass * d.area[g.id], 0),
-      regions: p.regions.map((g) => ({ id: g.id, name: g.name, ocean: g.ocean, kind: regionKind(g), band: g.band || null, temperature: g.temperature, plant: g.plantBiomass, nutrient: g.nutrient, area: d.area[g.id] ?? 0, thorn: g.thorn || 0, toxin: g.toxin || 0, tall: g.tall || 0 })),
+      regions: p.regions.map((g) => ({ id: g.id, name: g.name, ocean: g.ocean, kind: regionKind(g), band: g.band || null, temperature: g.temperature, plant: g.plantBiomass, nutrient: g.nutrient, area: d.area[g.id] ?? 0, thorn: g.thorn || 0, toxin: g.toxin || 0, tall: g.tall || 0, detritus: g.detritus || 0, scar: g.scar || 0 })),
       oceanFrac: d.oceanFrac, rare: p.rare ?? null, // ルール版5：地域を決めた水の高さ・めったに出ない地形（しくみの値）
+      terra: p.terra ? { v: p.terra.v, d: p.terra.d } : null, // ルール版6：地形の変わった分（見た目も同じ地図を使う）
     },
     lineages: alive, fossils, strata: strataLayers(s),
     extinctCount: s.lineages.filter((L) => L.extinct).length,

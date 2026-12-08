@@ -81,9 +81,12 @@ export const COEF = {
   // 化石：絶滅した系統は strataMax まで「分かれ目の特徴」だけ残し、もっと古い物は地層の時代 eraMax にまとめる
   strataMax: 120, eraMax: 10,
   // ルール版6：まとめて進める時の小さな刻みの数（coarse 12 tick を1 tick ずつ）・枯れた物のくさる速さ・分解する命の食べる速さ・死んだ命1つぶんの枯れた物
+  weathering: 0.0005, // 岩の風化で二酸化炭素がへる速さ（あたたかく・しめった陸ほど）
   subSteps: 12, rot: 0.02, decompRate: 0.05, corpse: 0.00004,
   mergeDist: 0.45, // 系統がいっぱいの時に1つにまとめる「似ている」のしきい（生き方・体・気温の差の合計）
   civTrade: 0.001, // となりの地域の町どうしの交易で、知識が伝わる速さ
+  // 地形（ルール版6）：何 tick ごとに変わるか・火山・隆起の帯の速さと動く周期・侵食と堆積・サンゴの島
+  terraEvery: 600, terraVolcano: 0.004, terraUplift: 0.0015, terraCycle: 40000, terraErode: 0.02, terraReef: 0.004,
   maxTechs: 60, // 1つの町が持つ発明の数（処理の上限。古い物は記録へ）
 };
 
