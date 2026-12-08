@@ -47,7 +47,7 @@ export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick
     const lv = Math.min(6, Math.floor(Math.log2(1 + c.knowledge / 3)));
     if (lv > c.techLevel) { c.techLevel = lv; addEvent(s, 'tech', c.id, { level: lv, energy: c.energy }, lv >= 3); }
     c.buildings = clamp(Math.floor(pop / 120), 1, 16);
-    const fly = d.gravity < 0.8 && p.floatMineral > 0.3 && (t.buoyancy > 0.4 || c.techLevel >= 3);
+    const fly = (d.gravity < 0.8 && p.floatMineral > 0.3 && (t.buoyancy > 0.4 || c.techLevel >= 3)) || (c.home === 'r8' && p.rare === 'floatRocks' && c.techLevel >= 1); // 浮かぶ岩の島の町は、早く浮く
     if (fly && !c.floatTech) addEvent(s, 'float', c.id, {}, true);
     c.floatTech = fly;
     p.pollution += COEF.pollutionRate * c.techLevel * (pop / 1000) * (c.techLevel >= 4 ? 0.4 : 1) * (DIRTY[c.energy] ?? 1) * k;
@@ -91,21 +91,25 @@ function foundCiv(s, L, t, d) {
   const hands = (g.dna.armDev ?? 0) >= 0.25, plants = p.regions.reduce((a, x) => a + x.plantBiomass, 0) / p.regions.length;
   const has = (m) => p.choice === m || p.accent === m;
   const means = t.sapience < COEF.civSapience ? 'swarm' : hands ? 'arms' : (g.dna.tentacleDev ?? 0) * 0.8 >= 0.25 ? 'tentacle' : 'symbiosis';
+  // ルール版5：町を作った場所（地域）も材料・エネルギー・くらし方に効く。めったに出ない地形では、その地形の物を使う
+  const home = homeOf(L), hk = p.regions.find((x) => x.id === home)?.kind || 'land', rare = home === 'r8' ? p.rare : null;
   // 材料：まわりにある物×体（水の体は殻・共生と植物は菌＝育てる建物・浮遊鉱石は結晶・岩の星は石）
-  const material = pickW(r, { stone: 1 + (has('rock') ? 1 : 0), shell: t.aquatic * 2.5, fungus: g.symbiosis * 2 + plants * 1.2 + (means === 'symbiosis' ? 1 : 0), crystal: p.floatMineral * 3 + (has('mystic') ? 1 : 0) });
+  const material = pickW(r, { stone: 1 + (has('rock') ? 1 : 0), shell: t.aquatic * 2.5 + (hk === 'coast' ? 0.6 : 0), fungus: g.symbiosis * 2 + plants * 1.2 + (means === 'symbiosis' ? 1 : 0) + (rare === 'mushroomValley' ? 4 : 0), crystal: p.floatMineral * 3 + (has('mystic') ? 1 : 0) + (rare === 'crystalForest' ? 4 : 0) });
   // エネルギーの道：星の資源と体から（電気だけが道ではない）
-  const energy = pickW(r, {
+  let energy = pickW(r, {
     fire: d.o2ratio > 0.12 ? 1 + plants : 0.05, electric: (has('rock') ? 1 : 0.3) * t.manipulation, bio: g.symbiosis * 1.5 + plants * 0.5,
-    crystal: p.floatMineral * 2.5, geo: p.internalHeat * 1.5 + (p.rugged || 0), sun: d.light * 0.6 + g.photo * 1.5,
+    crystal: p.floatMineral * 2.5 + (rare === 'crystalForest' ? 3 : 0) + (rare === 'glowLake' ? 1.5 : 0), geo: p.internalHeat * 1.5 + (p.rugged || 0) + (hk === 'deep' ? 2 : 0), sun: d.light * 0.6 + g.photo * 1.5 + (rare === 'glowLake' ? 1 : 0),
   });
+  if (rare === 'mushroomValley') energy = r.chance(0.6) ? 'bio' : energy; // キノコの谷：命の力
   const legacy = (s.legacy || 0) * 0.5 + s.civs.filter((c) => c.state === 'ruin').reduce((a, c) => a + c.knowledge * 0.2 * (1 - c.ruin), 0);
   const c = {
     id: `C${n}`, lineageId: L.id, born: s.tick, ended: null, cultureSeed: `${s.seed}-C${n}`,
     material, hands, means, energy,
     // くらす所は、その生き物の体から（水にすむ・浮く・脚がない → 水べ・空・穴）。建物の土台と形の表に使う
-    habitat: t.aquatic > 0.6 ? 'water' : t.buoyancy > 0.5 ? 'sky' : (t.legs ?? 1) < 0.2 ? 'burrow' : 'land',
+    // ルール版5：海の町は水べ、陸の町は体しだい（泳ぐ体でも脚で陸にいれば陸の町）・浮かぶ岩の島は空
+    habitat: hk === 'sea' || hk === 'deep' || (hk === 'coast' && t.aquatic > 0.6 && (t.legs ?? 0) < 0.25) ? 'water' : t.buoyancy > 0.5 || rare === 'floatRocks' ? 'sky' : (t.legs ?? 1) < 0.2 && t.aquatic < 0.6 ? 'burrow' : t.aquatic > 0.6 && (t.legs ?? 0) < 0.2 ? 'water' : 'land',
     nomad: t.mobility > 0.7 && g.builder < 0.35 && r.chance(0.6), // よく動く体ですみかを作らない → 町ごとさすらう
-    floatTech: false, knowledge: legacy, techLevel: 0, buildings: 1, state: 'alive', ruin: 0, home: homeOf(L),
+    floatTech: false, knowledge: legacy, techLevel: 0, buildings: 1, state: 'alive', ruin: 0, home,
   };
   s.civs.push(c);
   addEvent(s, 'civ', c.id, { lineage: L.id, material, means: c.means, energy, nomad: c.nomad }, true);

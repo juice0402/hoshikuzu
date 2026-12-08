@@ -21,7 +21,7 @@ export function eventText(ev) {
   const g = ev.tags || {};
   switch (ev.type) {
     case 'planet': return `${g.name}が生まれた`;
-    case 'life': return '海に、はじめての命が生まれた';
+    case 'life': return g.deep ? '深い海の熱いわき水のそばで、はじめての命が生まれた' : '海に、はじめての命が生まれた';
     case 'revival': return 'ふたたび、命が生まれた';
     case 'speciation': return `${g.parent}から、${g.plan ? `${g.plan}の` : ''}新しい系統 ${ev.target} が分かれた`;
     case 'extinct': return `系統 ${ev.target} がいなくなった（${CAUSE[g.cause] || '数がへった'}）`;
@@ -45,6 +45,11 @@ export function eventText(ev) {
     case 'mimic': return `系統 ${ev.target} が、毒のある命ににた色になった`;
     case 'build': return `系統 ${ev.target} が${g.water ? '海にサンゴのすみか' : 'すみか'}をつくりはじめた`;
     case 'radiation': return '大きな絶滅のあと、いっきに新しい命が広がった';
+    case 'fusion': return `系統 ${g.parent} と系統 ${g.host} がまざった命 ${ev.target} が生まれた`;
+    case 'takeover': return `系統 ${g.parent} が、系統 ${g.host} の体をのっとった`;
+    case 'thorns': return 'とげのある草が広がった';
+    case 'poisonPlant': return '毒のある草が広がった';
+    case 'tallTrees': return '背の高い木がのびた';
     case 'error': return `計算を正した（${g.what}）`;
     default: return ev.type;
   }

@@ -8,7 +8,7 @@ import { drawCreature, FRAMES } from '../../art/creature.js';
 import { makeCulture, randomBuilding, drawBuilding, MATERIALS, B_ROLE } from '../../art/building.js';
 import { ROLE } from '../../art/palette.js';
 import { drawGiant, G_SIZE } from '../../art/giant.js';
-import { drawTrace, T_SIZE } from '../../art/traces.js';
+import { drawTrace, drawStrata, T_SIZE, S_SIZE } from '../../art/traces.js';
 import { makeRng, hashString } from '../../core/rng.js';
 import { mix } from '../pixels.js';
 import { K } from './terrain.js';
@@ -173,6 +173,28 @@ function traceSlots(g, model, v) {
   });
 }
 
+// 地層の崖（ルール版5）：古い絶滅系統の化石が層に見える（古いほど下）。命の歴史が長い星の、陸の景色だけ
+function strataSlots(g, model, v) {
+  const L = v.strata || [], k = model.where?.kind;
+  if (L.length < 2 || k === 'sea' || k === 'deep') return [];
+  const sig = L.map((l) => `${l.plan}${l.n}${Math.round(l.hue / 30)}`).join(',');
+  return memo(`ss:${g.key}:${sig}`, () => {
+    const r = makeRng('land-strata', model.fixed.terrainSeed);
+    for (let tries = 0; tries < 40; tries++) {
+      const z = 0.34 + 0.3 * r.next(), y = rowOf(g, z), x = r.int(10, g.W - 11);
+      if (g.mask[y * g.W + x] === K.GROUND && g.mask[y * g.W + x - 6] === K.GROUND && g.mask[y * g.W + x + 6] === K.GROUND) return [{ x, y, z, layers: L, seed: `${model.fixed.terrainSeed}:strata:${sig}` }];
+    }
+    return [];
+  });
+}
+// 生き物の見た目に、しくみの性質を少し足す（ルール版5）：光合成する系統は葉や光る膜・毒があって目立つ系統は警告の色
+const r2 = (x) => Math.round(x * 100) / 100;
+function lookDna(l) {
+  const photo = l.genome?.photo ?? 0, warn = l.traits.toxin * (0.35 + 0.65 * l.traits.colorful);
+  if (photo < 0.35 && warn < 0.35) return l.dna;
+  return { ...l.dna, ...(photo >= 0.35 ? { leaf: r2(photo) } : {}), ...(warn >= 0.35 ? { warn: r2(warn) } : {}) };
+}
+
 // めったに出ない地形の大きな物（結晶の森＝結晶の木・巨大キノコの谷＝巨大キノコ）。キノコは植物が育ってから、ふえていく
 function giantSlots(g, model) {
   return memo(`gs:${g.key}`, () => {
@@ -263,10 +285,24 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
     const m = Math.max(5, Math.round(T_SIZE * scaleAt(s.z) * s.k));
     list.push({ y: s.y, kind: 'tr', img: sized(key, img, m, [ROLE.GLOW]), gx: s.x - (m >> 1), top: s.y - m + 1 + (s.kind === 'reef' ? Math.round(m * 0.3) : 0), z: s.z, glow: s.kind === 'reef', wy: s.kind === 'reef' ? s.y - Math.round(m * 0.1) : Infinity });
   }
-  // 生き物（ルール版4）：見ている場所（近くの陸＝温帯・水べ＝海）にいる系統から。多い2つ＋かる系統1つ＋40秒ごとに入れかわる1つ（いつか全部が見える）
+  for (const s of strataSlots(g, model, v)) {
+    const key = `stimg:${s.seed}`, img = memo(key, () => drawStrata(s.seed, s.layers, { stone: model.terrain.stone, soil: model.ground.soil }));
+    const m = Math.max(8, Math.round(S_SIZE * scaleAt(s.z) * 1.25));
+    list.push({ y: s.y, kind: 'tr', img: sized(key, img, m, [ROLE.GLOW]), gx: s.x - (m >> 1), top: s.y - m + 1, z: s.z });
+  }
+  // 生き物（ルール版4）：見ている場所にいる系統から。多い2つ＋かる系統1つ＋40秒ごとに入れかわる1つ（いつか全部が見える）
+  // ルール版5：見ている場所＝窓の場所の地域（model.where）。陸ならその緯度の岸、岸なら陸と浅い海、海なら岸からも少し
   // 草を食べる系統は群れで・かる系統は近くの獲物へかけより、獲物はにげる・共生の小さな系統は相手の背に乗る
   // 1体ごとの数（奥行き・速さ・出だし）は「系統と何体目か」から決める（多い順が入れかわっても、同じ1体は同じ所に）
-  const local = (l) => (l.pops.r1 || 0) + (l.pops.r3 || 0) * (l.traits.aquatic > 0.55 ? 0.8 : 0.1) + ((l.pops.r0 || 0) + (l.pops.r2 || 0)) * 0.12;
+  const W = model.where || { id: 'r1', kind: 'land', band: 't' }, COASTOF = { p: 'r4', t: 'r5', e: 'r6' }, LANDOF = { p: 'r0', t: 'r1', e: 'r2' }, seaNear = model.water.cover > 0.2;
+  const local = (l) => {
+    const P = l.pops, aq = l.traits.aquatic > 0.55, all = Object.values(P).reduce((a, x) => a + x, 0);
+    let n = P[W.id] || 0;
+    if (W.kind === 'land' || W.kind === 'rare') n += (P[COASTOF[W.band]] || 0) * 0.6 + (W.kind === 'rare' ? (P[LANDOF[W.band]] || 0) * 0.4 : 0) + (seaNear && aq ? (P.r3 || 0) * 0.6 : 0);
+    else if (W.kind === 'coast') n += (P[LANDOF[W.band]] || 0) * 0.6 + (P.r3 || 0) * (aq ? 0.7 : 0.05);
+    else n += (P[COASTOF[W.band]] || 0) * 0.5 + (P.r7 || 0) * 0.1;
+    return n + all * 0.03;
+  };
   const riders = v.lineages.filter((l) => l.host && l.traits.size < 0.45 && v.lineages.some((h) => h.id === l.host && h.traits.size > l.traits.size));
   const here = v.lineages.filter((l) => local(l) >= 1 && !riders.includes(l)).sort((a, b) => local(b) - local(a) || (a.id < b.id ? -1 : 1));
   const picks = here.slice(0, 2), hunter = here.find((l) => l.traits.meat > 0.55 && !picks.includes(l));
@@ -306,14 +342,15 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
       const y0 = fly ? Math.round(g.HZ - (0.12 + (((j + i * 37) * 0.29) % 0.4)) * g.H * 0.9 * sci) : ground; // 遠い空の物は地平に近く見える
       const x = Math.round(Math.max(lo, Math.min(hi, w.x + (i ? (w.dir ? -1 : 1) * i * mi * 0.85 : 0)))), dir = w.dir, f = Math.floor(t * 5 + j + i * 2) % FRAMES;
       if (!fly && i && g.mask[ground * g.W + Math.min(g.W - 1, x + (mi >> 1))] !== (swim ? K.WATER : K.GROUND) && g.mask[ground * g.W + Math.min(g.W - 1, x + (mi >> 1))] !== K.ICE) continue;
-      const key = `cr:${l.dna.seed}:${f}`, img = memo(key, () => drawCreature(l.dna, f));
+      const key = `cr:${l.dna.seed}:${f}`, img = memo(key, () => drawCreature(lookDna(l), f));
       const bob = fly ? Math.round(Math.sin(t * 1.3 + j + i) * 3 * sci) : 0, sink = Math.round(w.sink), top = y0 - mi + 1 + bob + sink;
       list.push({ y: ground, kind: 'cr', img: sized(key, img, mi, [ROLE.EYE, ROLE.GLOW]), gx: x, top, z: zi, flip: !dir, fly, swim, wy: swim ? y0 - 1 : Infinity });
-      // 共生：小さな系統が、先頭の背に乗る
+      // 共生：小さな系統が、先頭の背に乗る。すみつく系統（ルール版5）は、相手の体のわきに生えるように小さくくっつく
       const rd = i === 0 && riders.find((o) => o.host === l.id);
       if (rd) {
-        const m2 = Math.max(5, Math.round(mi * 0.45)), rk = `cr:${rd.dna.seed}:${(f + 1) % FRAMES}`, rimg = memo(rk, () => drawCreature(rd.dna, (f + 1) % FRAMES));
-        list.push({ y: ground + 0.1, kind: 'cr', img: sized(rk, rimg, m2, [ROLE.EYE, ROLE.GLOW]), gx: x + ((mi - m2) >> 1), top: top - Math.round(m2 * 0.55), z: zi, flip: !dir, fly: true, swim: false, wy: Infinity });
+        const grow = (rd.genome?.parasite ?? 0) >= 0.5, m2 = Math.max(4, Math.round(mi * (grow ? 0.36 : 0.45))), rk = `cr:${rd.dna.seed}:${(f + 1) % FRAMES}`, rimg = memo(rk, () => drawCreature(lookDna(rd), (f + 1) % FRAMES));
+        const gx = grow ? x + (dir ? Math.round(mi * 0.08) : mi - m2 - Math.round(mi * 0.08)) : x + ((mi - m2) >> 1), gy = grow ? top + Math.round(mi * 0.38) : top - Math.round(m2 * 0.55);
+        list.push({ y: ground + 0.1, kind: 'cr', img: sized(rk, rimg, m2, [ROLE.EYE, ROLE.GLOW]), gx, top: gy, z: zi, flip: grow ? dir : !dir, fly: true, swim: false, wy: Infinity });
       }
     }
   }
