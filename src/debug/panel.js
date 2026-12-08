@@ -57,7 +57,7 @@ export function makePanel(api) {
     out.push(`見た目：草 ${f(C.grass)}°・海 ${f(C.sea)}°・岩 ${f(C.rockH)}°・空 ${f(C.air)}°（${f(C.skyK)}）・光 ${f(C.glow)}°／めったに出ない地形 ${lk.rare || 'なし'}${vp.forming != null ? '（生まれかけの間は出さない）' : ''}`);
     out.push(`窓の場所：高さ ${f(M.elev[sp])}・陸か海か ${f(M.cont[sp])}・平らか山か ${f(M.ero[sp])}・ふしぎさ ${f(M.weird[sp])}・気温のゆらぎ ${f(M.temp[sp])}・湿り気のゆらぎ ${f(M.hum[sp])}`);
     out.push('地域：');
-    for (const g of vp.regions) out.push(`  ${g.name}${g.ocean ? '（海）' : ''}：${row(g, ['temperature', 'plant', 'nutrient', 'area'])}`);
+    for (const g of vp.regions) out.push(`  ${g.name}${g.ocean ? '（海）' : ''}：${row(g, ['temperature', 'plant', 'nutrient', 'area', 'thorn', 'toxin', 'tall'])}`);
     out.push(`\n命：生きている系統 ${v.lineages.length}・絶滅 ${v.extinctCount}`);
     for (const L of [...v.lineages].sort((a, b) => b.pop - a.pop).slice(0, 8)) out.push(`  ${L.id} 第${L.gen}代 数 ${L.pop}：${row(L.traits || {}, ['sapience', 'size', 'mobility', 'manipulation', 'aquatic', 'buoyancy', 'legs'])}`);
     out.push(`\n文明 ${v.civs.length}`);

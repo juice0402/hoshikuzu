@@ -1,8 +1,9 @@
 // パラメータの辞書（02 の 4 の最小セット）と仮の係数（03 の 4）。係数は試作で直す前提の「おすすめ」
 // 凡例：F 固有値・S 変動状態・G 遺伝・D 派生・T 閾値。scope は保存の単位（planet / region / lineage / civ / universe）
-export const RULE_VERSION = 4; // 2：材料を2つえらぶ・星ごとのちがい・変異をうながす・長い放置の近似・文明のくらす所
+export const RULE_VERSION = 5; // 2：材料を2つえらぶ・星ごとのちがい・変異をうながす・長い放置の近似・文明のくらす所
 // 3：材料のあとの「生まれかけ」（約1分）と4つのスパイス（彗星・衝突・かたむける・火山。回数と順番が効く）・軸の傾きと気候のうねり
 // 4：生き物どうしの関係（すみ分け・かる／かられる・毒と警告色・擬態・共生と寄生・光合成する系統・すみか作り・大きな絶滅のあとの枝分かれ）。目・角・しっぽ・色・模様に働き
+// 5：地域を景色の地図から（極地・温帯・赤道×陸・岸＋浅い海・深い海＋めったに出ない地形）・まざる子（共生の相手とまざる・すみつく命ののっとり）・植物の進化（とげ・毒・高い木）・化石の地層
 export const SCHEMA_VERSION = 1;
 
 export const PARAMS = [
@@ -70,14 +71,31 @@ export const COEF = {
   civFade: 30, civRest: 400, maxRuins: 12,
   civSwarm: 0.6, civShare: 0.002, // 群れで考えるしきい（協調×数）・出会った町の知識が伝わる速さ
   nicheRoom: 2.5,   huntRate: 0.05, symbiosisMin: 0.5, photoLife: 0.0000003, builderNutrient: 0.0000015, radiation: 2.5,
-  // 見た目だけ（しくみは変えない・src/view/look.js）：めったに出ない地形1つあたりの出やすさ（4つで およそ10星に1つ）と、スパイスで上がる上限（倍）
+  // めったに出ない地形1つあたりの出やすさ（4つで およそ10星に1つ）と、スパイスで上がる上限（倍）。ルール版5からは地域 r8 としてしくみにも入る（src/sim/geo.js）
   rareLook: 0.025, rareLookMax: 2.5,
+  // ルール版5：まざる子（共生の相手がそばにいる時の枝分かれのうち、まざる割合の強さ・すみつく命が相手の体をのっとる強さ）
+  fuseChance: 0.35, takeoverChance: 0.22,
+  // 植物の進化（地域ごと・世代ごと）：食べられるほど とげ・毒・高い木 がのびる（plantEvo）・食べられないとゆっくりもどる（plantEvoCost）
+  plantEvo: 0.02, plantEvoCost: 0.01, plantToxin: 0.012,
+  // 化石：絶滅した系統は strataMax まで「分かれ目の特徴」だけ残し、もっと古い物は地層の時代 eraMax にまとめる
+  strataMax: 120, eraMax: 10,
 };
 
+// 地域（ルール版5）：面積・気温・湿り気は景色の地図から（src/sim/geo.js）。kind：land 陸・coast 岸（水と陸のあいだ）・sea 浅い海・deep 深い海・rare めったに出ない地形
+// id は前の版と同じ物を残す（r0〜r3 は前のセーブの数をそのまま使う）。r8 はめったに出ない地形のある星だけ
 export const REGIONS = [
-  { id: 'r0', name: '極地', offset: -32, ocean: false },
-  { id: 'r1', name: '温帯', offset: 0, ocean: false },
-  { id: 'r2', name: '赤道', offset: 14, ocean: false },
-  { id: 'r3', name: '海', offset: -3, ocean: true },
+  { id: 'r0', name: '極地', band: 'p', kind: 'land', offset: -32, ocean: false },
+  { id: 'r1', name: '温帯', band: 't', kind: 'land', offset: 0, ocean: false },
+  { id: 'r2', name: '赤道', band: 'e', kind: 'land', offset: 14, ocean: false },
+  { id: 'r3', name: '浅い海', band: 't', kind: 'sea', offset: -3, ocean: true },
+  { id: 'r4', name: '極地の岸', band: 'p', kind: 'coast', offset: -26, ocean: false },
+  { id: 'r5', name: '温帯の岸', band: 't', kind: 'coast', offset: 0, ocean: false },
+  { id: 'r6', name: '赤道の岸', band: 'e', kind: 'coast', offset: 11, ocean: false },
+  { id: 'r7', name: '深い海', band: 't', kind: 'deep', offset: -6, ocean: true },
+  { id: 'r8', name: 'ふしぎな地', band: 't', kind: 'rare', offset: 0, ocean: false },
 ];
-export const NEIGHBORS = { r0: ['r1', 'r3'], r1: ['r0', 'r2', 'r3'], r2: ['r1', 'r3'], r3: ['r0', 'r1', 'r2'] };
+// となりの地域（移る・植物が広がる）。陸の命は岸をとおって海から上がる。r8 は星ごとに、その地形のある緯度の陸と岸につながる（world.js の nbrs）
+export const NEIGHBORS = {
+  r0: ['r1', 'r4'], r1: ['r0', 'r2', 'r5'], r2: ['r1', 'r6'], r3: ['r4', 'r5', 'r6', 'r7'],
+  r4: ['r0', 'r5', 'r3'], r5: ['r1', 'r4', 'r6', 'r3'], r6: ['r2', 'r5', 'r3'], r7: ['r3'],
+};

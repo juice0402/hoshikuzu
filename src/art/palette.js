@@ -1,7 +1,7 @@
 // パレット：色の「役わり」で持つ（04 の 3・4）。0 は透明
 export const ROLE = { NONE: 0, OUTLINE: 1, SHADOW: 2, MAIN: 3, LIGHT: 4, ACCENT: 5, GLOW: 6, EYE: 7 };
 
-function hsl(h, s, l) {
+export function hsl(h, s, l) {
   h = ((h % 360) + 360) % 360; s /= 100; l /= 100;
   const k = (n) => (n + h / 30) % 12;
   const a = s * Math.min(l, 1 - l);

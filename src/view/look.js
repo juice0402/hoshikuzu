@@ -1,4 +1,4 @@
-// 星ごとの見た目（宇宙と地上で同じ物を使う・見た目だけ＝しくみ src/sim は変えない・ルール版はそのまま）
+// 星ごとの見た目（宇宙と地上で同じ物を使う）。色の組み合わせは見た目だけ。景色の地図とめったに出ない地形はしくみと同じ物（ルール版5・src/sim/geo.js）
 //   1. 色の組み合わせ（ノーマンズスカイの考え方・毎回ガラッと変わる）：草・海・岩・空気・光る物の色相と、あざやかさ
 //   2. 景色の地図5枚（マイクラの考え方・160×80＝経度×緯度）：気温・湿り気・陸か海か・平らか山か・ふしぎさ
 //      気温と湿り気はしくみの値（地域の気温・湿り気・植物）に地図のゆらぎを足す。陸か海か＋平らか山か で高さ、海は水の量の高さまで
@@ -6,51 +6,13 @@
 //   4. 窓から見る場所 spot：地図の上の1か所。めったに出ない地形がある星は、そのまん中（ふしぎさがいちばん高い所）
 // key は `${seed}:${惑星の名前}`（planet.js の makePlanetArt・land/model.js と同じ）
 import { makeRng } from '../core/rng.js';
-import { COEF } from '../sim/params.js';
-import { makeNoise } from './planet.js';
 import { hsl, mix } from './pixels.js';
 
-export const MW = 160, MH = 80;
-export const RARE = { crystalForest: '結晶の森', mushroomValley: '巨大キノコの谷', floatRocks: '浮かぶ岩の島', glowLake: '光る湖' };
+// 景色の地図・めったに出ない地形は、しくみと同じ物（ルール版5で地域も地図から決まる・src/sim/geo.js）
+export { MW, MH, RARE, lookMaps, rollRare } from '../sim/geo.js';
+import { MW, MH, lookMaps, rollRare, latOf } from '../sim/geo.js';
 const cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const wrapH = (h) => ((h % 360) + 360) % 360;
-const latOf = (v) => Math.abs((v + 0.5) / MH - 0.5) * 2; // 0 赤道 … 1 極
-
-// ---- 2. 景色の地図（惑星ごとに1回）----
-const mapMemo = new Map();
-function rank(a) { // 値 → 順位（0〜1）。しきい値を「何割」で決められる
-  const s = Float32Array.from(a).sort(), out = new Float32Array(a.length), n = s.length;
-  for (let i = 0; i < n; i++) { let lo = 0, hi = n - 1; const x = a[i]; while (lo < hi) { const m = (lo + hi) >> 1; if (s[m] < x) lo = m + 1; else hi = m; } out[i] = lo / (n - 1); }
-  return out;
-}
-export function lookMaps(key) {
-  if (mapMemo.has(key)) return mapMemo.get(key);
-  const n = MW * MH, nC = makeNoise(`${key}:cont`, 4), nE = makeNoise(`${key}:ero`, 3), nD = makeNoise(`${key}:h`, 5);
-  const nT = makeNoise(`${key}:temp`, 3), nH = makeNoise(`${key}:hum`, 3), nW = makeNoise(`${key}:weird`, 2);
-  const cont = new Float32Array(n), ero = new Float32Array(n), temp = new Float32Array(n), hum = new Float32Array(n), weird = new Float32Array(n), elev = new Float32Array(n);
-  for (let v = 0; v < MH; v++) for (let u = 0; u < MW; u++) {
-    const i = v * MW + u, uu = (u + 0.5) / MW, vv = (v + 0.5) / MH;
-    cont[i] = nC(uu, vv); ero[i] = nE(uu, vv); temp[i] = nT(uu, vv); hum[i] = nH(uu, vv); weird[i] = nW(uu, vv);
-    elev[i] = nD(uu, vv); // あとで 陸か海か と 平らか山か でまとめる
-  }
-  const m = { cont: rank(cont), ero: rank(ero), temp: rank(temp), hum: rank(hum), weird: rank(weird) };
-  // 高さ＝陸か海か（大きな形）＋ でこぼこ（平らな所ほど小さい）
-  for (let i = 0; i < n; i++) elev[i] = m.cont[i] + (elev[i] - 0.5) * 2 * 0.42 * (0.3 + 0.7 * (1 - m.ero[i])); // 山の多い所ほど岸がぎざぎざ
-  m.elev = elev; m.elevS = Float32Array.from(elev).sort();
-  // 窓から見る場所：温帯の、まわりの高さが星ごとに少しちがう所（水がふえると海が近づく）
-  const r = makeRng('look-spot', key), target = m.elevS[Math.floor(r.range(0.4, 0.62) * (n - 1))];
-  let best = -1, bs = -Infinity, rbest = -1, rs = -Infinity;
-  const landish = m.elevS[Math.floor(0.45 * (n - 1))];
-  for (let v = 0; v < MH; v++) for (let u = 0; u < MW; u++) {
-    const i = v * MW + u, lat = latOf(v);
-    if (lat > 0.15 && lat < 0.62) { const s = -Math.abs(elev[i] - target) * 8 - Math.abs(lat - 0.4) * 0.5; if (s > bs) { bs = s; best = i; } }
-    if (lat > 0.12 && lat < 0.68 && elev[i] >= landish && m.weird[i] > rs) { rs = m.weird[i]; rbest = i; }
-  }
-  m.spot = best; m.rareSpot = rbest >= 0 ? rbest : best;
-  if (mapMemo.size > 6) mapMemo.clear();
-  mapMemo.set(key, m);
-  return m;
-}
 
 // ---- 1. 色の組み合わせ ----
 // 海・岩・空気の色相を、草の色相からどれだけ回すか（補色・近い色・三色・分かれた補色 など）
@@ -83,22 +45,6 @@ export function tintHue(c, hue, k) {
   const dh = ((((hue - h) % 360) + 540) % 360) - 180;
   const o = hsl(h + dh * k, Math.min(100, s * 100), l * 100), lum = (q) => 0.3 * q[0] + 0.59 * q[1] + 0.11 * q[2], f = Math.min(1.25, lum(c) / Math.max(1, lum(o)));
   return o.map((v) => Math.min(255, Math.round(v * f))); // 明るさ（見た目の）は前のまま＝緑や黄色がまぶしくならない
-}
-
-// ---- 3. めったに出ない地形 ----
-// 星の運（seed と名前）で1回ふる。スパイスと材料で、それぞれ少し出やすく（上限 rareLookMax 倍）
-export function rollRare(key, pv) {
-  const sp = pv.spices || [], cnt = (k) => Math.min(3, sp.filter((x) => x === k).length), has = (m) => pv.choice === m || pv.accent === m;
-  const w = {
-    crystalForest: 1 + (has('mystic') ? 0.8 : 0) + cnt('impact') * 0.3, // 衝突のかけら・ふしぎな石が結晶になる
-    mushroomValley: 1 + cnt('volcano') * 0.3 + (cnt('comet') && cnt('volcano') ? 0.4 : 0), // 湯気とあたたかい土
-    floatRocks: 1 + Math.min(3, (pv.moons || []).length) * 0.35 + (has('mystic') ? 0.3 : 0), // 月の引き合いで岩が浮く
-    glowLake: 1 + cnt('comet') * 0.35 + (has('mystic') ? 0.4 : 0), // 彗星の水とふしぎな石
-  };
-  const x = makeRng('look-rare', key).next();
-  let acc = 0;
-  for (const k of Object.keys(RARE)) { acc += COEF.rareLook * Math.min(COEF.rareLookMax, w[k]); if (x < acc) return k; }
-  return null;
 }
 
 // まとめ：惑星（view の planet）と key から、色・地図・めったに出ない地形・窓の場所

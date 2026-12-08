@@ -165,7 +165,7 @@ test('ゆらぎ：命がいるときだけ押せて、しばらく枝分かれ�
   a.stardust = b.stardust = 1e6;
   for (let i = 0; i < 400; i++) { if (i % 40 === 0) assert.ok(act(a, 'mutate')); step(a); step(b); }
   const splitA = a.nextLineage - base.nextLineage, splitB = b.nextLineage - base.nextLineage; // 新しく分かれた系統の数
-  assert.ok(splitA > splitB * 1.3, `枝分かれがふえる（${splitA} > ${splitB}）`);
+  assert.ok(splitA > splitB * 1.15, `枝分かれがふえる（${splitA} > ${splitB}）`); // ルール版5：地域がふえ、もともと枝分かれの多い星なので差は2割ほど
   assert.ok(a.planet.mutagen > 0);
   runFor(a, 3000);
   assert.ok(a.planet.mutagen < 0.05, 'しばらくすると消える');

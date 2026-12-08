@@ -69,6 +69,44 @@ export function mutateGenome(g0, key, boost = 1) {
   return c;
 }
 
+// ---- まざる子（ルール版5）：ポケフュージョンの考え方。形はどちらも自分たちの部品 ----
+const ORG = ['armDev', 'legDev', 'eyeDev', 'wingDev', 'tailDev', 'tentacleDev', 'finDev', 'hornDev'];
+const LEGLESS = ['blob', 'floater', 'plantoid', 'crystal'];
+const hueMix = (a, b, t) => Math.round(((((a ?? 0) + (((((b ?? 0) - (a ?? 0)) % 360) + 540) % 360 - 180) * t) % 360) + 360) % 360);
+const fixLegs = (d) => (LEGLESS.includes(d.bodyPlan) ? { ...d, legDev: 0 } : (d.legDev ?? 0) < 0.15 ? { ...d, legDev: 0.3 } : d);
+// 共生（たすけあう）の相手とまざる：体の部品は半分ずつどちらかから・色は2つの間・性質は得意な方をもらう（光合成の相手とまざると光合成する体に）
+export function fuseGenome(g0, h0, key, boost = 1) {
+  const g = withGenes(g0), h = withGenes(h0), r = makeRng('genome-fuse', g.dna.seed, h.dna.seed, key);
+  const c = mutateGenome(g, key, boost), a = c.dna, b = h.dna;
+  let dna = { ...a };
+  for (const k of ORG) if (r.chance(0.5)) dna[k] = b[k] ?? 0;
+  for (const k of ['bodyW', 'bodyH', 'headSize']) dna[k] = r2(((a[k] ?? 0.5) + (b[k] ?? 0.5)) / 2 + r.range(-0.08, 0.08));
+  if (r.chance(0.35)) dna.bodyPlan = b.bodyPlan;
+  if (r.chance(0.5)) dna.headShape = b.headShape ?? dna.headShape;
+  if (r.chance(0.5)) dna.pattern = b.pattern;
+  dna.eyeCount = r.chance(0.5) ? b.eyeCount ?? dna.eyeCount : dna.eyeCount;
+  dna.hue = hueMix(a.hue, b.hue, r.range(0.3, 0.7)); dna.accentHue = b.hue ?? dna.accentHue; // 相手の色が模様に
+  dna.sat = Math.round(clamp(((a.sat ?? 50) + (b.sat ?? 50)) / 2 + r.range(0, 8), 20, 85));
+  dna = fixLegs(dna);
+  const best = (k, f = 0.85) => r2(Math.max(c[k] ?? 0, h[k] ?? 0) * r.range(f, 1));
+  const out = {
+    ...c, dna, photo: best('photo'), toxin: best('toxin', 0.7), builder: best('builder', 0.7),
+    tempCenter: Math.round((c.tempCenter + h.tempCenter) / 2), tempWidth: Math.max(c.tempWidth, h.tempWidth),
+    meat: r2((c.meat + h.meat) / 2), birthRate: r2((c.birthRate + h.birthRate) / 2), cooperation: r2(Math.max(c.cooperation, h.cooperation)),
+    brainPotential: r2((c.brainPotential + h.brainPotential) / 2 + r.range(0, 0.1)), symbiosis: r2(c.symbiosis * 0.55), // 相手は体の中に入ったので、共生はよわく
+    respiration: r.chance(0.5) ? h.respiration : c.respiration,
+  };
+  out.diet = out.meat > 0.3 ? 'omni' : 'plant';
+  return out;
+}
+// すみつく命が相手の体をのっとる：形は相手（体型・器官・大きさ）・色と模様と性質は自分。すむ気温は相手の場所に合う
+export function takeoverGenome(g0, h0, key, boost = 1) {
+  const g = withGenes(g0), h = withGenes(h0), r = makeRng('genome-takeover', g.dna.seed, h.dna.seed, key);
+  const c = mutateGenome(g, key, boost), a = c.dna, b = h.dna;
+  const dna = fixLegs({ ...b, seed: a.seed, parentIds: a.parentIds, hue: a.hue, accentHue: a.accentHue, sat: Math.min(90, (a.sat ?? 50) + 10), light: a.light ?? b.light, pattern: a.pattern === 'none' ? r.pick(['spots', 'stripe']) : a.pattern, eyeCount: a.eyeCount ?? b.eyeCount });
+  return { ...c, dna, tempCenter: h.tempCenter, tempWidth: Math.round((c.tempWidth + h.tempWidth) / 2), parasite: r2(c.parasite * 0.5), symbiosis: r2(c.symbiosis * 0.6), birthRate: r2(Math.max(c.birthRate, h.birthRate * 0.9)) };
+}
+
 // 派生値（D）：毎回ここから計算し、保存しない。外見の多くに働きがある（ルール版4）
 //   目 → 見つける力 detect／角・殻の体・すみか → 守り defense／しっぽ・翼・脚・ヒレ → 速さ speed
 //   色のあざやかさと模様 → 目立つ colorful（毒があれば警告になり、なければ見つかりやすい）／くすんだ色 → 景色にとけこむ camo

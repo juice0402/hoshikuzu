@@ -3,17 +3,20 @@
 // 根元は いちばん下の行（y=15）に接地：形の最下段を y=14 にして、その下の輪郭が y=15 にくる
 import { makeRng, clamp } from '../core/rng.js';
 import { ROLE, makePalette } from './palette.js';
-import { makeGrid, put, rect, ellipse, line, poly, get, finish, hsl } from './raster.js';
+import { makeGrid, put, rect, ellipse, line, poly, get, finish, hsl, inspectPixels } from './raster.js';
 
 export const P_SIZE = 16;
 export const PLANT_FORMS = ['grass', 'shrub', 'sapling', 'mushroom', 'crystal', 'glowbulb', 'kelp'];
-export const P_ROLE = { STEM: 8, PALE: 9 }; // 茎・幹／きのこの柄（白っぽい）
+export const P_ROLE = { STEM: 8, PALE: 9, TOXIC: 10 }; // 茎・幹／きのこの柄（白っぽい）／毒の実（あざやか）
+// 食べられて進化した守り（DNA の thorn・toxin・tall）が見えはじめる値。キーのない古い DNA は前と同じ絵
+export const EVO_MIN = { thorn: 0.3, toxin: 0.3, tall: 0.5 };
 const BASE = 14;
 const SWAYS = { grass: true, shrub: true, sapling: true, mushroom: false, crystal: false, glowbulb: true, kelp: true };
 const HEIGHT = { grass: [5, 11], shrub: [5, 9], sapling: [9, 13], mushroom: [5, 12], crystal: [6, 13], glowbulb: [7, 12], kelp: [8, 13] };
 const HUE = { grass: [80, 140], shrub: [70, 150], sapling: [60, 150], mushroom: [0, 359], crystal: [170, 300], glowbulb: [150, 320], kelp: [100, 190] };
 
-// env：{ hue（惑星の色 0〜359）, water 0〜1, temp -1〜1（寒い〜暑い）, light 0〜1（日ざし）, alien 0〜1（ふしぎさ）, form（形の指定） }
+// env：{ hue（惑星の色 0〜359）, water 0〜1, temp -1〜1（寒い〜暑い）, light 0〜1（日ざし）, alien 0〜1（ふしぎさ）, form（形の指定）,
+//        evo（なくてよい）：{ thorn, toxin, tall } 0〜1＝その土地で食べられて進化した守り（とげ・毒・背の高さ） }
 function weights(env) {
   const light = env.light ?? 0.7, water = env.water ?? 0.2, alien = env.alien ?? 0.3;
   const cold = Math.max(0, -(env.temp ?? 0));
@@ -22,6 +25,7 @@ function weights(env) {
     mushroom: 0.8 + (1 - light) * 3, crystal: 0.6 + cold * 3 + alien * 1.5,
     glowbulb: 0.5 + (1 - light) * 2 + alien * 2, kelp: 0.2 + water * 6,
   };
+  if (env.evo) { const t = clamp(env.evo.tall ?? 0, 0, 1); w.sapling += t * 2.4; w.kelp += t * water * 4; } // 背がのびた所は高い形が出やすい
   for (const k in w) w[k] = Math.max(0.05, w[k]);
   return w;
 }
@@ -40,17 +44,30 @@ export function randomPlant(seed, env = {}) {
   const light = r.int(42, 58);
   const accentHue = (hue + r.int(110, 230)) % 360;
   const round2 = (v) => Math.round(v * 100) / 100;
-  return {
+  const dna = {
     v: 1, seed: String(seed), form, hue, sat, light, accentHue,
     height: round2(r.next()), density: round2(r.next()), lean: r.int(-1, 1),
     bloom: r.chance(0.45), glow: form === 'glowbulb' || r.chance((env.alien ?? 0.3) * 0.4), variant: r.int(0, 2),
   };
+  if (env.evo) { // 守りは種ごとに少しずつちがう。前からの乱数のあとで引く（evo のない DNA は前と同じ）
+    for (const k of ['thorn', 'toxin', 'tall']) dna[k] = round2(clamp((env.evo[k] ?? 0) + r.range(-0.08, 0.08), 0, 1));
+  }
+  return dna;
+}
+
+// 毒の色：「あぶない色」（赤・橙・黄・紫・赤紫・紅）から、葉の色と花（差し色）の色の両方から遠いもの
+const WARN_HUES = [0, 22, 48, 285, 308, 332];
+const hueDist = (a, b) => { const d = Math.abs(a - b) % 360; return Math.min(d, 360 - d); };
+export function toxicHue(hue, accentHue = hue + 180) {
+  const score = (h) => Math.min(hueDist(h, hue), hueDist(h, accentHue) * 1.5) + (h === 0 ? 8 : 0); // 同じくらいなら赤
+  return WARN_HUES.reduce((b, h) => (score(h) > score(b) ? h : b));
 }
 
 function plantPalette(dna) {
   const pal = makePalette(dna);
   pal[P_ROLE.STEM] = dna.form === 'crystal' ? hsl(dna.hue, 12, 34) : hsl(dna.hue - 45, clamp(dna.sat * 0.55, 18, 45), 30);
   pal[P_ROLE.PALE] = hsl(dna.hue + 25, 18, 80);
+  if ((dna.toxin ?? 0) >= EVO_MIN.toxin) pal[P_ROLE.TOXIC] = hsl(toxicHue(dna.hue, dna.accentHue), 100, 52);
   return pal;
 }
 
@@ -78,9 +95,9 @@ const FORMS = {
     }
     rect(g, x0, BASE - 1, x0 + 2 * (n - 1), BASE, M);
   },
-  // 低木：平らな根元の丸いしげみ＋小さなこぶ。実は差し色
-  shrub(g, d, r, H, sw) {
-    const rx = 3 + d.density * 1.5, ry = clamp(H / 2, 2.5, 4.5), cy = BASE - ry;
+  // 低木：平らな根元の丸いしげみ＋小さなこぶ。実は差し色。lift（背の高さ）があれば幹でしげみを持ち上げる
+  shrub(g, d, r, H, sw, lift = 0) {
+    const rx = 3 + d.density * 1.5, ry = clamp(H / 2, 2.5, 4.5), cy = BASE - ry - lift;
     ellipse(g, 8, cy, rx, ry, M);
     const lobes = 1 + Math.round(d.density * 2);
     for (let k = 0; k < lobes; k++) {
@@ -89,8 +106,9 @@ const FORMS = {
       ellipse(g, lx + (ly < cy - 1 ? sw : 0), ly, lr, lr * 0.9, M);
     }
     ellipse(g, 8 + sw, cy - ry * 0.55, rx * 0.6, ry * 0.6, M);
-    rect(g, 8 - Math.floor(rx * 0.6), BASE - 1, 8 + Math.floor(rx * 0.6), BASE, M);
-    dots(g, r, 2, ROLE.SHADOW, Math.round(cy), BASE - 1);
+    rect(g, 8 - Math.floor(rx * 0.6), BASE - 1 - lift, 8 + Math.floor(rx * 0.6), BASE - lift, M);
+    if (lift) { line(g, 8, BASE, 8, BASE - lift, P_ROLE.STEM); put(g, 7, BASE, P_ROLE.STEM); put(g, 9, BASE, P_ROLE.STEM); }
+    dots(g, r, 2, ROLE.SHADOW, Math.round(cy), BASE - 1 - lift);
     if (d.bloom) dots(g, r, 3 + Math.round(d.density * 2), d.glow ? GL : A);
   },
   // 若木：細い幹と葉の冠（丸・とがり・かさ）
@@ -190,13 +208,70 @@ const FORMS = {
   },
 };
 
+// ---- 進化した守り（ゆれても同じ所に出るように、場所は「行」と「その行の何番め」で決める） ----
+const TOX = P_ROLE.TOXIC;
+const rowPick = (xs, f) => xs[Math.min(xs.length - 1, Math.floor(f * xs.length))];
+// 毒：葉の上のあざやかな点。強いと、しげみの下に実がぶら下がる（輪郭つきの1ピクセル）
+function toxic(g, d, re) {
+  const k = (d.toxin - EVO_MIN.toxin) / (1 - EVO_MIN.toxin), n = 2 + Math.round(k * 4);
+  const picks = Array.from({ length: 24 }, () => [re.int(1, BASE - 1), re.next()]);
+  const near = (x, y) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => get(g, x + dx, y + dy) === TOX);
+  for (let i = 0, j = 0; i < n && j < picks.length; j++) {
+    const [y, f] = picks[j], xs = [];
+    for (let x = 1; x < P_SIZE - 1; x++) if (get(g, x, y) === M && !near(x, y)) xs.push(x);
+    if (xs.length) { put(g, rowPick(xs, f), y, TOX); i++; }
+  }
+  const berries = d.toxin >= 0.55 ? 1 + Math.round(((d.toxin - 0.55) / 0.45) * 2) : 0, hang = [];
+  const free = (x, y) => !get(g, x, y) && !get(g, x - 1, y) && !get(g, x + 1, y) && !get(g, x, y + 1) && !get(g, x - 1, y + 1) && !get(g, x + 1, y + 1);
+  for (let y = 2; y <= BASE - 3; y++) for (let x = 2; x <= P_SIZE - 3; x++) if (get(g, x, y - 1) === M && free(x, y)) hang.push([x, y]);
+  const put2 = [];
+  for (let b = 0; b < berries && hang.length; b++) {
+    const [x, y] = rowPick(hang, re.next());
+    if (!get(g, x, y) && free(x, y)) { put(g, x, y, TOX); put2.push([x, y]); }
+  }
+  return put2;
+}
+// とげ：茎や葉のふちから外へ1ピクセル。根もとは淡い色、先は輪郭の色（小さくても形でわかる）
+function thorns(px, d, re) {
+  const k = (d.thorn - EVO_MIN.thorn) / (1 - EVO_MIN.thorn), n = 2 + Math.round(k * 6);
+  const top = px.findIndex((row) => row.some(Boolean));
+  const picks = Array.from({ length: n * 3 }, () => [re.next(), re.chance(0.5) ? -1 : 1]);
+  let placed = 0;
+  for (const [f, s] of picks) {
+    if (placed >= n || top < 0) break;
+    const y = top + 1 + Math.floor(f * Math.max(1, BASE - 2 - top));
+    if (y > BASE - 2) continue;
+    let o = s < 0 ? 0 : P_SIZE - 1;
+    while (o >= 0 && o < P_SIZE && !px[y][o]) o -= s;
+    const t = o + s, inner = px[y][o - s];
+    if (t < 1 || t > P_SIZE - 2 || px[y][o] !== ROLE.OUTLINE || !inner || inner === ROLE.OUTLINE || inner === P_ROLE.PALE) continue;
+    if (px[y - 1][t] || px[y + 1][t] || px[y][t + s] || px[y - 1][o] === P_ROLE.PALE || px[y + 1][o] === P_ROLE.PALE) continue;
+    px[y][o] = P_ROLE.PALE; px[y][t] = ROLE.OUTLINE;
+    const c = inspectPixels(px);
+    if (c.ok && !c.edge) placed++; else { px[y][o] = ROLE.OUTLINE; px[y][t] = 0; } // 穴ができたら戻す
+  }
+}
+
 // PlantDNA → { pixels: 16×16, palette }。frame 0/1 で先が1ピクセルゆれる（結晶・きのこはゆれない）
+// dna.thorn・toxin・tall（なくてよい）：とげ・毒の点と実・高い幹。キーがなければ前と同じ絵
 export function drawPlant(dna, frame = 0) {
-  const g = makeGrid(P_SIZE);
-  const r = makeRng('plant-draw', dna.seed);
   const [h0, h1] = HEIGHT[dna.form] ?? HEIGHT.grass;
-  const H = Math.round(h0 + dna.height * (h1 - h0));
-  const sw = SWAYS[dna.form] && frame % 2 ? (dna.lean > 0 ? -1 : 1) : 0;
-  (FORMS[dna.form] ?? FORMS.grass)(g, dna, r, H, sw);
-  return { pixels: finish(g), palette: plantPalette(dna) };
+  const H0 = Math.round(h0 + dna.height * (h1 - h0));
+  const lean = dna.lean > 0 ? -1 : 1, sw = SWAYS[dna.form] && frame % 2 ? lean : 0;
+  const shrub = dna.form === 'shrub', draw = FORMS[dna.form] ?? FORMS.grass;
+  const run = (up, s) => {
+    const g = makeGrid(P_SIZE);
+    draw(g, dna, makeRng('plant-draw', dna.seed), up ? Math.min(shrub ? h1 : 13, H0 + up) : H0, s, shrub ? up : 0);
+    return g;
+  };
+  // 背の高さ：2〜5 ピクセル高く（低木は幹がのびる）。どちらのこまでも上の枠に当たらない高さまで下げる
+  let up = (dna.tall ?? 0) >= EVO_MIN.tall ? 2 + Math.round(((dna.tall - EVO_MIN.tall) / (1 - EVO_MIN.tall)) * 3) : 0;
+  while (up > 0 && (SWAYS[dna.form] ? [0, lean] : [0]).some((s) => run(up, s)[0].some(Boolean))) up--;
+  const g = run(up, sw);
+  const re = makeRng('plant-evo', dna.seed);
+  const berries = (dna.toxin ?? 0) >= EVO_MIN.toxin ? toxic(g, dna, re) : [];
+  let px = finish(g);
+  if (berries.length && !inspectPixels(px).ok) { for (const [x, y] of berries) put(g, x, y, 0); px = finish(g); } // 実で穴ができたら実をやめる
+  if ((dna.thorn ?? 0) >= EVO_MIN.thorn) thorns(px, dna, makeRng('plant-thorn', dna.seed));
+  return { pixels: px, palette: plantPalette(dna) };
 }

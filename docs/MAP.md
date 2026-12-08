@@ -12,32 +12,34 @@
 | src/view/icons.js | ボタンと知らせのドット絵 16×16（集める・磁石・降りる・宇宙へ・太陽・雪・雨・岩・氷・ふしぎな石・ゆらぎ・写す・送る・惑星・芽・家・彗星・衝突・かたむける・火山ほか） |
 | src/view/forming.js | 生まれかけのスパイスの動き（見た目だけ・押してからの ms）：彗星（右上から・湯気の粒）・衝突（左上から・はじける光・地面の波・かけら）・火山（上がわのふちから煙と火の粉）・かたむける（うすい光）。drawSpiceFx（ドット）と drawSpiceGlow（光） |
 | src/core/rng.js | seed つきの乱数 makeRng(...keys)・clamp |
+| src/core/noise.js | なめらかな乱数 makeNoise（宇宙の惑星・地上・景色の地図で同じ物。view/planet.js からも同じ名前で使える） |
 | src/art/palette.js | 色の役わり ROLE と makePalette |
 | src/art/creature.js | 生き物 32×32：randomDNA・mutate・drawCreature(dna, frame)・FRAMES・motionOf・isGrounded・inspect（島・枠切れ・足もと）。体型6つ・頭の形4つ・ヒレ・角・多腕 |
 | src/art/creature-plans.js | 体型ごとの描き方と4こまの動き（walk・crawl・float・sway・pulse） |
 | src/art/raster.js | 大きさを選べる描く道具・inspectPixels（島・透過の穴） |
 | src/art/plant.js | 植物 16×16：randomPlant(seed, env)・drawPlant(dna, frame) |
 | src/art/giant.js | めったに出ない地形の大きな物 48×48：drawGiant('mushroom' 巨大キノコ｜'crystal' 結晶の木, seed, model.giant)。光る所は暗くしない |
-| src/art/traces.js | 命の跡 32×32：drawTrace('mound' 塚｜'nest' 巣｜'reef' サンゴ｜'bones' 骨, seed, dna, 大きさ) |
+| src/art/traces.js | 命の跡 32×32：drawTrace('mound' 塚｜'nest' 巣｜'reef' サンゴ｜'bones' 骨, seed, dna, 大きさ)・地層の崖 48×48 drawStrata(seed, layers, {stone, soil})（古い順の層・体型ごとの化石） |
 | src/art/building.js | 建物 64×64：makeCulture（文明ごとの素材・色・くらす所・技術 tech）・randomBuilding（技術の段で建てられる物 FN_TECH と大きさ）・drawBuilding |
-| src/sim/params.js | パラメータの辞書（02 の最小セット）・仮の係数 COEF（放置 maxAway・exactCatchUp・coarse、ゆらぎ mutagen*、生まれかけ formTicks・formHeat、軸の傾き tiltSwing・tiltCycle）・地域4つ・RULE_VERSION 3 |
-| src/sim/world.js | シミュレーション（ルール版4：前のセーブの系統には withGenes で遺伝子を足す・ecology.js の関係を出生と死に・光合成する系統も空気を変える・すみかが土をゆたかに・空きが多いと枝分かれしやすい＝適応放散・系統がいっぱいなら少ない系統が押し出される・関係から生まれたことを歴史に hunt／mutual／parasite／mimic／build／radiation・view に共生の相手 host と骨 fossils）：createUniverse・act（操作は次の tick に入る・log に残る。pick＝材料を2つ・mutate＝ゆらぎ・form＝すぐできる星（ラボとテスト用））・生まれかけ（ルール版3：材料のあと formTicks はどろどろで命なし・coolDown・formProgress）と4つのスパイス SPICES／spiceOpen／spice（彗星・衝突・かたむける・火山。順番で効き方が変わる・月は3つまで・傾き80度まで）・軸の傾き（極が温まる・陸の気候のうねり seasonSwing）・formPlanet（主＋まぜる物・星ごとのちがいは裏の数値）・step(s, k)（03 の 3 の 1〜8。k>1 はゆっくり変わる物だけ k 倍）・catchUpPlan／beginCatchUp／advance（長い留守はまとめて近似・およそ1日まで・log に idle）・replay・checkInvariants・view |
-| src/sim/genome.js | 系統のゲノム（見た目の DNA＋耐性・呼吸・脳・協調・共生＋ルール版4の 食べ方 meat・毒 toxin・光合成 photo・共生の向き parasite・すみか作り builder）・withGenes（前のセーブに足す）・mutateGenome（ときどき大きく跳ぶ）・traits（派生値：目→見つける detect・角と殻→守り defense・しっぽ等→速さ speed・色と模様→目立つ colorful／とけこむ camo） |
+| src/sim/params.js | パラメータの辞書（02 の最小セット）・仮の係数 COEF（放置 maxAway・exactCatchUp・coarse、ゆらぎ mutagen*、生まれかけ formTicks・formHeat、軸の傾き tiltSwing・tiltCycle、ルール版5 の fuseChance・takeoverChance・plantEvo*・strataMax・eraMax）・地域 REGIONS（r0〜r2 陸・r3 浅い海・r4〜r6 岸・r7 深い海・r8 めったに出ない地形）と となり NEIGHBORS・RULE_VERSION 5 |
+| src/sim/geo.js | 星の地理（ルール版5・しくみと見た目で同じ物）：景色の地図5枚 lookMaps（key＝`${seed}:${惑星の名前}`）・めったに出ない地形 rollRare・地域 regionGeo（地図の1マスごとに 緯度×陸・岸＋浅い海・深い海＋めったに出ない地形 → 面積（緯度で小さく）・平均の緯度・気温と湿り気のくせ・海からの高さ。水の量 oceanFrac で海と岸の広さが変わる）・1マスの地域 regionAt |
+| src/sim/world.js | シミュレーション（ルール版5：地域は地図から derive の area・geo／regionTemp（緯度・地図のくせ・山の高さ・深い海は底の熱）／regionWet・regionLight／habitatFit（岸は海から陸へのふみ台・めったに出ない地形のくせ）／移る先は 合っているか×あいているか（こみあうと広がる）／命は浅い海か、底の熱の強い星では深い海から／まざる子 fuseGenome・のっとり takeoverGenome（共生の相手がそばにいる枝分かれのうち運しだい・歴史に fusion／takeover・系統に mix）／植物の進化 plantEvolve（地域ごとに とげ thorn・毒 toxin・高い木 tall。plantReach で食べられる量・毒の草で死ぬ）／化石 bury（古い絶滅系統は分かれ目の特徴だけ strata・もっと古い物は時代 eras）と strataLayers（地層の絵の層）／前のセーブは migrate5 で地域を足して続く。ルール版4：前のセーブの系統には withGenes で遺伝子を足す・ecology.js の関係を出生と死に・光合成する系統も空気を変える・すみかが土をゆたかに・空きが多いと枝分かれしやすい＝適応放散・系統がいっぱいなら少ない系統が押し出される・関係から生まれたことを歴史に hunt／mutual／parasite／mimic／build／radiation・view に共生の相手 host と骨 fossils）：createUniverse・act（操作は次の tick に入る・log に残る。pick＝材料を2つ・mutate＝ゆらぎ・form＝すぐできる星（ラボとテスト用））・生まれかけ（ルール版3：材料のあと formTicks はどろどろで命なし・coolDown・formProgress）と4つのスパイス SPICES／spiceOpen／spice（彗星・衝突・かたむける・火山。順番で効き方が変わる・月は3つまで・傾き80度まで）・軸の傾き（極が温まる・陸の気候のうねり seasonSwing）・formPlanet（主＋まぜる物・星ごとのちがいは裏の数値）・step(s, k)（03 の 3 の 1〜8。k>1 はゆっくり変わる物だけ k 倍）・catchUpPlan／beginCatchUp／advance（長い留守はまとめて近似・およそ1日まで・log に idle）・replay・checkInvariants・view |
+| src/sim/genome.js | 系統のゲノム（ルール版5：まざる子 fuseGenome（部品は半分ずつ・色は2つの間・得意な性質をもらう）・のっとり takeoverGenome（形は相手・色と性質は自分）。見た目の DNA＋耐性・呼吸・脳・協調・共生＋ルール版4の 食べ方 meat・毒 toxin・光合成 photo・共生の向き parasite・すみか作り builder）・withGenes（前のセーブに足す）・mutateGenome（ときどき大きく跳ぶ）・traits（派生値：目→見つける detect・角と殻→守り defense・しっぽ等→速さ speed・色と模様→目立つ colorful／とけこむ camo） |
 | src/sim/ecology.js | 生き物どうしの関係（ルール版4）relations：すみ分け（生き方が近いほど押し合う crowd）・かる／かられる（kill・prey）・毒と警告色・擬態（mimic）・共生と寄生（host・symB・symD）。系統の組×地域で計算 |
-| src/sim/civ.js | 文明（ルール版4は組み合わせ）：手段（腕・触手・共生・群れ swarm）・住み方（水べ・空・地下・陸＋さすらう nomad）・材料（重みつき）・エネルギーの道 ENERGY（火・電気・命の力・結晶・地熱・光。汚れ方がちがう）・技術の深さ・町どうし（出会い contact・道が伝わる adopt・争い war・まざる merge＝blend）・浮く町・遺跡（数が少ない日がつづくとほろびる・ほろびた系統はしばらく町を作らない・遺跡は12まで compactRuins） |
+| src/sim/civ.js | 文明（ルール版5：町の場所の地域も効く＝海と深い海は水べの町・陸は体しだい・キノコの谷は菌と命の力・結晶の森は結晶・光る湖は光と結晶・浮かぶ岩の島は空の町で早く浮く・深い海は地熱。ルール版4は組み合わせ）：手段（腕・触手・共生・群れ swarm）・住み方（水べ・空・地下・陸＋さすらう nomad）・材料（重みつき）・エネルギーの道 ENERGY（火・電気・命の力・結晶・地熱・光。汚れ方がちがう）・技術の深さ・町どうし（出会い contact・道が伝わる adopt・争い war・まざる merge＝blend）・浮く町・遺跡（数が少ない日がつづくとほろびる・ほろびた系統はしばらく町を作らない・遺跡は12まで compactRuins） |
 | src/sim/events.js | できごと（主なものは history に）・eventText（短い日本語） |
 | src/view/pixels.js | 低い解像度の画面に置く道具（blit・hsl・present） |
 | src/view/planet.js | 宇宙から見た惑星：表面の地図（色・高さ・つや・町あかり・めったに出ない地形の光 160×80）を状態が変わった時だけ作る（景色の地図5枚 look.js から1ドットずつ：高さで海か陸か → 気温×湿り気でバイオーム＝地上と同じ表 → 星ごとの色）。ドットごとに光を当てる（面の向き＋高さの傾き → 明るさ5段を網の目でまぜる → 海のつや → 雲と雲の影 → 夜の町あかり・めったに出ない地形の光 → 生まれたての溶岩 → 空気のふち）・drawBall（月など小さな球） |
-| src/view/look.js | 星ごとの見た目（宇宙と地上で同じ・見た目だけ＝しくみとルール版は変えない・key は `${seed}:${惑星の名前}`）：色の組み合わせ makeColors（草の色相から海・岩・空気を回す7つの組み・材料であざやかさ・毎回ガラッと）・景色の地図5枚 lookMaps（気温・湿り気・陸か海か・平らか山か・ふしぎさ＝順位 0〜1／高さ elev と海の高さ seaLevel）・めったに出ない地形 rollRare（結晶の森・巨大キノコの谷・浮かぶ岩の島・光る湖。COEF.rareLook・スパイスと材料で少し出やすく・できあがった星だけ見せる rareShown）・窓から見る場所 spot（温帯／めったに出ない地形はふしぎさのいちばん高い所）・climateAt（地図の1か所の気温・湿り気・植物）・tintHue（色相だけ回す・明るさはそのまま） |
+| src/view/look.js | 星ごとの見た目（宇宙と地上で同じ・key は `${seed}:${惑星の名前}`。景色の地図とめったに出ない地形は src/sim/geo.js から＝しくみと同じ物）：色の組み合わせ makeColors（草の色相から海・岩・空気を回す7つの組み・材料であざやかさ・毎回ガラッと）・景色の地図5枚 lookMaps（気温・湿り気・陸か海か・平らか山か・ふしぎさ＝順位 0〜1／高さ elev と海の高さ seaLevel）・めったに出ない地形 rollRare（結晶の森・巨大キノコの谷・浮かぶ岩の島・光る湖。COEF.rareLook・スパイスと材料で少し出やすく・できあがった星だけ見せる rareShown）・窓から見る場所 spot（温帯／めったに出ない地形はふしぎさのいちばん高い所）・climateAt（地図の1か所の気温・湿り気・植物）・tintHue（色相だけ回す・明るさはそのまま） |
 | src/view/space.js | 窓の外の宇宙：makeSpace（星雲を網の目で4段・星・太陽＝動かない背景と、にじむ星雲の小さな絵）・drawSpaceScene（星屑の円盤・惑星・輪・月・引き寄せの光・さわった光）・drawSpaceGlow（太陽のにじみ・光の筋・空気の輪・町あかり。惑星の面には星雲と光の筋をかけない）。輪と月は見た目だけ（惑星の seed と名前で決まる。衝突でふえた月 planet.moons をうしろに足す skyBodies(key, extra)）。軸の傾きはしくみの tilt（度）で回す（押すと main.js が少しずつ回して見せる）・衝突でできた月はかけらが集まってから大きくなる |
 | src/view/room.js | コロニーの部屋：roomLayout（上の壁 約1割・窓 約6割・下の壁にボタン3行・床はのこり。ボタンの場所も）・ROOM（部屋の色）・ドット絵の層 drawRoomBack（壁・床の映りこみ・鉢植え）／drawRoomFront（窓わく・光の帯・つる）・光の層 drawRoomGlow／drawRoomShade（なめらか・半分の解像度） |
 | src/view/scene.js | 窓の外の地上のまとめ役（テラリアのように決まった順に重ねる）：設計図 → 地形（横に M=7 ずつ広く）→ 光の背景（3秒ごと・くもり具合が変わった時）→ 毎こま 画面へ重ねる（奥ほどずれが小さい・80秒で往復）→ 空の天体・雲・浮く島 → 水面・雲の影 → ゆれる草 → 物 → 汚れ → 雨・雪 → 地平のゆらぎ → ガラスの上。光の層は drawWindowGlow |
 | src/view/land/biome.js | バイオームの表（マイクラのように気温×湿り気）：荒れ地・溶岩の野・氷原・ツンドラ・寒い森・草原・森・湿地・サバンナ・砂漠・ジャングル・結晶の野。草の量・色・生える植物の形・地形のくせ（砂丘・小石・水たまり） |
-| src/view/land/model.js | 地上の景色の設計図（04 の 7）：窓から見る場所（look.js の spot）の 海からの高さ・気温・湿り気・植物 → バイオーム（近くの野＝窓の場所・遠くの丘＝極地と赤道）・海の近さ（水がふえると海が近づく）・山の高さ（平らな所ほど低い）・色は星ごとの色の組み合わせ（空は色相だけ回す）・空（酸素・二酸化炭素・うすい空気・汚れ）・もや・雪・草・水と氷・溶岩・浮く島・天気のめやす・rare（めったに出ない地形）と giant（大きな物の色）。段にまるめた key |
+| src/view/land/model.js | 地上の景色の設計図（04 の 7）：窓の場所の地域 where（ルール版5・regionAt）とその地域の植物の進化 flora.evo・窓から見る場所（look.js の spot）の 海からの高さ・気温・湿り気・植物 → バイオーム（近くの野＝窓の場所・遠くの丘＝極地と赤道）・海の近さ（水がふえると海が近づく）・山の高さ（平らな所ほど低い）・色は星ごとの色の組み合わせ（空は色相だけ回す）・空（酸素・二酸化炭素・うすい空気・汚れ）・もや・雪・草・水と氷・溶岩・浮く島・天気のめやす・rare（めったに出ない地形）と giant（大きな物の色）。段にまるめた key |
 | src/view/land/sky.js | 時間帯（見た目だけ・12分で1日・昼が約2/3）・日ざし（暖色）とまわりの光（寒色）・空のグラデーション・星・太陽・月（満ち欠け）・輪の弧・雲（地面と同じ光） |
 | src/view/land/terrain.js | buildLand（遠い山・近い丘・遠近法の地面・水と氷・岸。ドットごとに種類・地の色・面の向き・遠さ。山の形 range・dome・spire（結晶の森は塔が多い）・valley（巨大キノコの谷）・丘の高さ hills・遠くの林は丸いかたまり）・lightLand（光を当てて段に・遠いほどかすむ・尾根のふちの光） |
 | src/view/land/water.js | 水面：空と山がさかさに映る・さざ波・太陽の光の道・光る湖 |
-| src/view/land/things.js | 命の跡（すみか・最近ほろびた系統の骨・群れの町の大きな塚＝traceSlots）・生き物（ルール版4：見ている場所の系統から 多い2つ＋かる系統＋40秒ごとに入れかわる1つ・草を食べる系統は群れ・かる系統はかけより獲物はにげる・小さな共生の系統は相手の背に乗る）・建物（生きている大きな町3つ＋新しい遺跡1つ・水べの町は水の上にも・まざった町は1つおきに相手の形・さすらう町はゆっくり動く・夜の窓はエネルギーの道の色 ENERGY_COL）・植物（バイオームの表で形・設計図ごとに場所・巨大キノコの谷はキノコと光る草が多い）・大きな物（結晶の木 7つ・巨大キノコは植物が育つとふえる＝giantSlots）・建物（建物の表：建材×手段×くらす所×技術。技術4段からは機械の建物がまじる・町が大きいほど数が多い・浮く町・遺跡は草にのまれる）・生き物（陸・水・空。walk で1体ごとに前のこまの場所をおぼえて歩く＝地形・雨・多い順が変わっても瞬間移動しない）。遠近：奥ほど小さく（役わりを見て縮める・目と窓は残す）・ゆっくり動く・空の物は地平に近い。光の色・かすみ・足もとの影・ふちの光 |
+| src/view/land/things.js | ルール版5：生き物は窓の場所の地域（model.where）から・光合成する系統と警告色の系統は lookDna で見た目に・すみつく系統は相手のわきに生える・地層の崖 strataSlots（drawStrata・古い絶滅系統の化石）。命の跡（すみか・最近ほろびた系統の骨・群れの町の大きな塚＝traceSlots）・生き物（ルール版4：見ている場所の系統から 多い2つ＋かる系統＋40秒ごとに入れかわる1つ・草を食べる系統は群れ・かる系統はかけより獲物はにげる・小さな共生の系統は相手の背に乗る）・建物（生きている大きな町3つ＋新しい遺跡1つ・水べの町は水の上にも・まざった町は1つおきに相手の形・さすらう町はゆっくり動く・夜の窓はエネルギーの道の色 ENERGY_COL）・植物（バイオームの表で形・設計図ごとに場所・巨大キノコの谷はキノコと光る草が多い）・大きな物（結晶の木 7つ・巨大キノコは植物が育つとふえる＝giantSlots）・建物（建物の表：建材×手段×くらす所×技術。技術4段からは機械の建物がまじる・町が大きいほど数が多い・浮く町・遺跡は草にのまれる）・生き物（陸・水・空。walk で1体ごとに前のこまの場所をおぼえて歩く＝地形・雨・多い順が変わっても瞬間移動しない）。遠近：奥ほど小さく（役わりを見て縮める・目と窓は残す）・ゆっくり動く・空の物は地平に近い。光の色・かすみ・足もとの影・ふちの光 |
 | src/view/land/weather.js | 天気（2分半ごと・晴れ／くもり／雨／雪／霧）とボタンの手ごたえ（雨→雨と窓の雨つぶ・冷やす→雪と窓の霜・温める→晴れて強い日ざしと地平のゆらぎ・ゆらぎ→オーロラと色の粒＝glow.js）・雨と雪（3つの奥行き・はね・水の輪）・ガラスの上 |
 | src/view/land/wind.js | 風：手前の草の葉がゆれる・雲の影が流れる |
 | src/view/land/islands.js | 空に浮く島：浮遊鉱石の星は草の島（草・岩・垂れる根・光る鉱石）、めったに出ない「浮かぶ岩の島」は大きな岩山の島（峰1つ＋小さな岩・うすいコケ・水のある星は細い滝） |
@@ -49,7 +51,7 @@
 | src/debug/scenes.js | 場面のセーブ SCENES（shot.mjs とデバッグで同じ・32〜38 は生まれかけとスパイス・39〜44 はめったに出ない地形・45〜48 は生き物どうしの関係と町）・prepare（spices で順に押す）／advanceScene（少しずつ作る）・grow |
 | src/debug/panel.js | デバッグの窓（開いた時だけ読む・数字を出してよいのはここだけ）：重さ（画面と描いたこま数・1こまの JS・いつも60こまにする）・裏の数値（しくみ・惑星・見た目＝星ごとの色・めったに出ない地形・窓の場所の地図の値・地域・系統・文明・できごと）・場面へジャンプ（もとのセーブにもどる＝読みなおし） |
 | tools/preload.mjs | 起動で読むモジュールを調べて index.html の modulepreload を書く。import をふやした・へらしたら走らせる（tests/preload.test.mjs が見張る） |
-| tests/ | node --test：ecology（かる・毒と擬態・すみ分け・共生・跳ぶ変異・上限でも枝分かれ・町の組み合わせと出会い・命の跡の絵）・look（見た目は同じ星なら同じ・地図5枚・色がガラッと変わる・めったに出ない地形の出やすさ・4つが地上とシェアに出る・大きな物の絵）・forming（生まれかけ・順番・上限・replay・傾いた星の長い留守）・preload（modulepreload の一覧）・creature（絵）・world（建物と植物）・sim（再現・非負・寒冷化の選択・絶滅と再生・手なしの文明・浮く町・遺跡・材料を2つ・ゆらぎ・長い留守のまとめ）・walk（地上の生き物の歩き） |
+| tests/ | node --test：regions（ルール版5：地図からの地域・めったに出ない地形の r8・前のセーブの移しかえ・岸から陸へ・まざる子とのっとり・植物の進化・化石の地層）・art-evo（草のとげ・毒・高さ／生き物の葉・警告色／地層の絵・前の DNA は同じ絵）・ecology（かる・毒と擬態・すみ分け・共生・跳ぶ変異・上限でも枝分かれ・町の組み合わせと出会い・命の跡の絵）・look（見た目は同じ星なら同じ・地図5枚・色がガラッと変わる・めったに出ない地形の出やすさ・4つが地上とシェアに出る・大きな物の絵）・forming（生まれかけ・順番・上限・replay・傾いた星の長い留守）・preload（modulepreload の一覧）・creature（絵）・world（建物と植物）・sim（再現・非負・寒冷化の選択・絶滅と再生・手なしの文明・浮く町・遺跡・材料を2つ・ゆらぎ・長い留守のまとめ）・walk（地上の生き物の歩き） |
 
 ## 軽さ（12/7 夜・サーバーの Chrome は絵をソフトで描くので、数字はくらべる用）
 - 電池と熱：静かな時は1秒に30こま（動きのある時だけ60）・canvas は不透明。ブラウザ全体の CPU 宇宙 46→31%・町 55→36%（390×844 dpr1）。JS は軽い（いちばん重いのは水面 drawWater）。重さのほとんどは画面への重ね
@@ -63,6 +65,7 @@
 - 留守：はじめの50分ぶんは1 tick ずつ、それより長い分は12 tick ずつまとめる。およそ1日より長い分は進めない。まとめても、しくみは小さな差で行き先が変わるので「ありうる世界」になる（テストもそれを見る）
 - 生まれかけ（ルール版3）：材料のあと60 tick（1 tick＝1秒なので約1分・5倍速はできあがってから）。星屑150回＋生まれかけで、惑星ができるまで約2分。スパイスの値段は10〜15。同じスパイスは1秒に1回まで（連打した数だけ飛んでくる・main.js の spiceRun と hits）
 - めったに出ない地形（見た目だけ）：1つあたり COEF.rareLook 0.025（4つで およそ10星に1つ）・スパイスと材料で最大 rareLookMax 2.5 倍
+- ルール版5：fuseChance（共生の相手がそばにいる枝分かれが、まざる子になる強さ×共生）・takeoverChance・plantEvo（食べられる強さで守りがのびる）・plantEvoCost・plantToxin・strataMax・eraMax。調べ方（12/8）：同じ場面の作り方（gather 300・form・14000 tick）で 岩11・氷12 の星を数えると、町のできる星 前 15/23 → 18/23、陸と岸の町 17/143 → 45/222（氷の星はほとんど海の星なので陸の町はまだ少ない）
 - 関係（ルール版4）：huntRate・symbiosisMin・photoLife・builderNutrient・radiation・nicheRoom（場所ぜんたいの広さ）・文明 civFade・civRest・maxRuins・civSwarm・civShare。町ができるかは本当に運しだい（12/8 しょーくん）
 - 係数はぜんぶ src/sim/params.js の COEF。表示の色は src/view/
 
