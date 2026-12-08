@@ -51,12 +51,12 @@ export function roomLayout({ cssW, cssH, dpr, safeTop = 0, safeBottom = 0 }) {
   };
 }
 
-// ---- 色（つぎの段で、時間帯・気候で変える）----
+// ---- 色（外の光と屋内灯は room-light.js が重ねる）----
 export const ROOM = {
   wall: [54, 56, 104], wallHi: [70, 73, 128], wallLo: [44, 45, 86], seam: [32, 33, 66], seamHi: [80, 84, 146],
   ledge: [36, 37, 74], ledgeHi: [66, 69, 122], trough: [24, 24, 50],
   frameO: [20, 20, 42], frameM: [34, 35, 68], frameI: [60, 63, 114], frameS: [14, 14, 32],
-  strip: [255, 238, 206], stripE: [255, 170, 96],
+  strip: [255, 238, 206], stripE: [255, 170, 96], tubeOff: [138, 142, 172], tubeOffE: [96, 98, 132],
   floorTop: [50, 50, 98], floorLow: [22, 22, 50], base: [28, 28, 58], baseHi: [62, 64, 118],
   leaf: [104, 176, 70], leafHi: [150, 212, 92], leafLo: [62, 120, 56], stem: [52, 96, 50],
   pot: [184, 108, 80], potHi: [214, 140, 104], potLo: [140, 78, 62], potS: [104, 58, 52], soil: [64, 42, 40],
@@ -96,20 +96,7 @@ export function drawRoomBack(b, L) {
       d[di] += (d[si] - d[di]) * a; d[di + 1] += (d[si + 1] - d[di + 1]) * a; d[di + 2] += (d[si + 2] - d[di + 2]) * a;
     }
   }
-  // 光の帯の映りこみ（縦にのびる光の柱。市松でにじませる）
-  for (const [cx, w] of pillars(L)) {
-    const len = Math.min(fh - 2, 46);
-    for (let i = 2; i < len; i++) {
-      const a = 0.5 * (1 - i / len) ** 1.6, y = floorTop + i;
-      for (let x = cx - w; x <= cx + w; x++) {
-        const edge = Math.abs(x - cx) / (w + 1), aa = a * (1 - edge * edge);
-        if (Math.abs(x - cx) > w - 2 && (x + y) & 1) continue;
-        const i4 = (y * b.W + x) * 4, d = b.d;
-        if (x < 0 || x >= W) continue;
-        d[i4] += (C.stripE[0] - d[i4]) * aa; d[i4 + 1] += (C.stripE[1] - d[i4 + 1]) * aa * 0.8; d[i4 + 2] += (C.stripE[2] - d[i4 + 2]) * aa * 0.5;
-      }
-    }
-  }
+  // 光の帯の映りこみ（床の光の柱）は屋内灯の層（room-light.js の drawRoomLamp）
 }
 // 壁のパネル：y0〜y1 を、はばの割合 cuts で区切る。パネルの上と左は明るく、下と右は暗い
 function panels(b, y0, y1, W, cuts) {
@@ -182,13 +169,12 @@ export function drawRoomFront(b, L) {
     rectFill(b, x0 - i, y0 - i, 1, y1 - y0 + 2 * i, i === 2 ? C.frameI : c);
     rectFill(b, x1 + i - 1, y0 - i, 1, y1 - y0 + 2 * i, c);
   }
-  // 光の帯（上と下。芯は白っぽく、ふちはオレンジ）
+  // 光の帯（上と下）：ここは消えている時の管。点いた色は屋内灯の層（room-light.js）で外の明るさに合わせて重ねる
   for (const y of [top - LEDGE + 2, lowTop + 2]) {
     for (const [a, c] of segs) {
       rectFill(b, a, y - 1, c - a, 1, C.trough);
-      rectFill(b, a, y, c - a, 1, C.strip);
-      rectFill(b, a, y + 1, c - a, 1, C.stripE);
-      px(b, a, y, C.stripE); px(b, c - 1, y, C.stripE);
+      rectFill(b, a, y, c - a, 1, C.tubeOff);
+      rectFill(b, a, y + 1, c - a, 1, C.tubeOffE);
     }
   }
   // 垂れるつる（左上から窓わくにかかる。長いのと短いの）

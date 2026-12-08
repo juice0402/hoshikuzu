@@ -14,16 +14,17 @@ export function drawLandGlow(ctx, info) {
   // 太陽：にじみ・夕焼けの帯・光の筋（もやが多いほどはっきり）
   if (sun.x != null && sun.elev > -0.14) {
     const sx = sun.x * W, sy = HZ - sun.elev * HZ * 0.92, k = Math.min(1, (sun.elev + 0.14) / 0.2) * (1 - L.over * 0.75) * (1 + info.wx.heat * 0.6), warm = rgb([255, 236 - 70 * L.twi, 190 - 100 * L.twi]);
-    glowAt(ctx, sx, sy, 7, 7, '255,250,236', 0.85 * k);
-    glowAt(ctx, sx, sy, 30, 30, warm, 0.32 * k);
-    glowAt(ctx, sx, sy, 95, 80, warm, (0.1 + 0.14 * L.twi) * k);
+    const vis = info.sunVis ?? 1; // 山のうしろにかくれた太陽は、にじみが山の手前に出ないように（大きなにじみは空の明るさとして少し残す）
+    glowAt(ctx, sx, sy, 7, 7, '255,250,236', 0.85 * k * vis);
+    glowAt(ctx, sx, sy, 30, 30, warm, 0.32 * k * vis);
+    glowAt(ctx, sx, sy, 95, 80, warm, (0.1 + 0.14 * L.twi) * k * (0.35 + 0.65 * vis));
     if (L.twi > 0.05) glowAt(ctx, sx, HZ, W * 0.9, H * 0.13, rgb(model.sky.dusk), 0.3 * L.twi);
-    if (sun.elev > 0.02 && !info.lite) {
+    if (sun.elev > 0.02 && !info.lite && vis > 0.05) {
       const n = 7, len = H * 1.1;
       for (let j = 0; j < n; j++) {
         const ang = Math.PI / 2 + (j - (n - 1) / 2) * 0.2 - L.dir * 0.35 + Math.sin(info.t * 0.2 + j * 1.3) * 0.03, wid = 3 + (j % 3) * 3;
         ctx.save(); ctx.translate(sx, sy); ctx.rotate(ang - Math.PI / 2);
-        const g = ctx.createLinearGradient(0, 0, 0, len), a = (0.04 + 0.08 * haze) * k * (0.6 + 0.4 * L.twi);
+        const g = ctx.createLinearGradient(0, 0, 0, len), a = (0.04 + 0.08 * haze) * k * (0.6 + 0.4 * L.twi) * vis;
         g.addColorStop(0, `rgba(${warm},${a})`); g.addColorStop(0.55, `rgba(${warm},${a * 0.4})`); g.addColorStop(1, `rgba(${warm},0)`);
         ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-1, 0); ctx.lineTo(-wid, len); ctx.lineTo(wid, len); ctx.lineTo(1, 0); ctx.fill();
         ctx.restore();
@@ -73,7 +74,8 @@ export function drawLandGlow(ctx, info) {
   const sh = ctx.createLinearGradient(-W * 0.12, 0, W * 0.12, 0);
   sh.addColorStop(0, 'rgba(255,255,255,0)'); sh.addColorStop(0.5, `rgba(220,230,255,${0.035 + 0.03 * L.night})`); sh.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = sh; ctx.fillRect(-W * 0.12, -H, W * 0.24, H * 2); ctx.restore();
-  if (L.night > 0.2) for (const [y, w] of [[2.5, 0.42], [H - 3.5, 0.42]]) { glowAt(ctx, W / 2, y, W * w, 1.6, '255,176,104', 0.18 * L.night); glowAt(ctx, W * 0.05, y, 4, 1.4, '255,176,104', 0.14 * L.night); glowAt(ctx, W * 0.95, y, 4, 1.4, '255,176,104', 0.14 * L.night); }
+  const rl = (info.lamp ?? 1) * Math.min(1, L.night + L.twi * 0.6 + L.over * 0.4); // 屋内灯がついていて、外が暗いほどガラスにうつる
+  if (rl > 0.1) for (const [y, w] of [[2.5, 0.42], [H - 3.5, 0.42]]) { glowAt(ctx, W / 2, y, W * w, 1.6, '255,176,104', 0.18 * rl); glowAt(ctx, W * 0.05, y, 4, 1.4, '255,176,104', 0.14 * rl); glowAt(ctx, W * 0.95, y, 4, 1.4, '255,176,104', 0.14 * rl); }
   // 月のにじみ（夜）
   if (L.night > 0.2) for (const m of info.moons) glowAt(ctx, m[0], m[1], m[2] * 4, m[2] * 4, '200,214,255', 0.12 * L.night);
   ctx.restore();

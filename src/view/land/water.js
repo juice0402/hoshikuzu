@@ -6,7 +6,7 @@ import { dither } from '../planet.js';
 export function drawWater(b, g, cam, L, model, sun, t, info) {
   const W = b.W, GW = g.W, HZ = g.HZ, d = b.d, wc = model.water.col, glow = model.water.glow, gc = model.water.glowCol || [90, 255, 220];
   const base = wc.map((c, j) => c * (L.amb[j] + L.key[j] * 0.62));
-  const sx = sun.x == null || sun.elev < -0.05 ? null : sun.x * W, sun2 = L.key[0] > 0.08;
+  const sx = sun.x == null || sun.elev < -0.05 ? null : sun.x * W, sun2 = L.key[0] > 0.08 && (info.sunVis ?? 1) > 0.05; // 山にかくれた太陽は、水に光の道を作らない
   for (let n = 0; n < g.water.length; n++) {
     const gi = g.water[n], y = (gi / GW) | 0, z = g.z[gi], x = gi % GW - cam.M + cam.shift(0.35 + 0.65 * z);
     if (x < 0 || x >= W) continue;
@@ -22,7 +22,7 @@ export function drawWater(b, g, cam, L, model, sun, t, info) {
     if (sx != null && sun2) {
       const w = 1 + z * 6 + (1 - Math.min(1, sun.elev * 2)) * 6, dx = Math.abs(x - sx + Math.sin(y * 0.6 + t) * 1.5);
       if (dx < w && Math.sin(x * 1.7 + y * 2.9 + t * 4) > 0.72 - (1 - dx / w) * 0.45) {
-        const k = 0.55 + 0.45 * L.twi; r += L.key[0] * 110 * k; gg += L.key[1] * 104 * k; bb += L.key[2] * 90 * k;
+        const k = (0.55 + 0.45 * L.twi) * (info.sunVis ?? 1); r += L.key[0] * 110 * k; gg += L.key[1] * 104 * k; bb += L.key[2] * 90 * k;
         if (dx < w * 0.4 && (x + y + Math.floor(t * 3)) % 7 === 0 && info.lights.length < 50) info.lights.push([x, y, '255,236,200', 2, 0.35 * L.key[1]]);
       }
     }

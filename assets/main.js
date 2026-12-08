@@ -8,6 +8,7 @@ import { makeBuffer, clear, clearT } from '../src/view/pixels.js';
 import { makeSpace, drawSpaceScene, drawSpaceGlow } from '../src/view/space.js';
 import { drawWindow, drawWindowGlow } from '../src/view/scene.js';
 import { roomLayout, ROOM, drawRoomBack, drawRoomFront, drawRoomGlow, drawRoomShade } from '../src/view/room.js';
+import { roomLight, tintRoom, drawRoomLamp, drawRoomDay } from '../src/view/room-light.js';
 import { makeDock, makeToast, eventIcon } from '../src/view/ui.js';
 import { drawIcon } from '../src/view/icons.js';
 import { makeShareCard } from '../src/view/share.js';
@@ -51,7 +52,7 @@ load();
 
 // ---- コロニーの部屋の割りつけ（上の壁・窓・下の壁・つやのある床）と、動かない層 ----
 // ドット絵の層は低い解像度で整数倍（にじませない）。光の層は半分の解像度でなめらか（room.js）
-let L, pix, back, front, scene, glow, shade, fx;
+let L, pix, back, front, scene, glow, shade, fx, lamp, litFront, tintKey = null, glowKey = null;
 const canvasOf = (w, h) => { const c = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h }); return { c, ctx: c.getContext('2d'), w, h }; };
 function resize() {
   const dpr = devicePixelRatio || 1, safe = getComputedStyle($('safe'));
@@ -60,10 +61,12 @@ function resize() {
   pix = canvasOf(L.W, L.H);
   back = makeBuffer(L.W, L.H); clear(back, ROOM.wall); drawRoomBack(back, L); back.ctx.putImageData(back.img, 0, 0);
   front = makeBuffer(L.W, L.H); clearT(front); drawRoomFront(front, L); front.ctx.putImageData(front.img, 0, 0);
+  lamp = makeBuffer(L.W, L.H); clearT(lamp); drawRoomLamp(lamp, L); lamp.ctx.putImageData(lamp.img, 0, 0); // 屋内灯（外の明るさで重ねる強さを変える）
+  litFront = canvasOf(L.W, L.H); tintKey = glowKey = null;
   scene = makeBuffer(L.win.w, L.win.h);
   fx = canvasOf(Math.ceil((L.win.w * L.scale) / 2), Math.ceil((L.win.h * L.scale) / 2)); // 窓の中のなめらかな光（半分の解像度）
   const gw = Math.ceil(cv.width / 2), gh = Math.ceil(cv.height / 2), k = L.scale / 2;
-  glow = canvasOf(gw, gh); glow.ctx.setTransform(k, 0, 0, k, L.ox / 2, L.oy / 2); drawRoomGlow(glow.ctx, L);
+  glow = canvasOf(gw, gh); // 部屋のなめらかな光（屋内灯・外から入る光）は、明かりが変わった時に roomGlow で描く
   shade = canvasOf(gw, gh); shade.ctx.setTransform(k, 0, 0, k, L.ox / 2, L.oy / 2); drawRoomShade(shade.ctx, L);
   // ボタン（1行の文字と光の線）と知らせの大きさ・場所。ドット絵の1ピクセルは画面の点の整数倍（にじまない）
   const st = document.documentElement.style, ui = L.ui;
@@ -277,6 +280,15 @@ function drawSpace(v, t, st) {
   return drawSpaceScene(scene, sp, v, t, st);
 }
 
+// 部屋のなめらかな光：屋内灯のにじみ（lamp の強さ）と、窓から入る外の光（窓のまわり・床の日だまりと月あかり）
+function roomGlow(RL) {
+  const g = glow.ctx, k = L.scale / 2;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, glow.w, glow.h);
+  g.setTransform(k, 0, 0, k, L.ox / 2, L.oy / 2);
+  if (RL.lamp > 0.01) { g.globalAlpha = RL.lamp; drawRoomGlow(g, L); g.globalAlpha = 1; }
+  drawRoomDay(g, L, RL);
+}
+
 // ---- くり返し：シミュレーションは固定の tick、描画は毎こま ----
 let acc = 0, prev = performance.now();
 // 重い端末では自動で1段かるく（光の筋・光の粒・光る物のにじみをへらす）。描いたこまの間の平均が 45ms をこえて3秒つづいたら
@@ -317,10 +329,15 @@ function frame(now) {
   if (v.planet) firstPick = null;
   const inSpace = !(mode === 'window' && v.planet), st = inSpace ? spaceState(v) : null;
   const info = inSpace ? drawSpace(v, t, st) : drawWindow(scene, v, t, s.seed, { phase: debugTime, fx: pressed });
-  // 重ねる：部屋のうしろ → 窓の外 → 窓わく・つる（ドット絵は低い解像度で重ねてから整数倍）→ 光を足す → まわりを暗く
+  // 重ねる：部屋のうしろ（外の光の色）→ 窓の外 → 窓わく・つる（同じ色）→ 屋内灯（ドット絵は低い解像度で重ねてから整数倍）→ 光を足す → まわりを暗く
   scene.ctx.putImageData(scene.img, 0, 0);
+  const RL = roomLight(info, inSpace);
+  if (RL.tint !== tintKey) { tintKey = RL.tint; const f = litFront.ctx; f.clearRect(0, 0, L.W, L.H); f.drawImage(front.c, 0, 0); f.globalCompositeOperation = 'source-atop'; tintRoom(f, L.W, L.H, RL); f.globalCompositeOperation = 'source-over'; }
+  if (RL.key !== glowKey) { glowKey = RL.key; roomGlow(RL); }
   const p = pix.ctx;
-  p.drawImage(back.c, 0, 0); p.drawImage(scene.c, L.win.x0, L.win.y0); p.drawImage(front.c, 0, 0);
+  p.drawImage(back.c, 0, 0); tintRoom(p, L.W, L.H, RL); p.drawImage(scene.c, L.win.x0, L.win.y0); p.drawImage(litFront.c, 0, 0);
+  if (RL.lamp > 0.01) { p.globalAlpha = RL.lamp; p.drawImage(lamp.c, 0, 0); p.globalAlpha = 1; }
+  info.lamp = RL.lamp;
   cam = camera(now);
   if (cam.z !== 1) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#04050b'; ctx.fillRect(0, 0, cv.width, cv.height); }
   ctx.setTransform(cam.z, 0, 0, cam.z, cam.tx, cam.ty);

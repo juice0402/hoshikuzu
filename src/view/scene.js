@@ -5,7 +5,7 @@
 //   → 雨・雪 → 地平のゆらぎ → ガラスの上（雨つぶ・霜）
 // 光の層（なめらか）は drawWindowGlow（land/glow.js）。しくみの状態（view）は読むだけ
 import { landModel } from './land/model.js';
-import { dayPhase, sunAt, lightAt, drawSkyBodies, makeClouds, drawClouds } from './land/sky.js';
+import { dayPhase, sunAt, lightAt, drawSkyBodies, sunVisible, makeClouds, drawClouds } from './land/sky.js';
 import { buildLand, lightLand, composeLand } from './land/terrain.js';
 import { drawWater } from './land/water.js';
 import { drawThings } from './land/things.js';
@@ -34,6 +34,7 @@ export function drawWindow(b, v, t, seed, opts = {}) {
   composeLand(geo, lit, b, vm, cam, L);
   const view = { W: b.W, H: b.H, HZ: geo.HZ, mask: vm }; // 空の天体・雲は画面の種類で「空の所」にだけ描く
   const info = { W: b.W, H: b.H, HZ: geo.HZ, L, model, sun, phase, t, wx, lights: [], moons: [], mut: Math.max(wx.mutate, (v.planet.mutagen || 0) * 0.7) };
+  info.sunVis = sunVisible(view, model, sun);
   info.moons = drawSkyBodies(b, view, model, L, sun, skyBodies(`${seed}:${v.planet.name}`, v.planet.moons || []), t);
   const ck = `${model.key}|${b.W}|${Math.round(wx.over * 4)}`;
   if (cloudKey !== ck) { clouds = makeClouds(model, b.W, geo.HZ, wx.over); cloudKey = ck; }
