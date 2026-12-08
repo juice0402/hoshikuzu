@@ -32,10 +32,10 @@ export function landModel(v, seed) {
   const w = climateAt(look, p, reg, look.spot, above), tT = w.T, tP = reg.tP, tE = reg.tE;
   // 窓の場所の地域（ルール版5・しくみと同じ地図で）：そこにいる系統を窓に出す・その地域の植物の進化（とげ・毒・高い木）を草木に
   const whereId = p.oceanFrac != null ? regionAt(M, look.spot, p.oceanFrac, rare) : 'r1';
-  const wr = (p.regions || []).find((g) => g.id === whereId) || {}, evo = { thorn: qz(wr.thorn || 0, 10), toxin: qz(wr.toxin || 0, 10), tall: qz(wr.tall || 0, 10) };
+  const wr = (p.regions || []).find((g) => g.id === whereId) || {}, fungi = (wr.detritus || 0) > 0.12, evo = { thorn: qz(wr.thorn || 0, 10), toxin: qz(wr.toxin || 0, 10), tall: qz(wr.tall || 0, 10) };
   const raw = [look.mk, rare, p.name, qz(p.o2ratio), qz(p.co2), qz(p.pressure), qz(p.humidity), qz(p.pollution), qz(p.liquidCover, 40), qz(p.iceCover),
     Math.round(tP / 4), Math.round(tT / 4), Math.round(tE / 4), qz(reg.pP), qz(w.plant), qz(reg.pE),
-    qz(p.floatMineral), qz(p.light), qz(p.gravity), Math.round(p.temperature / 8), qz(p.rugged || 0), whereId, evo.thorn, evo.toxin, evo.tall];
+    qz(p.floatMineral), qz(p.light), qz(p.gravity), Math.round(p.temperature / 8), qz(p.rugged || 0), whereId, evo.thorn, evo.toxin, evo.tall, fungi];
   const key = `${seed}|${raw.join('|')}`;
   if (key === memoKey) return memo;
 
@@ -95,7 +95,7 @@ export function landModel(v, seed) {
       style, relief, hills: 0.5 + (1 - ero), snowFar, snowNear, stone: C.stone, far: mix(C.stone, soil, 0.3), crystal: mix(C.glowCol, [255, 255, 255], 0.2),
       floatIslands: rare === 'floatRocks' ? 5 : p.floatMineral > 0.25 ? 1 + Math.round(p.floatMineral * 2.4) : 0, islandStyle: rare === 'floatRocks' ? 'rock' : 'grass',
     },
-    ground: { soil, grass, grassLo, sand: mix(soil, C.sand, 0.55), snow: [234, 240, 250], vegNear, vegFar, lava, crystals: rare === 'crystalForest' ? 1 : B.crystals ? 0.5 + p.floatMineral * 0.5 : 0, dunes: B.dunes ?? 0, pebbles: B.pebbles ?? 0, puddles: B.puddles ?? 0 },
+    ground: { fungi, scar: qz(wr.scar || 0, 5), soil, grass, grassLo, sand: mix(soil, C.sand, 0.55), snow: [234, 240, 250], vegNear, vegFar, lava, crystals: rare === 'crystalForest' ? 1 : B.crystals ? 0.5 + p.floatMineral * 0.5 : 0, dunes: B.dunes ?? 0, pebbles: B.pebbles ?? 0, puddles: B.puddles ?? 0 },
     water: { cover, frozen, col: water, glow, glowCol: C.glowCol },
     weather: { rain: cl((w.hum - 0.3) * 1.8) * (tT > 1 ? 1 : 0), snow: cl((w.hum - 0.2) * 1.6) * cold, fog: Math.max(cl(w.hum * 0.9 - 0.15), rare === 'mushroomValley' ? 0.45 : 0) },
     flora: { hue: vegHue, water: p.liquidCover, temp: cl(tT / 40, -1, 1), light: cl(p.light / 1.2), alien: choice === 'mystic' ? 0.75 : choice === 'ice' ? 0.4 : 0.15, near: vegNear, ...(evo.thorn + evo.toxin + evo.tall > 0 ? { evo } : {}) },

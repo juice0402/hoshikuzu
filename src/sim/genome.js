@@ -3,14 +3,19 @@
 // 変異は向きを決めずランダム（ときどき大きく跳ぶ）。どれが残るかは、生き物どうしの関係と環境（ecology.js・world.js）が決める
 import { makeRng, clamp } from '../core/rng.js';
 import { randomDNA, mutate as mutateDNA } from '../art/creature.js';
+import { partsFromDna, syncDevs, partTraits, mutateParts, mixParts } from './body.js';
 
 const r2 = (v) => Math.round(v * 100) / 100;
 // ルール版4で足した遺伝子と、前のセーブのゲノムでのふだんの値
 // meat：食べ方（0 植物だけ … 1 ほかの命をかる）・toxin：毒・photo：光合成・parasite：共生の向き（0 たすけあう … 1 すみつく）・builder：すみか作り
-export function withGenes(g) {
-  if (g.meat != null) return g;
-  return { ...g, meat: g.diet === 'omni' ? 0.4 : 0.1, toxin: 0, photo: 0, parasite: 0.2, builder: 0 };
+export function withGenes(g0) {
+  let g = g0;
+  if (g.meat == null) g = { ...g, meat: g.diet === 'omni' ? 0.4 : 0.1, toxin: 0, photo: 0, parasite: 0.2, builder: 0 };
+  if (g.decomp == null) g = { ...g, decomp: 0 }; // ルール版6：分解（枯れた物を食べる）
+  if (g.dna && !g.dna.parts) g = { ...g, dna: withParts(g.dna) }; // ルール版6：体の部位（前の器官の値から、同じ見た目になるように）
+  return g;
 }
+export const withParts = (d) => (d.parts ? d : syncDevs({ ...d, parts: partsFromDna(d) }));
 
 // 生命の発生：海にすむ小さなもの（軟体・浮遊）から
 export function firstGenome(seed, env) {
@@ -18,6 +23,7 @@ export function firstGenome(seed, env) {
   let dna = randomDNA(`life-${seed}`);
   for (let i = 0; i < 20 && !['blob', 'floater'].includes(dna.bodyPlan); i++) dna = randomDNA(`life-${seed}-${i}`);
   dna = { ...dna, armDev: r2(dna.armDev * 0.4), legDev: 0, finDev: r2(0.4 + r.next() * 0.4) };
+  dna = withParts(dna); // ルール版6：体は部位のリストで遺伝する
   const meat = r2(r.range(0, 0.4));
   return {
     dna,
@@ -31,16 +37,17 @@ export function firstGenome(seed, env) {
     symbiosis: r2(r.range(0, 0.4)),
     mutationRate: r2(r.range(0.04, 0.09)),
     meat, toxin: r2(r.range(0, 0.15)), photo: r2(r.range(0, 0.35)), parasite: r2(r.range(0, 0.6)), builder: r2(r.range(0, 0.2)),
+    decomp: r2(makeRng('genome-first6', seed).range(0, 0.3)), // ルール版6（前の値の並びは変えない）
   };
 }
 
-const GENES = ['tempCenter', 'tempWidth', 'birthRate', 'brainPotential', 'cooperation', 'symbiosis', 'mutationRate', 'respiration', 'meat', 'finDev', 'toxin', 'photo', 'parasite', 'builder'];
-const UNIT = ['brainPotential', 'cooperation', 'symbiosis', 'meat', 'toxin', 'photo', 'parasite', 'builder'];
+const GENES = ['tempCenter', 'tempWidth', 'birthRate', 'brainPotential', 'cooperation', 'symbiosis', 'mutationRate', 'respiration', 'meat', 'finDev', 'toxin', 'photo', 'parasite', 'builder', 'decomp'];
+const UNIT = ['brainPotential', 'cooperation', 'symbiosis', 'meat', 'toxin', 'photo', 'parasite', 'builder', 'decomp'];
 
 // 親から子へ：多くはそのまま、少しだけ変える（変異は向きを決めずランダム。選ぶのは生き残り）
 export function mutateGenome(g0, key, boost = 1) {
   const g = withGenes(g0), r = makeRng('genome-mutate', g.dna.seed, key);
-  const c = { ...g, dna: mutateDNA(g.dna, key, boost) };
+  const c = { ...g, dna: { ...mutateDNA(g.dna, key, boost), parts: mutateParts(g.dna.parts, `${g.dna.seed}.${key}`, boost) } }; // 器官は部位の変異で（mutateDNA の器官の値は下で部位から写しなおす）
   const n = r.int(1, 3);
   for (let i = 0; i < n; i++) {
     const k = r.pick(GENES);
@@ -49,7 +56,7 @@ export function mutateGenome(g0, key, boost = 1) {
     else if (k === 'birthRate') c.birthRate = r2(clamp(c.birthRate + r.range(-0.03, 0.03), 0.02, 0.3));
     else if (k === 'mutationRate') c.mutationRate = r2(clamp(c.mutationRate + r.range(-0.02, 0.02), 0.01, 0.3));
     else if (k === 'respiration') { if (r.chance(0.35)) c.respiration = c.respiration === 'oxygen' ? 'chemo' : 'oxygen'; }
-    else if (k === 'finDev') c.dna = { ...c.dna, finDev: r2(clamp((c.dna.finDev ?? 0) + r.range(-0.25, 0.25), 0, 1)) };
+    else if (k === 'finDev') { const f = c.dna.parts.find((x) => x.t === 'fin'); if (f) f.s = r2(clamp(f.s + r.range(-0.25, 0.25), 0, 1)); else if (r.chance(0.3)) c.dna.parts.push({ t: 'fin', n: 1, s: 0.25, at: 'mid', sym: 1 }); } // 泳ぐ向き・陸の向き
     else if (['brainPotential', 'cooperation', 'symbiosis'].includes(k)) c[k] = r2(clamp(c[k] + r.range(-0.1, 0.16), 0, 1)); // 脳・協調・共生はゆっくり育ちやすい（選ぶのは生き残り）
     else c[k] = r2(clamp(c[k] + r.range(-0.2, 0.2), 0, 1)); // 食べ方・毒・光合成・共生の向き・すみか作り
   }
@@ -62,18 +69,37 @@ export function mutateGenome(g0, key, boost = 1) {
   if (r.chance(0.06 * boost)) {
     const to = { blob: ['quad', 'floater', 'plantoid'], floater: ['blob', 'biped'], quad: ['biped', 'blob'], biped: ['quad', 'floater'], plantoid: ['blob', 'crystal'], crystal: ['plantoid', 'quad'] }[c.dna.bodyPlan] || ['quad', 'blob'];
     const plan = r.pick(to);
-    c.dna = { ...c.dna, bodyPlan: plan, legDev: ['quad', 'biped'].includes(plan) ? r2(Math.max(0.3, c.dna.legDev ?? 0)) : 0 };
+    c.dna = { ...c.dna, bodyPlan: plan };
+    if (['quad', 'biped'].includes(plan) && !c.dna.parts.some((x) => x.t === 'leg')) c.dna.parts.push({ t: 'leg', n: plan === 'quad' ? 2 : 1, s: 0.3, at: 'under', sym: 1 }); // 歩く体になると脚が生える
   }
-  if (['blob', 'floater', 'plantoid', 'crystal'].includes(c.dna.bodyPlan)) c.dna = { ...c.dna, legDev: 0 };
+  c.dna = syncDevs(c.dna);
   c.diet = c.meat > 0.3 ? 'omni' : 'plant'; // 前の形の目印（表示用）
   return c;
+}
+
+// ルール版6：部位から働きを数える（前の器官の値の式と同じ向き。殻は守るが重く遅い・翼は体と殻が重いほど飛びにくい・部位が多いほどエネルギーがいる）
+function partBased(g, d) {
+  const size = ((d.bodyW ?? 0.5) + (d.bodyH ?? 0.5)) / 2, b = partTraits(d, size);
+  const mobility = clamp(Math.max(b.legs, b.buoyancy * 0.8, b.fin * 0.6), 0, 1);
+  const manipulation = clamp(Math.max(b.grip, g.symbiosis * 0.6), 0, 1);
+  const sapience = clamp(g.brainPotential * 0.5 + g.cooperation * 0.25 + manipulation * 0.25, 0, 1);
+  const defense = clamp(b.defense + size * 0.25 + (d.bodyPlan === 'crystal' ? 0.35 : 0) + g.builder * 0.2, 0, 1);
+  const speed = clamp(mobility * 0.75 + b.tail * 0.2 + b.buoyancy * 0.15 - b.shell * 0.25, 0, 1);
+  const colorful = clamp(((d.sat ?? 50) - 30) / 45 * 0.7 + (d.pattern && d.pattern !== 'none' ? 0.3 : 0) + b.show, 0, 1);
+  return {
+    aquatic: b.aquatic, buoyancy: b.buoyancy, legs: b.legs, mobility, manipulation, organCost: b.upkeep, size, sapience, parts: b.count,
+    detect: b.detect, defense, speed, colorful, camo: 1 - colorful, meat: g.meat, toxin: g.toxin, photo: g.photo, builder: g.builder, decomp: g.decomp ?? 0,
+  };
 }
 
 // ---- まざる子（ルール版5）：ポケフュージョンの考え方。形はどちらも自分たちの部品 ----
 const ORG = ['armDev', 'legDev', 'eyeDev', 'wingDev', 'tailDev', 'tentacleDev', 'finDev', 'hornDev'];
 const LEGLESS = ['blob', 'floater', 'plantoid', 'crystal'];
 const hueMix = (a, b, t) => Math.round(((((a ?? 0) + (((((b ?? 0) - (a ?? 0)) % 360) + 540) % 360 - 180) * t) % 360) + 360) % 360);
-const fixLegs = (d) => (LEGLESS.includes(d.bodyPlan) ? { ...d, legDev: 0 } : (d.legDev ?? 0) < 0.15 ? { ...d, legDev: 0.3 } : d);
+const fixLegs = (d) => {
+  if (d.parts) { const parts = !LEGLESS.includes(d.bodyPlan) && !d.parts.some((x) => x.t === 'leg') ? [...d.parts, { t: 'leg', n: d.bodyPlan === 'quad' ? 2 : 1, s: 0.3, at: 'under', sym: 1 }] : d.parts; return syncDevs({ ...d, parts }); }
+  return LEGLESS.includes(d.bodyPlan) ? { ...d, legDev: 0 } : (d.legDev ?? 0) < 0.15 ? { ...d, legDev: 0.3 } : d;
+};
 // 共生（たすけあう）の相手とまざる：体の部品は半分ずつどちらかから・色は2つの間・性質は得意な方をもらう（光合成の相手とまざると光合成する体に）
 export function fuseGenome(g0, h0, key, boost = 1) {
   const g = withGenes(g0), h = withGenes(h0), r = makeRng('genome-fuse', g.dna.seed, h.dna.seed, key);
@@ -87,7 +113,9 @@ export function fuseGenome(g0, h0, key, boost = 1) {
   dna.eyeCount = r.chance(0.5) ? b.eyeCount ?? dna.eyeCount : dna.eyeCount;
   dna.hue = hueMix(a.hue, b.hue, r.range(0.3, 0.7)); dna.accentHue = b.hue ?? dna.accentHue; // 相手の色が模様に
   dna.sat = Math.round(clamp(((a.sat ?? 50) + (b.sat ?? 50)) / 2 + r.range(0, 8), 20, 85));
+  if (a.parts && b.parts) dna.parts = mixParts(a.parts, b.parts, `${a.seed}|${b.seed}|${key}`); // ルール版6：部位も半分ずつ
   dna = fixLegs(dna);
+  if (dna.parts) dna = syncDevs(dna);
   const best = (k, f = 0.85) => r2(Math.max(c[k] ?? 0, h[k] ?? 0) * r.range(f, 1));
   const out = {
     ...c, dna, photo: best('photo'), toxin: best('toxin', 0.7), builder: best('builder', 0.7),
@@ -112,6 +140,7 @@ export function takeoverGenome(g0, h0, key, boost = 1) {
 //   色のあざやかさと模様 → 目立つ colorful（毒があれば警告になり、なければ見つかりやすい）／くすんだ色 → 景色にとけこむ camo
 export function traits(g0) {
   const g = withGenes(g0), d = g.dna;
+  if (d.parts) return partBased(g, d);
   const fin = d.finDev ?? 0;
   const aquatic = clamp(Math.max(fin, d.bodyPlan === 'blob' ? 0.35 : 0, (d.tentacleDev ?? 0) * 0.3), 0, 1);
   const buoyancy = clamp(d.bodyPlan === 'floater' ? 0.85 : (d.wingDev ?? 0) * 0.7, 0, 1);
@@ -129,6 +158,6 @@ export function traits(g0) {
   const colorful = clamp(((d.sat ?? 50) - 30) / 45 * 0.7 + (d.pattern && d.pattern !== 'none' ? 0.3 : 0), 0, 1);
   return {
     aquatic, buoyancy, legs, mobility, manipulation, organCost: organs, size, sapience,
-    detect, defense, speed, colorful, camo: 1 - colorful, meat: g.meat, toxin: g.toxin, photo: g.photo, builder: g.builder,
+    detect, defense, speed, colorful, camo: 1 - colorful, meat: g.meat, toxin: g.toxin, photo: g.photo, builder: g.builder, decomp: g.decomp ?? 0,
   };
 }

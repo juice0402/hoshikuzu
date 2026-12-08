@@ -3,12 +3,13 @@
 // 体型ごとの描き方は creature-plans.js。ここは DNA・遺伝・動きの種類・検査
 import { makeRng, clamp } from '../core/rng.js';
 import { ROLE, makePalette, hsl as hsl0 } from './palette.js';
-import { SIZE, GROUND, VISIBLE, PLANS, grid, put, poly, finish } from './creature-plans.js';
+import { SIZE, GROUND, VISIBLE, PLANS, grid, put, line, ellipse, poly, finish, spread } from './creature-plans.js';
 
 export { SIZE, GROUND, VISIBLE };
-// なくてよいキー（シミュレーションがつける）：leaf 光合成 0〜1・warn 警告色（毒×目立ちやすさ）0〜1。ないときは前と同じ絵
+// なくてよいキー（シミュレーションがつける）：leaf 光合成 0〜1・warn 警告色（毒×目立ちやすさ）0〜1・parts 体の部品。ないときは前と同じ絵
 export const LEAF_MIN = 0.35, MEMBRANE_MIN = 0.6, WARN_MIN = 0.35;
-export const C_ROLE = { LEAF: 8, LEAF_L: 9 }; // 葉／葉の明るい面（leaf のときだけ palette に入る）
+// 葉／葉の明るい面（leaf のときだけ palette に入る）・甲羅／奥の差し色（parts のときだけ palette に入る）
+export const C_ROLE = { LEAF: 8, LEAF_L: 9, SHELL: 10, ACC_D: 11 };
 export const BODY_PLANS = ['biped', 'quad', 'blob', 'floater', 'plantoid', 'crystal'];
 export const PATTERNS = ['none', 'spots', 'stripe'];
 export const HEAD_SHAPES = ['round', 'long', 'flat', 'crest'];
@@ -97,15 +98,18 @@ function dims(dna) {
   };
 }
 
-function eyes(g, cx, cy, r, dna) {
-  if (dna.eyeDev < VISIBLE) return;
-  const n = dna.eyeCount, gap = Math.max(2, Math.round(r * 0.9));
+// 頭の目の場所（parts の目はこれをよけて置く）
+function eyePts(cx, cy, r, dna) {
+  if (dna.eyeDev < VISIBLE) return [];
+  const n = dna.eyeCount, gap = Math.max(2, Math.round(r * 0.9)), out = [];
   for (let i = 0; i < n; i++) {
-    const ex = cx + (i - (n - 1) / 2) * gap, ey = cy - (n === 3 && i === 1 ? 1 : 0);
-    put(g, ex, ey, ROLE.EYE);
-    if (dna.eyeDev > 0.6) put(g, ex, ey + 1, ROLE.EYE);
+    const ex = Math.round(cx + (i - (n - 1) / 2) * gap), ey = Math.round(cy - (n === 3 && i === 1 ? 1 : 0));
+    out.push([ex, ey]);
+    if (dna.eyeDev > 0.6) out.push([ex, ey + 1]);
   }
+  return out;
 }
+function eyes(g, cx, cy, r, dna) { for (const [x, y] of eyePts(cx, cy, r, dna)) put(g, x, y, ROLE.EYE); }
 
 function pattern(g, dna, r, area) {
   if (dna.pattern === 'none') return;
@@ -204,22 +208,338 @@ function warnPattern(g, dna, area, k) {
   }
 }
 
+// ---- 体の部品（parts・なくてよい）：シミュレーションが作る [{ t 種類, n 数, s 大きさ, at 場所, sym 1=左右の対 }] ----
+// 前のキー（armDev など＝種類ごとのいちばん大きい s）で描ける分は、体型がそのまま描く。ここで足すのは、前のキーで描けない分
+// （脚の数・体の目・2対めの翼・何本もの尾と角・触手の数）と、新しい部品（とげ・甲羅・触角・えり）。腕とヒレは前のキーのまま
+export const PART_TYPES = ['leg', 'arm', 'wing', 'fin', 'tentacle', 'eye', 'horn', 'tail', 'spike', 'shell', 'antenna', 'frill'];
+export const PART_AT = ['head', 'front', 'mid', 'back', 'top', 'under', 'tail'];
+const { MAIN: M, LIGHT: LI, SHADOW: SH, ACCENT: AC, GLOW: GW } = ROLE;
+const BODY_R = [M, LI, SH]; // 体の役わり（差し色の翼・ヒレ・光る芯は体に数えない）
+const SC = [1, 0.8, 0.65, 0.5, 0.35]; // 枠に入らない部品は、4こまぜんぶで入るまでこの順に縮める（こまで形は変わらない）
+const FR = [[1, 1], [1, 0.6], [1, 0.3], [0.65, 0.3], [0.35, 0.3]]; // えりの縮め方 [横, 縦]：先に縦
+const rad = (deg) => (deg * Math.PI) / 180;
+const inEll = ([x, y, rx, ry], px, py, m = 0.5) => ((px - x) / (rx + m)) ** 2 + ((py - y) / (ry + m)) ** 2 <= 1;
+const mainAt = (q) => q.list.reduce((b, e) => (e.s > b.s ? e : b)).at; // いちばん大きい部品の場所
+
+// 種類ごとにまとめる { k 数（対は2）, s いちばん大きい値, list }。s が 0.15 未満の部品は描かない（退化）
+function partsOf(dna) {
+  if (!Array.isArray(dna.parts)) return null;
+  const P = {};
+  for (const q of dna.parts) {
+    if (!q || !PART_TYPES.includes(q.t) || !(q.s >= VISIBLE)) continue;
+    const n = clamp(Math.round(q.n) || 1, 1, 8), sym = q.sym ? 1 : 0, s = Math.min(1, q.s), e = (P[q.t] ??= { k: 0, s: 0, list: [] });
+    e.k += n * (1 + sym); e.s = Math.max(e.s, s);
+    e.list.push({ n, s, at: PART_AT.includes(q.at) ? q.at : 'mid', sym });
+  }
+  return Object.keys(P).length ? P : null;
+}
+
+// 中心から deg の向き（-90 が真上）へ進み、絵がとぎれる手前の、いちばん外の体のマス（表面）。[x, y, 向き x, 向き y]
+function surf(g, x, y, deg) {
+  const ux = Math.cos(rad(deg)), uy = Math.sin(rad(deg));
+  let sx = Math.round(x), sy = Math.round(y);
+  for (let t = 0.5; t < SIZE; t += 0.5) {
+    const px = Math.round(x + ux * t), py = Math.round(y + uy * t), v = g[py]?.[px];
+    if (!v) break;
+    if (BODY_R.includes(v)) { sx = px; sy = py; }
+  }
+  return [sx, sy, ux, uy];
+}
+// とげ・体の角をならべる弧（度）。横向きは頭が右
+const ARC = {
+  side: { head: [-150, -40], top: [-160, -40], back: [-170, -95], front: [-85, -25], mid: [-140, -60], tail: [-185, -140] },
+  front: { head: [-160, -20], top: [-170, -10], back: [-170, -10], front: [-150, -30], mid: [-190, 10], tail: [-205, -150] },
+};
+// 弧にそった表面の点を cnt こまで（となりと2ピクセルはあける＝こむときは数をへらす）。頭と胴が別の体型で、胴の弧なら頭にかかる点はとばす
+function rowPts(g, a, at, cnt) {
+  const v = a.side ? ARC.side : ARC.front, [d0, d1] = at === 'under' ? (a.float ? [25, 155] : v.top) : v[at];
+  const e = at === 'head' ? a.head : a.body, ex = at !== 'head' && a.head !== a.body ? a.head : null, cand = [];
+  for (let deg = d0; deg <= d1; deg += 3) {
+    const s = surf(g, e[0], e[1], deg);
+    if (!(ex && inEll(ex, s[0], s[1])) && !cand.some((c) => c[0] === s[0] && c[1] === s[1])) cand.push(s);
+  }
+  for (let n = Math.min(cnt, cand.length); n > 0; n--) {
+    const pts = Array.from({ length: n }, (_, i) => cand[Math.round(((i + 0.5) / n) * (cand.length - 1))]);
+    if (pts.every((p, i) => !i || Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) >= 2)) return pts;
+  }
+  return [];
+}
+
+// 部品ごとの描き方：(ly, c)。ly の near／far は体のうしろ（あいている所だけ・far はさらに奥で1段暗い）、mid は体のうしろで翼より前、front は体の前に重ねる
+// c = { g（体型が描いた絵）, a（an）, p（こまの動き）, k（縮める段 SC）, q（その種類のまとめ）, plan }
+// 脚：体型が描く本数（二足2・四足4）より多い分を、虫のように細く（ぜんぶで8本まで）。外の脚ほど高くから出て遠くへ（交差しない）
+// 歩く・はうこまで交互に上げる。横向きで対（sym）なら1本おきに奥（1段暗く）
+function legX(ly, { a, p, k, q, plan }) {
+  const E = Math.min(8, q.k) - a.legs, sc = SC[k], s = q.s, far = q.list.some((e) => e.sym), st = p.step || p.squash;
+  const [bx, by, brx, bry] = a.body, rim = (deg) => [bx + Math.cos(rad(deg)) * Math.max(0, brx - 1), by + Math.sin(rad(deg)) * Math.max(0, bry - 1)];
+  // 四足：前と後ろへ開く（ひざから地面へ）。腹のまん中は、もとの脚のすきまが広いときだけ
+  const quad = ['f0', 'b0', ...(brx * 0.7 >= 5 ? ['m'] : []), 'f1', 'b1'];
+  for (let i = 0; i < E; i++) {
+    const sd = i % 2 ? 1 : -1, r = i >> 1, fy = st && (r % 2 ? st === -sd : st === sd) ? GROUND - 1 : GROUND, side = (d) => (sd > 0 ? d : 180 - d);
+    const two = (t, x0, y0, kx, ky, fx, fy2, v = M) => { line(t, x0, y0, kx, ky, v); line(t, kx, ky, fx, fy2, v); };
+    if (plan === 'quad') {
+      if (i >= quad.length) break;
+      const slot = quad[i], off = (i % 2 ? -1 : 1) * p.step, gy = off > 0 ? GROUND - 1 : GROUND, back = far && i % 2, t = back ? ly.far : ly.near, v = back ? SH : M;
+      if (slot === 'm') line(t, bx, by + bry - 1, bx + off, gy, v);
+      else {
+        const d = slot[0] === 'f' ? 1 : -1, n = +slot[1];
+        two(t, bx + d * brx * (0.75 - 0.2 * n), by + bry * (0.55 - 0.25 * n), bx + d * (brx + (1 + 1.5 * n) * sc), by + bry * (0.3 - 0.3 * n) - n, bx + d * (brx + (2 + 2 * n) * sc) + off, gy, v);
+      }
+    } else if (plan === 'biped') { // 正面：胴のわきから外へ開いて、ひざから地面へ
+      const [x0, y0] = rim(side(50 - 20 * r)), ky = y0 - 1 - Math.round((1.5 * r + s) * sc);
+      two(ly.near, x0, y0, bx + sd * (brx + (1 + 2.2 * r) * sc), ky, bx + sd * (brx + (2.5 + 3 * r) * sc), fy);
+    } else if (plan === 'blob') { // 体のすその両わきに短い脚
+      const [x0, y0] = rim(side(18 + 16 * r));
+      line(ly.near, x0, y0, x0 + sd * (1.5 + s * 2.5) * sc, fy, M);
+    } else if (plan === 'floater') { // 体の下から垂れる（先は触手と同じにゆれる）
+      const [x0, y0] = rim(90 - sd * (18 + 20 * r)), len = (2 + s * 4) * sc, kx = x0 + sd * (1 + 0.5 * r) * sc, ky = y0 + len * 0.5;
+      two(ly.near, x0, y0, kx, ky, kx + p.sway, ky + len * 0.6);
+    } else if (plan === 'plantoid') { // 茎の根もとから、歩く根
+      two(ly.near, 16, GROUND - 2 - 2 * r, 16 + sd * (2 + a.root * 0.3 + 2.5 * r) * sc, GROUND - 4 - 2.5 * r - Math.round(s * 1.5), 16 + sd * (a.root + 1 + 3 * r) * sc, GROUND);
+    } else { // 結晶：台座のわきから細い破片の脚（光は左上）
+      const y0 = GROUND - 3 - 2 * r;
+      two(ly.near, bx + sd * (a.base - 1), y0, bx + sd * (brx + (1 + 1.5 * r) * sc), y0 - 1 - r, bx + sd * (brx + (2 + 2 * r) * sc), GROUND, sd < 0 ? LI : SH);
+    }
+  }
+}
+
+// 尾：2本め・3本め…（ぜんぶで5本まで）を、もとの尾の根もとから。横向きは上へ扇に（1本おきに奥）・浮く体型は左右へ扇に
+// 正面の体型は左右に分ける（2本めはもとの尾の左右反対）。尾を描かない軟体は1本めも（左上から）。植物状・結晶は描かない
+function tailX(ly, { a, k, q, plan }) {
+  const T = Math.min(5, q.k), sc = SC[k];
+  let t0 = a.tail, j0 = 1;
+  if (!t0) {
+    if (plan !== 'blob') return;
+    const [bx, by, brx, bry] = a.body, x0 = bx - Math.cos(rad(30)) * (brx - 1), y0 = by - Math.sin(rad(30)) * (bry - 1), n = 3 + q.s * 4;
+    t0 = [x0, y0, x0 - n * 0.7, y0 - n * 0.7]; j0 = 0;
+  }
+  const [x0, y0, x1, y1] = t0, len = Math.hypot(x1 - x0, y1 - y0), a0 = Math.atan2(y1 - y0, x1 - x0), up = Math.cos(a0) > 0 ? -1 : 1;
+  for (let j = j0; j < T; j++) {
+    const h = Math.ceil(j / 2), l = (j ? len * (0.95 - 0.1 * h) : len) * sc, back = a.side && j && j % 2 === 0;
+    let ang;
+    if (a.side) ang = a0 + rad(22 * up * j);
+    else if (a.float) ang = a0 + rad(22 * (j % 2 ? 1 : -1) * h);
+    else { const b = a0 + rad(22 * up * (j >> 1)); ang = j % 2 ? Math.PI - b : b; }
+    line(back ? ly.far : ly.near, x0, y0, x0 + Math.cos(ang) * l, y0 + Math.sin(ang) * l, back ? SH : M);
+  }
+}
+
+// 翼：2対め（翼が2つ以上か n が2以上）を、1対めのうしろに小さく1段暗く。翼を描かない体型（軟体）は1対めも
+function wingX(ly, { a, k, q, plan }) {
+  const two = q.list.length >= 2 || q.list.some((e) => e.n >= 2), sc = SC[k], AD = C_ROLE.ACC_D, R = Math.round, w = a.wing;
+  if (!w) {
+    if (plan !== 'blob') return;
+    const [bx, by, brx, bry] = a.body, n = Math.max(2, R((3 + q.s * 3) * sc)), y0 = by - bry * 0.7;
+    for (const sd of [-1, 1]) {
+      const x0 = bx + sd * brx * 0.5;
+      for (let i = 0; i < n; i++) line(ly.near, x0, y0, x0 + sd * i, y0 - n + i, AC);
+      if (two) poly(ly.far, [[x0, y0], [x0 + sd * (n + 1), y0], [x0 + sd * R(n * 0.6 + 1), y0 + R(n * 0.6)]], AD);
+    }
+    return;
+  }
+  if (!two) return;
+  const [kind, x, y, W] = w; // W：1対めの大きさ（扇・背中）
+  if (kind === 'fan' && W >= 2) { // 正面：1対めの下へ、横に長い後ろ翅
+    const reach = 2 + R(W * 0.85 * sc), drop = Math.max(2, R(W * 0.55 * sc));
+    for (const sd of [-1, 1]) poly(ly.far, [[x + sd * 2, y], [x + sd * reach, y + 1], [x + sd * (2 + R(reach * 0.4)), y + drop]], AD);
+  } else if (kind === 'back' && W >= 2) poly(ly.far, [[x - 2, y], [x - 3 - R(W * 0.8 * sc), y - 1], [x - 2 - R(W * 0.35 * sc), y - R(W * 0.7 * sc)]], AD);
+  else if (kind === 'side') for (const sd of [-1, 1]) ellipse(ly.far, x + sd * (w[3] - w[4] * 0.15), y + w[5] + 1, w[4] * 0.8 * sc, Math.max(1.5, w[5] * 0.8), AD);
+  else if (kind === 'petal') {
+    const [, , , rx, ry, wg] = w, pr = (1 + wg * 0.12) * 0.85, o = pr * 0.3 + 1.2 * sc;
+    for (let i = 0; i < 6; i++) { const t = rad(-60 + i * 60); ellipse(ly.far, x + Math.cos(t) * (rx + o), y + Math.sin(t) * (ry + o), pr, pr, AD); }
+  }
+}
+
+// 角：頭に、体型が描く本数（正面2・横向き1〜2）より多い分を。at が頭でない角は、その場所の体の表面から外へ
+const HORN_DEG = { front: [-90, -30, -150, -55, -125, -10, -170], side: [-125, -150, -20, -105, -170, -60] };
+function horn(t, x0, y0, x1, y1, h, v) {
+  const mx = x0 + (x1 - x0) * 0.55, my = y0 + (y1 - y0) * 0.55;
+  line(t, x0, y0, mx, my, v, h >= 3 ? 2 : 1); line(t, mx, my, x1, y1, v);
+}
+function hornX(ly, { g, a, k, q }) {
+  const h = (1 + q.s * 3) * SC[k], degs = a.side ? HORN_DEG.side : HORN_DEG.front, [x, y, rx, ry] = a.head;
+  const E = Math.min(7, q.list.reduce((n, e) => n + (e.at === 'head' ? e.n * (1 + e.sym) : 0), 0)) - a.horns, o = !a.side && E % 2 === 0 ? 1 : 0;
+  for (let i = 0; i < E && i + o < degs.length; i++) { // 正面は左右そろえる（偶数ならまん中をとばす）・横向きは1本おきに奥
+    const c = Math.cos(rad(degs[i + o])), s = Math.sin(rad(degs[i + o])), back = a.side && i % 2 ? 1 : 0;
+    horn(back ? ly.far : ly.near, x + c * rx * 0.4 - back, y + s * ry * 0.4, x + c * (rx + h) - back, y + s * (ry + h), h, back ? SH : LI);
+  }
+  for (const e of q.list) if (e.at !== 'head') {
+    for (const [px, py, ux, uy] of rowPts(g, a, e.at, a.side ? e.n : e.n * (1 + e.sym))) horn(ly.near, px - ux, py - uy, px + ux * (h + 0.5), py + uy * (h + 0.5), h, LI);
+  }
+}
+
+// とげ：at の場所（ふつうは背中）にそって 2+3n 本・高さは s。対（sym）は横から見ると、すきまに奥の列（1段暗く）
+function spike(t, x, y, ux, uy, h, v) { poly(t, [[x + uy, y - ux], [x - uy, y + ux], [x + ux * (h + 0.5), y + uy * (h + 0.5)]], v); }
+function spikeX(ly, { g, a, k, q }) {
+  const n = q.list.reduce((m, e) => m + e.n, 0), at = mainAt(q), h = Math.max(1, (1 + q.s * 3) * SC[k]);
+  let pts;
+  if (at === 'tail' && a.tail) { // 尾にそって、上を向く
+    const [x0, y0, x1, y1] = a.tail, len = Math.hypot(x1 - x0, y1 - y0) || 1, c = Math.min(2 + 3 * n, Math.floor(len / 2));
+    const sg = (x1 - x0) > 0 ? 1 : -1, nx = (sg * (y1 - y0)) / len, ny = (-sg * (x1 - x0)) / len;
+    pts = Array.from({ length: c }, (_, i) => { const f = (i + 1) / (c + 1); return [x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, nx, ny]; });
+  } else pts = rowPts(g, a, at === 'tail' ? 'back' : at, 2 + 3 * n);
+  for (const [x, y, ux, uy] of pts) spike(ly.mid, x, y, ux, uy, h, LI); // 翼・えりより前
+  if (a.side && q.list.some((e) => e.sym)) for (let i = 1; i < pts.length; i++) {
+    const [x0, y0, u0, v0] = pts[i - 1], [x1, y1, u1, v1] = pts[i], un = Math.hypot(u0 + u1, v0 + v1) || 1;
+    spike(ly.far, (x0 + x1) / 2, (y0 + y1) / 2, (u0 + u1) / un, (v0 + v1) / un, h * 0.8, SH);
+  }
+}
+
+// 触角：頭から1〜2本・長さは s・先に小さな玉（0.7 からは光る）。先は動きにあわせてゆれる
+function antX(ly, { g, a, p, k, q }) {
+  const c = Math.min(2, q.k), len = (3 + q.s * 5) * SC[k], wob = p.sway || p.lean || p.step || p.squash || 0, tip = q.s >= 0.7 ? GW : AC;
+  const one = (t, deg, d1, d2, tv) => {
+    const [x0, y0] = surf(g, a.head[0], a.head[1], deg), mx = x0 + Math.cos(rad(d1)) * len * 0.55, my = y0 + Math.sin(rad(d1)) * len * 0.55;
+    const tx = mx + Math.cos(rad(d2)) * len * 0.45 + wob, ty = my + Math.sin(rad(d2)) * len * 0.45;
+    line(t, x0, y0, mx, my, SH); line(t, mx, my, tx, ty, SH); put(t, tx, ty, tv);
+  };
+  if (a.side) { one(ly.near, -60, -70, -35, tip); if (c > 1) one(ly.far, -80, -88, -60, C_ROLE.ACC_D); }
+  else if (c === 1) one(ly.near, -90, -90, -70, tip);
+  else { one(ly.near, -115, -105, -135, tip); one(ly.near, -65, -75, -45, tip); }
+}
+
+// えり：at が head・front・top なら頭のまわり（横向きは首のうしろ）、ほかは背中の帆。差し色で、すじは1段暗く・大きさは s
+// 頭が胴の体型は体が大きいので小さめ。結晶は面のまわりのえり（an.neck）
+function frillX(ly, { a, k, q }) {
+  const f = (1 + q.s * 3) * (a.head === a.body && !a.neck ? 0.65 : 1), fh = f * FR[k][0], fv = f * FR[k][1], neck = ['head', 'front', 'top'].includes(mainAt(q));
+  const [x, y, rx, ry] = a.neck ?? (neck ? a.head : a.body);
+  let e, keep, rib = null;
+  if (!a.side) { e = [x, y, rx + fh, ry + fv]; keep = (px, py) => py <= y + ry * 0.4; rib = [-162, -126, -90, -54, -18, 162, 18]; }
+  else if (neck) { e = [x - 1, y, rx + fh, ry + fv]; keep = (px, py) => px <= x - 1 && py <= y + ry * 0.6; rib = [-170, -135, -100, 165]; }
+  else { e = [x - rx * 0.15, y - ry + 1, rx * 0.55, fv + 1.5]; keep = (px, py) => py <= y - ry + 1; }
+  const [ex, ey, erx, ery] = e, x0 = Math.floor(ex - erx);
+  for (let py = Math.floor(ey - ery); py <= Math.ceil(ey + ery); py++) for (let px = x0; px <= Math.ceil(ex + erx); px++) {
+    if (((px - ex) / erx) ** 2 + ((py - ey) / ery) ** 2 > 1 || !keep(px, py)) continue;
+    const dx = px - ex, dy = py - ey;
+    const r = rib ? rib.some((d) => { const c = Math.cos(rad(d)), s = Math.sin(rad(d)); return dx * c + dy * s > 0 && Math.abs(dx * s - dy * c) < 0.6; }) : (px - x0) % 2 === 1;
+    put(ly.near, px, py, r ? C_ROLE.ACC_D : AC);
+  }
+}
+
+// 触手を描かない体型（二足・四足）：頭の下から垂れる（体の前に重ねる）。数は n・長さは s・先は動きでゆれる
+// 軟体・浮遊・植物状は体型が数（tentN）を変えて描く。結晶は描かない
+function tentX(ly, { a, p, k, q }) {
+  if (!a.hang) return;
+  const N = Math.min(6, q.k), [hx, hy, hw0] = a.hang, hw = Math.max(hw0, (N - 1) * 0.8), len = (2 + q.s * 5) * SC[k], sw = p.step || p.sway || 0;
+  for (const i of spread(N)) line(ly.front, hx + i * hw, hy, hx + i * (hw + 1) + sw, hy + len, AC);
+}
+
+// うしろに描く順（先の物ほど手前）
+const PART_DRAW = [['tentacle', tentX], ['antenna', antX], ['horn', hornX], ['spike', spikeX], ['leg', legX], ['tail', tailX], ['wing', wingX], ['frill', frillX]];
+// 4こまの体型の絵（shots）で、部品ごとに枠に入る段を決めてから、こま f に重ねる
+function addParts(g, P, shots, f, plan) {
+  const LAYERS = ['near', 'far', 'mid', 'front'], mk = () => Object.assign(grid(g.floor), { box: true, miss: 0 });
+  const lay = () => Object.fromEntries(LAYERS.map((w) => [w, mk()])), T = lay(), out = [];
+  for (const [type, fn] of PART_DRAW) {
+    const q = P[type];
+    if (!q) continue;
+    const run = (ly, s, k) => fn(ly, { g: s.g, a: s.an, p: s.p, k, q, plan });
+    const fits = (k) => shots.every((s) => { LAYERS.forEach((w) => { T[w].miss = 0; }); run(T, s, k); return LAYERS.every((w) => !T[w].miss); });
+    let k = 0;
+    while (k < SC.length - 1 && !fits(k)) k++;
+    const ly = lay();
+    run(ly, shots[f], k);
+    out.push(ly);
+  }
+  const wingy = [0, AC, C_ROLE.ACC_D]; // mid が上に描ける所（あき・差し色の翼やえり）
+  const merge = (t, can) => { for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) if (t[y][x] && (!can || can.includes(g[y][x]))) g[y][x] = t[y][x]; };
+  for (const w of ['near', 'far']) for (const ly of out) merge(ly[w], [0]);
+  for (const ly of out) merge(ly.mid, wingy);
+  for (const ly of out) merge(ly.front, null);
+}
+
+// 甲羅：背中（体の上のほう）をおおう板。体より1段暗く、上のふちは明るく、板の境目は影。s で広く・体より1ピクセルふくらむ
+// 頭はおおわない。頭が胴の体型（軟体・浮遊・植物状・結晶）は目のまわりに窓をあける（かぶとのように）。結晶はふくらまさず面の上に
+function shellOn(g, q, a, eye, plan, dna) {
+  const [bx, by, brx, bry] = a.body, crystal = plan === 'crystal', own = a.head === a.body, top = Math.floor(by - bry) - 1;
+  const cut = Math.min(top + Math.round((2 * bry + 2) * (0.3 + 0.45 * q.s)), g.floor);
+  const can = crystal ? BODY_R : [M], seg = brx >= 6 ? 4 : 3, cells = [], ep = own ? eyePts(...eye, dna) : [];
+  const win = (x, y) => ep.some(([ex, ey]) => Math.abs(ex - x) <= 1 && Math.abs(ey - y) <= 1);
+  for (let y = Math.max(2, top); y <= cut; y++) for (let x = 2; x <= SIZE - 3; x++) {
+    if (((x - bx) / (brx + 1)) ** 2 + ((y - by) / (bry + 1)) ** 2 > 1 || (!own && inEll(a.head, x, y)) || win(x, y)) continue;
+    if (g[y][x] ? can.includes(g[y][x]) : !crystal) cells.push([x, y]);
+  }
+  if (!cells.length) return;
+  const has = new Set(cells.map(([x, y]) => y * SIZE + x)), xl = Math.min(...cells.map((c) => c[0]));
+  for (const [x, y] of cells) {
+    const groove = (x - xl) % seg === seg - 1 && has.has(y * SIZE + x - 1) && has.has(y * SIZE + x + 1);
+    g[y][x] = !has.has((y - 1) * SIZE + x) ? LI : groove ? SH : C_ROLE.SHELL;
+  }
+}
+
+// 目：頭に3つより多い分は頭の上下に、体の目（at が head でない）は体のその場所に。白目1つずつ・となりあわない・ふちには置かない
+const EYE_AT = {
+  side: { front: [0.55, -0.15], mid: [0, 0], back: [-0.5, -0.15], top: [0, -0.6], under: [0.1, 0.55], tail: [-0.75, 0.05] },
+  front: { front: [0, 0.1], mid: [0.6, 0], back: [0, -0.5], top: [0, -0.65], under: [0, 0.55], tail: [-0.55, 0.4] },
+};
+function moreEyes(g, q, a, eye, dna) {
+  const taken = eyePts(...eye, dna), cand = [];
+  for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) cand.push([dx, dy, dx * dx + 2 * dy * dy + (dy > 0 ? 0.5 : 0) + (dx > 0 ? 0.01 : 0)]);
+  cand.sort((u, v) => u[2] - v[2]); // 近い順（横にならぶのが先）・上が先
+  const ok = (x, y) => {
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (!g[y + dy]?.[x + dx]) return false;
+    return ![ROLE.EYE, ROLE.GLOW].includes(g[y][x]) && !taken.some(([ex, ey]) => Math.abs(ex - x) <= 1 && Math.abs(ey - y) <= 1);
+  };
+  const place = (cx, cy, n, tall) => { // tall：大きい目は前の目と同じく縦に2つ（入らなければ1つ）。置けなかった数を返す
+    for (const [dx, dy] of cand) {
+      if (n <= 0) break;
+      const x = Math.round(cx + dx), y = Math.round(cy + dy);
+      if (!ok(x, y)) continue;
+      const two = tall && ok(x, y + 1);
+      g[y][x] = ROLE.EYE; taken.push([x, y]); n--;
+      if (two) { g[y + 1][x] = ROLE.EYE; taken.push([x, y + 1]); }
+    }
+    return n;
+  };
+  let left = 8; // 足す目は8つまで
+  const onHead = q.list.reduce((n, e) => n + (e.at === 'head' ? e.n * (1 + e.sym) : 0), 0), [bx, by, brx, bry] = a.body;
+  if (onHead > 3) { // 頭に入らない分は体の前へ
+    const n = Math.min(left, onHead - 3), [fx, fy] = (a.side ? EYE_AT.side : EYE_AT.front).front, rest = place(eye[0], eye[1], n, dna.eyeDev > 0.6);
+    if (rest) place(bx + fx * brx, by + fy * bry, rest, dna.eyeDev > 0.6);
+    left -= n;
+  }
+  for (const e of q.list) if (e.at !== 'head' && left > 0) {
+    const [fx, fy] = (a.side ? EYE_AT.side : EYE_AT.front)[e.at], n = Math.min(left, a.side ? e.n : e.n * (1 + e.sym)), tall = e.s > 0.6; // 横向きは奥の目は見えない
+    left -= n;
+    if (!a.side && fx && e.sym) { place(bx - fx * brx, by + fy * bry, n >> 1, tall); place(bx + fx * brx, by + fy * bry, n - (n >> 1), tall); }
+    else place(bx + fx * brx, by + fy * bry, n, tall);
+  }
+}
+
+// 甲羅は主色と影のあいだ・奥の差し色は差し色を輪郭へ寄せる（警告色のあとに作る）
+const mix = (u, v, t) => u.map((c, i) => Math.round(c + (v[i] - c) * t));
+function partsPalette(pal) {
+  pal[C_ROLE.SHELL] = mix(pal[ROLE.MAIN], pal[ROLE.SHADOW], 0.5);
+  pal[C_ROLE.ACC_D] = mix(pal[ROLE.ACCENT], pal[ROLE.OUTLINE], 0.35);
+}
+
+function drawPlan(dna, plan, d, f) {
+  const g = grid(plan === 'floater' ? SIZE - 1 : GROUND), p = poseOf(MOTION_OF[plan], f);
+  return { g, p, ...PLANS[plan]({ g, dna, d, p }) };
+}
+
 // DNA・こま → { pixels: 32×32 の役わり, palette }。frame は 0〜FRAMES-1（それ以外はくり返し）
 // dna.leaf・dna.warn（なくてよい）で葉・光る膜・警告色。大きさ・足もと・目の場所は変えない
+// dna.parts（なくてよい）で体の部品を足す。体型の絵・足もと・目の場所は変えない（部品は体のうしろ・甲羅と頭の下の触手だけ前）
 export function drawCreature(dna, frame = 0) {
   const f = (((Math.trunc(frame) || 0) % FRAMES) + FRAMES) % FRAMES;
-  const plan = planOf(dna), d = dims(dna), leaf = dna.leaf ?? 0, warn = dna.warn ?? 0;
-  const g = grid(plan === 'floater' ? SIZE - 1 : GROUND);
-  const { eye, area, sprout } = PLANS[plan]({ g, dna, d, p: poseOf(MOTION_OF[plan], f) });
+  const plan = planOf(dna), d = dims(dna), leaf = dna.leaf ?? 0, warn = dna.warn ?? 0, P = partsOf(dna);
+  if (P?.tentacle) d.tentN = Math.min(6, P.tentacle.k);
+  const shots = P && Array.from({ length: FRAMES }, (_, i) => drawPlan(dna, plan, d, i));
+  const { g, eye, area, sprout, an } = shots ? shots[f] : drawPlan(dna, plan, d, f);
   const box = area.map((v) => Math.round(v)), wk = (warn - WARN_MIN) / (1 - WARN_MIN);
+  if (P) addParts(g, P, shots, f, plan);
   if (leaf >= LEAF_MIN) leaves(g, sprout, leafLens(dna, plan, d, leaf));
+  if (P?.shell) shellOn(g, P.shell, an, eye, plan, dna);
   if (warn >= WARN_MIN) warnPattern(g, dna, box, wk);
   else pattern(g, dna, makeRng('creature-draw', dna.seed), box);
   if (leaf >= MEMBRANE_MIN) membrane(g, dna, box, f, leaf);
   eyes(g, ...eye, dna);
+  if (P?.eye) moreEyes(g, P.eye, an, eye, dna);
   const palette = makePalette(dna);
   if (warn >= WARN_MIN) warnPalette(palette, dna, wk);
   if (leaf >= LEAF_MIN) leafPalette(palette, dna);
+  if (P) partsPalette(palette);
   return { pixels: finish(g), palette };
 }
 

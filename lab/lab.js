@@ -4,6 +4,7 @@ import { makeCulture, randomBuilding, drawBuilding, B_SIZE, FUNCTIONS } from '..
 import { randomPlant, drawPlant, P_SIZE, PLANT_FORMS } from '../src/art/plant.js';
 import { inspectPixels } from '../src/art/raster.js';
 import { drawStrata, S_SIZE } from '../src/art/traces.js';
+import { drawVehicle, V_W, V_H, VEHICLE_KINDS, VEHICLE_MATERIALS, VEHICLE_ENERGIES } from '../src/art/vehicle.js';
 
 const $ = (id) => document.getElementById(id);
 const scale = () => Number($('scale').value);
@@ -121,6 +122,28 @@ function runMotion() {
     row.append(el);
   }
   box.append(h, row);
+  // 体の部品（parts）：同じ子に部品を足したもの。前のキーはシミュレーションと同じにそろえる（種類ごとのいちばん大きい s）
+  const h2 = document.createElement('h3');
+  h2.textContent = '体の部品（parts）：もと／脚8本／体の目／2対の翼／尾3本／触手5本／角3本／とげ／甲羅／触角／えり／虫っぽく';
+  const row2 = document.createElement('div');
+  row2.className = 'grid';
+  const P = (t, n, s, at, sym = 0) => ({ t, n, s, at, sym });
+  const SETS = [['もと', []], ['脚8', [P('leg', 4, 0.7, 'mid', 1)]], ['体の目', [P('eye', 2, 0.7, 'mid', 1)]], ['翼2対', [P('wing', 2, 0.7, 'back', 1)]],
+    ['尾3', [P('tail', 3, 0.7, 'tail')]], ['触手5', [P('tentacle', 5, 0.7, 'under')]], ['角3', [P('horn', 3, 0.7, 'head')]], ['とげ', [P('spike', 2, 0.6, 'back', 1)]],
+    ['甲羅', [P('shell', 1, 0.8, 'back')]], ['触角', [P('antenna', 1, 0.9, 'head', 1)]], ['えり', [P('frill', 1, 0.8, 'head')]],
+    ['虫', [P('leg', 3, 0.6, 'mid', 1), P('antenna', 1, 0.8, 'head', 1), P('shell', 1, 0.6, 'back'), P('wing', 2, 0.5, 'back', 1)]]];
+  const KEY = { arm: 'armDev', leg: 'legDev', eye: 'eyeDev', wing: 'wingDev', tail: 'tailDev', tentacle: 'tentacleDev', fin: 'finDev', horn: 'hornDev' };
+  for (const plan of BODY_PLANS) for (const [label, parts] of SETS) {
+    const base = byPlan[plan][0];
+    if (!base) continue;
+    const dna = { ...base, ...(parts.length ? { parts } : {}) };
+    for (const [t, k] of Object.entries(KEY)) { const s = Math.max(0, ...parts.filter((q) => q.t === t).map((q) => q.s)); if (s) dna[k] = s; }
+    if (!['biped', 'quad'].includes(plan)) dna.legDev = 0;
+    const { pixels, palette } = drawCreature(dna, 0), el = cell(label, pixels, palette, SIZE * scale(), inspect(pixels).ok);
+    anim.push({ kind: 'creature', dna, canvas: el.querySelector('canvas'), cell: el });
+    row2.append(el);
+  }
+  box.append(h2, row2);
 }
 
 // ---- 建物（4つの文明 × 役目ごと）----
@@ -145,6 +168,56 @@ function runBuildings() {
     box.append(h, row);
   }
 }
+
+// ---- 乗り物（建物のたなの下：種類 × エネルギー、素材は順に回す・4こまで動く）----
+const V_JP = {
+  cart: '車', boat: '舟', sub: '潜水艇', balloon: '気球', airship: '飛行船', crawler: 'はう車',
+  fire: '火', electric: '電気', bio: '生き物', crystal: '結晶', geo: '地熱', sun: '太陽', tide: '潮', muscle: '力',
+  stone: '石', shell: '殻', fungus: '菌類', wood: '木', metal: '金属', bone: '骨', silk: '糸', glass: 'ガラス', clay: '土', coral: 'サンゴ',
+};
+let vehicles = [], vFrame = 0;
+function paintV(c, pixels, palette, k) { // 24×16（横長）用
+  c.width = V_W; c.height = V_H;
+  const ctx = c.getContext('2d'), img = ctx.createImageData(V_W, V_H);
+  for (let y = 0; y < V_H; y++) for (let x = 0; x < V_W; x++) {
+    const col = palette[pixels[y][x]], i = (y * V_W + x) * 4;
+    if (col) { img.data[i] = col[0]; img.data[i + 1] = col[1]; img.data[i + 2] = col[2]; img.data[i + 3] = 255; }
+  }
+  ctx.putImageData(img, 0, 0);
+  c.style.width = `${V_W * k}px`; c.style.height = `${V_H * k}px`;
+}
+function runVehicles() {
+  const box = $('buildings'), h = document.createElement('h3'), k = Math.max(2, scale());
+  h.textContent = '乗り物（種類 × エネルギー・素材は順に）';
+  box.append(h);
+  vehicles = [];
+  VEHICLE_KINDS.forEach((kind, i) => {
+    const row = document.createElement('div');
+    row.className = 'grid wide';
+    VEHICLE_ENERGIES.forEach((energy, j) => {
+      const material = VEHICLE_MATERIALS[(i * 3 + j) % VEHICLE_MATERIALS.length], v = { kind, seed: `${seedBase()}-v${i}${j}`, opts: { material, energy, hue: (i * 60 + j * 25) % 360 } };
+      const { pixels, palette } = drawVehicle(v.kind, v.seed, v.opts, 0);
+      const d = document.createElement('div'), s = document.createElement('small');
+      d.className = 'cell';
+      if (!inspectPixels(pixels).ok) d.classList.add('bad');
+      v.canvas = document.createElement('canvas');
+      paintV(v.canvas, pixels, palette, k);
+      s.textContent = `${V_JP[kind]}・${V_JP[material]}・${V_JP[energy]}`;
+      d.append(v.canvas, s);
+      row.append(d);
+      vehicles.push(v);
+    });
+    box.append(row);
+  });
+}
+setInterval(() => {
+  vFrame++;
+  for (const v of vehicles) {
+    if (v.canvas.offsetParent === null) continue;
+    const { pixels, palette } = drawVehicle(v.kind, v.seed, v.opts, vFrame % 4);
+    paintV(v.canvas, pixels, palette, parseFloat(v.canvas.style.width) / V_W);
+  }
+}, 220);
 
 // ---- 植物（形ごと＋惑星の色に寄せた段）----
 function runPlants() {
@@ -242,6 +315,7 @@ function runAll() {
   runCreatures();
   runMotion();
   runBuildings();
+  runVehicles();
   runPlants();
   runScene();
   showStat();

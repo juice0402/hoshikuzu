@@ -9,6 +9,7 @@ import { makeCulture, randomBuilding, drawBuilding, MATERIALS, B_ROLE } from '..
 import { ROLE } from '../../art/palette.js';
 import { drawGiant, G_SIZE } from '../../art/giant.js';
 import { drawTrace, drawStrata, T_SIZE, S_SIZE, S_ROLE } from '../../art/traces.js';
+import { drawVehicle, V_W, V_H, V_WATER } from '../../art/vehicle.js';
 import { makeRng, hashString } from '../../core/rng.js';
 import { mix } from '../pixels.js';
 import { K } from './terrain.js';
@@ -92,6 +93,7 @@ function floraSlots(g, model) {
     if (G.vegNear < 0.03 && !G.crystals) return out;
     const forms = pickForms(model.biome, 6, r);
     if (model.rare === 'mushroomValley') { forms[0] = 'mushroom'; forms[3] = 'glowbulb'; } // 谷の足もとにもキノコ
+    if (G.fungi) forms[2] = 'mushroom'; // 枯れた物の多い所（ルール版6）：分解するキノコがまじる
     const species = forms.map((form, k) => randomPlant(`${model.fixed.floraSeed}-${k}`, { ...model.flora, form }));
     const n = Math.round(G.vegNear * 46) + 3 + Math.round(G.crystals * 5);
     for (let tries = 0; tries < n * 6 && out.length < n; tries++) {
@@ -115,7 +117,7 @@ function buildingSlots(g, model, civs) {
       const material = MATERIALS.includes(c.material) ? c.material : MATERIALS[0];
       // 建物の表：建材（文明の素材）× 手・触手・共生（入口の形）× くらす所（土台）× 技術の段（建てられる物と大きさ）
       // 技術が4段をこえると、同じ色の機械の建物がまじる（文明が進んだしるし）
-      const tech = c.techLevel ?? 0, habitat = c.habitat || undefined;
+      const tech = Math.min(6, c.techLevel ?? 0), habitat = c.habitat || undefined; // ルール版6：技術の段に終わりはないが、建物の表は6段まで
       const cul = memo(`cul:${c.cultureSeed}:${material}:${c.floatTech}:${c.hands}:${habitat}:${tech}`, () => makeCulture(c.cultureSeed, { material, floatTech: c.floatTech, hands: c.hands, habitat, tech }));
       const mach = tech >= 4 && material !== 'machine' ? memo(`cul:${c.cultureSeed}:machine:${c.floatTech}:${c.hands}:${habitat}:${tech}`, () => makeCulture(c.cultureSeed, { material: 'machine', hue: cul.hue, floatTech: c.floatTech, hands: c.hands, habitat, tech })) : null;
       const n = c.state === 'ruin' ? 2 : Math.min(5, 1 + Math.floor(c.buildings / 2)); // 町が大きいほど、奥まで家が広がる
@@ -181,12 +183,29 @@ function strataSlots(g, model, v) {
   return memo(`ss:${g.key}:${sig}`, () => {
     const r = makeRng('land-strata', model.fixed.terrainSeed);
     for (let tries = 0; tries < 40; tries++) {
-      const z = 0.5 + 0.3 * r.next(), y = rowOf(g, z), x = r.int(10, g.W - 11);
+      const z = 0.3 + 0.22 * r.next(), y = rowOf(g, z), side = r.chance(0.5), x = side ? r.int(10, Math.round(g.W * 0.22)) : r.int(Math.round(g.W * 0.78), g.W - 11); // 町や生き物のじゃまにならないよう、左右のはしの奥に
       if (g.mask[y * g.W + x] === K.GROUND && g.mask[y * g.W + x - 6] === K.GROUND && g.mask[y * g.W + x + 6] === K.GROUND) return [{ x, y, z, layers: L, seed: `${model.fixed.terrainSeed}:strata:${sig}` }];
     }
     return [];
   });
 }
+// 乗り物（ルール版6）：生きている町の発明（動かす・運ぶ・飛ぶ・もぐる）が、窓の中を行き来する。材料とエネルギーは発明から
+const V_MAT = { ice: 'glass', stone: 'stone', shell: 'shell', fungus: 'fungus', crystal: 'crystal', wood: 'wood', metal: 'metal', bone: 'bone', silk: 'silk', glass: 'glass', clay: 'clay', coral: 'coral' };
+function vehiclesOf(civs) {
+  const out = [];
+  for (const c of civs.filter((c) => c.state === 'alive').slice(-3)) {
+    const ts = (c.techs || []).filter((x) => ['move', 'carry', 'fly', 'dive'].includes(x.fn)).sort((a, b) => b.lv - a.lv).slice(0, 2);
+    for (const x of ts) {
+      const kind = x.fn === 'fly' ? (x.lv >= 4 ? 'airship' : 'balloon') : x.fn === 'dive' ? 'sub' : c.habitat === 'water' || x.en === 'tide' ? 'boat' : x.en === 'bio' || ['fungus', 'silk', 'bone'].includes(x.mat) ? 'crawler' : 'cart';
+      out.push({ kind, mat: V_MAT[x.mat] || 'wood', en: x.en, hue: hashString(c.cultureSeed) % 360, seed: `${c.cultureSeed}:${x.sig}` });
+      if (out.length >= 4) return out;
+    }
+  }
+  return out;
+}
+// 24×16 の絵を、下をそろえた 24×24 にする（縮める道具が正方形の絵を使うため）
+const squareV = (img) => ({ pixels: [...Array.from({ length: V_W - V_H }, () => new Array(V_W).fill(0)), ...img.pixels], palette: img.palette });
+
 // 生き物の見た目に、しくみの性質を少し足す（ルール版5）：光合成する系統は葉や光る膜・毒があって目立つ系統は警告の色
 const r2 = (x) => Math.round(x * 100) / 100;
 function lookDna(l) {
@@ -287,9 +306,10 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
   }
   for (const s of strataSlots(g, model, v)) {
     const key = `stimg:${s.seed}`, img = memo(key, () => drawStrata(s.seed, s.layers, { stone: model.terrain.stone, soil: model.ground.soil }));
-    const m = Math.max(10, Math.round(S_SIZE * scaleAt(s.z) * 1.6));
+    const m = Math.max(10, Math.round(S_SIZE * scaleAt(s.z) * 1.3));
     list.push({ y: s.y, kind: 'tr', img: sized(key, img, m, [S_ROLE.FOSSIL]), gx: s.x - (m >> 1), top: s.y - m + 1, z: s.z });
   }
+  vehicles(list, g, v, t);
   // 生き物（ルール版4）：見ている場所にいる系統から。多い2つ＋かる系統1つ＋40秒ごとに入れかわる1つ（いつか全部が見える）
   // ルール版5：見ている場所＝窓の場所の地域（model.where）。陸ならその緯度の岸、岸なら陸と浅い海、海なら岸からも少し
   // 草を食べる系統は群れで・かる系統は近くの獲物へかけより、獲物はにげる・共生の小さな系統は相手の背に乗る
@@ -309,6 +329,8 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
   if (hunter) picks.push(hunter);
   const rest = here.filter((l) => !picks.includes(l));
   if (rest.length) picks.push(rest[Math.floor(t / 40) % rest.length]);
+  // めったに見えない命（ルール版6）：3分に1度、25秒だけ、星でいちばん少ない系統のどれかが窓にあらわれる
+  if (t % 180 < 25) { const rares = v.lineages.filter((l) => !picks.includes(l) && !riders.includes(l) && l.pop >= 1).sort((a, c) => a.pop - c.pop || (a.id < c.id ? -1 : 1)); if (rares.length) picks.push(rares[Math.floor(t / 180) % Math.min(3, rares.length)]); }
   let count = 0;
   for (const l of picks) {
     const herd = l.traits.meat < 0.3 && (l.genome?.cooperation ?? 0) > 0.35, n = Math.max(1, Math.min(herd ? 4 : 3, Math.round(Math.log10(local(l) + 1)) + (herd ? 1 : 0)));
@@ -365,6 +387,22 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
     blit(b, s.img, pal, x, s.top, s.flip, L, !s.ruin, s.wy, wcol);
     if (glowRoles.length && info.lights.length < 50) collectGlow(s, x, glowRoles, L, info);
   }
+}
+function vehicles(list, g, v, t) {
+  vehiclesOf(v.civs).forEach((q, i) => {
+    const j = hashString(q.seed) % 997, f = Math.floor(t * 4 + j) % 4, key = `vh:${q.seed}:${q.kind}:${f}`, img = memo(key, () => squareV(drawVehicle(q.kind, q.seed, { material: q.mat, energy: q.en, hue: q.hue }, f)));
+    const sky = q.kind === 'balloon' || q.kind === 'airship', wet = q.kind === 'boat' || q.kind === 'sub';
+    let z = sky ? 0.35 + ((j * 0.13) % 0.3) : 0.45 + ((j * 0.37) % 0.4), sp = null, m = 0;
+    for (const dz of sky ? [0] : [0, 0.08, -0.08, 0.16, -0.16, 0.24]) {
+      const z2 = Math.min(1, Math.max(0.3, z + dz)), m2 = Math.max(10, Math.round(V_W * scaleAt(z2) * 1.4));
+      const s2 = sky ? [0, g.W - m2] : walkSpan(g, rowOf(g, z2), wet ? [K.WATER] : [K.GROUND], null, m2);
+      if (s2 && s2[1] - s2[0] >= m2 * 2) { z = z2; sp = s2; m = m2; break; }
+    }
+    if (!sp) return;
+    const w = walk(`vh:${q.seed}`, j, sp[0], Math.max(sp[0] + 1, sp[1] - m), (sky ? 4 : 7) * scaleAt(z), t, 0), ground = rowOf(g, z);
+    const y0 = sky ? Math.round(g.HZ - (0.25 + ((j * 0.29) % 0.35)) * g.H * 0.5) : ground, sink = wet ? Math.round((m * (V_H - V_WATER[q.kind])) / V_W) : 0;
+    list.push({ y: ground - 0.2, kind: 'cr', img: sized(key, img, m, [ROLE.GLOW]), gx: Math.round(w.x), top: y0 - m + 1 + sink, z, flip: !w.dir, fly: sky, swim: wet, wy: wet ? y0 - 1 : Infinity });
+  });
 }
 function collectGlow(s, x0, roles, L, info) {
   const px = s.img.pixels, n = px.length, pal = s.img.palette, step = Math.max(1, Math.round(n / (s.kind === 'bd' ? 16 : 12)));

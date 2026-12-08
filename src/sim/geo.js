@@ -47,6 +47,41 @@ export function lookMaps(key) {
   return m;
 }
 
+// ---- 地形の変化（ルール版6）：低い解像度（TW×TH）の「高さの変わった分」を、もとの地図に重ねる ----
+// 窓から見る場所とめったに出ない地形のまん中は、もとの地図のまま（同じ星を見ている感じを残す）
+export const TW = 32, TH = 16;
+const terraMemo = new Map();
+export function terraAt(d, u, v) { // 地図の1マス（u,v）での変わった分（なめらかにつなぐ）
+  const x = ((u + 0.5) / MW) * TW - 0.5, y = Math.max(0, Math.min(TH - 1.001, ((v + 0.5) / MH) * TH - 0.5));
+  let i = Math.floor(x); const j = Math.floor(y), fx = x - i, fy = y - j;
+  i = ((i % TW) + TW) % TW; const i1 = (i + 1) % TW;
+  const a = d[j * TW + i] + (d[j * TW + i1] - d[j * TW + i]) * fx, b = d[(j + 1) * TW + i] + (d[(j + 1) * TW + i1] - d[(j + 1) * TW + i]) * fx;
+  return a + (b - a) * fy;
+}
+export function terraMaps(key, terra) {
+  const base = lookMaps(key);
+  if (!terra || !terra.d || !terra.v) return base;
+  const mk = `${key}|${terra.v}`;
+  if (terraMemo.has(mk)) return terraMemo.get(mk);
+  const elev = new Float32Array(MW * MH);
+  for (let v = 0; v < MH; v++) for (let u = 0; u < MW; u++) elev[v * MW + u] = base.elev[v * MW + u] + terraAt(terra.d, u, v);
+  const m = { ...base, elev, elevS: Float32Array.from(elev).sort(), elevR: undefined, terraV: terra.v };
+  if (terraMemo.size > 4) terraMemo.clear();
+  terraMemo.set(mk, m);
+  return m;
+}
+// もとの地図の、低い解像度の平均の高さ（地形の変化の計算用）
+const lowMemo = new Map();
+export function lowElev(key) {
+  if (lowMemo.has(key)) return lowMemo.get(key);
+  const m = lookMaps(key), out = new Float32Array(TW * TH), n = new Float32Array(TW * TH);
+  for (let v = 0; v < MH; v++) for (let u = 0; u < MW; u++) { const k = Math.floor((v / MH) * TH) * TW + Math.floor((u / MW) * TW); out[k] += m.elev[v * MW + u]; n[k]++; }
+  for (let k = 0; k < out.length; k++) out[k] /= n[k];
+  if (lowMemo.size > 6) lowMemo.clear();
+  lowMemo.set(key, out);
+  return out;
+}
+
 // ---- めったに出ない地形 ----
 // 星の運（seed と名前）で1回ふる。スパイスと材料で、それぞれ少し出やすく（上限 rareLookMax 倍）。pv は惑星（しくみの p でも view の planet でも）
 export function rollRare(key, pv) {
@@ -85,10 +120,10 @@ export const rareBandOf = (m) => bandOf(latOf(Math.floor(m.rareSpot / MW)));
 // 地域ごとの面積（合計1）と、平均の緯度 lat・地図の気温のくせ tN・湿り気のくせ hN・海からの高さ above
 const geoMemo = new Map();
 const DEF_LAT = { r0: 0.8, r1: 0.47, r2: 0.15, r3: 0.45, r4: 0.8, r5: 0.47, r6: 0.15, r7: 0.45, r8: 0.4 };
-export function regionGeo(key, oceanFrac, rare = null) {
-  const q = Math.round(clamp(oceanFrac, 0, 0.95) * 200) / 200, mk = `${key}|${q}|${rare || ''}`;
+export function regionGeo(key, oceanFrac, rare = null, terra = null) {
+  const q = Math.round(clamp(oceanFrac, 0, 0.95) * 200) / 200, mk = `${key}|${q}|${rare || ''}|${terra?.v || 0}`;
   if (geoMemo.has(mk)) return geoMemo.get(mk);
-  const m = lookMaps(key), er = elevRank(m), acc = {}, coastW = 0.1 * clamp(q / 0.15, 0, 1);
+  const m = terraMaps(key, terra), er = elevRank(m), acc = {}, coastW = 0.1 * clamp(q / 0.15, 0, 1);
   let W = 0;
   for (let v = 0; v < MH; v++) {
     const lat = latOf(v), w = Math.cos((lat * Math.PI) / 2), band = bandOf(lat);
