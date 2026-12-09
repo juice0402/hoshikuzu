@@ -114,17 +114,27 @@ export function fuseTech(s, a, b) {
 }
 
 // 技術の効きめ（はたらきの数で、少しずつ・上がりきらない）
+// 12/9 夜：数えるはたらきに番号（数は整数なので、数え方を変えても同じ値）
+const EFN = ['food', 'grow', 'shelter', 'heal', 'warmth', 'cool', 'talk', 'compute', 'store', 'sense', 'clean', 'defend', 'move', 'carry', 'fly', 'dive', 'light'];
+const EFX = new Map(EFN.map((f, i) => [f, i])), ECNT = new Int32Array(EFN.length);
 export function techEffects(c) {
-  const cnt = {}; // 12/9：はたらきの数を1回で数える（同じ値）
-  for (const x of c.techs || []) cnt[x.fn] = (cnt[x.fn] || 0) + 1;
-  const n = (f) => Math.min(1, (cnt[f] || 0) / 3), hasFn = (c2, f) => (cnt[f] || 0) > 0;
+  const cnt = ECNT; cnt.fill(0); // 12/9：はたらきの数を1回で数える（同じ値）
+  for (const x of c.techs || []) { const i = EFX.get(x.fn); if (i !== undefined) cnt[i]++; }
+  const n = (i) => Math.min(1, cnt[i] / 3);
   return {
-    births: 0.12 * n('food') + 0.1 * n('grow') + 0.06 * n('shelter') + 0.05 * n('heal'), // 町の系統がふえやすい
-    tolerance: 0.15 * n('warmth') + 0.15 * n('cool') + 0.1 * n('shelter'), // 暑さ寒さに強い
-    knowledge: 0.25 * n('talk') + 0.35 * n('compute') + 0.1 * n('store') + 0.1 * n('sense'),
-    clean: 0.004 * n('clean'), guard: 0.5 * n('defend'), reach: n('move') + n('carry') * 0.5 + n('fly'), rediscover: 0.5 * n('sense'),
-    fly: hasFn(c, 'fly'), dive: hasFn(c, 'dive'), light: hasFn(c, 'light'),
+    births: 0.12 * n(0) + 0.1 * n(1) + 0.06 * n(2) + 0.05 * n(3), // 町の系統がふえやすい（food・grow・shelter・heal）
+    tolerance: 0.15 * n(4) + 0.15 * n(5) + 0.1 * n(2), // 暑さ寒さに強い（warmth・cool・shelter）
+    knowledge: 0.25 * n(6) + 0.35 * n(7) + 0.1 * n(8) + 0.1 * n(9), // talk・compute・store・sense
+    clean: 0.004 * n(10), guard: 0.5 * n(11), reach: n(12) + n(13) * 0.5 + n(14), rediscover: 0.5 * n(9), // clean・defend・move・carry・fly・sense
+    fly: cnt[14] > 0, dive: cnt[15] > 0, light: cnt[16] > 0,
+    keep: cnt[2] + cnt[3], // すみか・治すの数（町がほろびにくい）
   };
+}
+// 守る発明の効きめだけ（techEffects(c).guard と同じ値・争いのとき用）
+export function techGuard(c) {
+  let k = 0;
+  for (const x of c.techs || []) if (x.fn === 'defend') k++;
+  return 0.5 * Math.min(1, k / 3);
 }
 export const techName = (x) => `${x.fn}/${x.mat}/${x.en}`;
 export { clamp };
