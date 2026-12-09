@@ -41,9 +41,21 @@ export function shareFacts(v, seed) {
   if (alive.some((c) => c.floatTech)) out.push('空に浮く町');
   else if (alive.length) { const c = alive[alive.length - 1]; out.push(c.means === 'swarm' ? 'むれでくらす町' : c.nomad ? 'さすらう町' : c.blend ? 'まざりあった町' : `${HABN[c.habitat] || ''}${CIVN[c.material] || ''}の町`); }
   else if (v.civs.length) out.push('遺跡');
-  if (v.lineages.length) out.push(`${v.lineages.length}の種族`);
+  const cy = v.cycle || 0, back = cy > 0 && backLines(v) > 0;
+  if (back) out.push('前の星から つづく命'); // 生まれかわった星に、前の星の命がもどってきた（ルール版9）
+  else if (v.lineages.length) out.push(`${v.lineages.length}の種族`);
   else out.push(v.extinctCount ? '命が消えた星' : '命を待つ星');
+  if (cy > 0) { const bl = back ? out.pop() : null; return [out[0], REBORN(cy), ...(bl ? [bl] : []), ...out.slice(1)].slice(0, 4); } // 生まれかわった回は数字なしで・前の星からの血すじは消さない
   return out.slice(0, 4);
+}
+// 生まれかわり（12/9 夜・ルール版9 の2回め）：回は数字で言わない・前の星からつづく血すじ（系統の back＝もどった回・なければ この回の return のできごと）
+export const REBORN = (c) => (c >= 3 ? 'なんども うまれかわった星' : c === 2 ? 'ふたたび うまれかわった星' : 'うまれかわった星');
+export function backLines(v) {
+  const L = v.lineages || [];
+  if (L.some((x) => 'back' in x)) return L.filter((x) => x.back != null).length;
+  const H = v.history || []; let n = 0;
+  for (let i = H.length - 1; i >= 0 && H[i].type !== 'reborn'; i--) if (H[i].type === 'return') n += H[i].tags?.n || 1;
+  return L.length ? n : 0;
 }
 
 // 歴史：主なできごとから、大事な物を3つまで（同じ種類は最初の1回）。古い順。系統の番号などは出さない
@@ -59,6 +71,7 @@ const LINE = {
   mimic: [2.4, () => '毒のある命ににた色の命があらわれた'], build: [1.6, () => '命が、すみかをつくりはじめた'], radiation: [3.5, () => '大きな絶滅のあと、いっきに命が広がった'],
   contact: [4.5, () => 'ふたつの町がであった'], trade: [4.3, () => '町どうしが、しなものをやりとりしはじめた'], migrate: [3.3, () => '町が、すむところをうつした'], war: [4.2, () => '町どうしがあらそった'], merge: [4.6, () => 'ふたつの町がまざりあった'],
   impact: [2.5, (g) => (g.natural ? '星のかけらがぶつかり、ながいふゆがきた' : '大きな星がぶつかり、月が生まれた')], comet: [1.5, () => '彗星の水がふりそそいだ'],
+  avert: [4.6, () => 'あぶないときを、町の知恵でのりこえた'], collapse: [5.5, () => '前の星がくだけた'], return: [5.2, () => '前の星の命が、この星でまた生きはじめた'],
   volcano: [1.5, (g) => (g.natural ? '大きな火山が火をふき、空がくもった' : '火山が火をふいた')], tilt: [1.5, () => '星がかたむいた'],
 };
 export function shareHistory(v) {

@@ -99,7 +99,7 @@ export function tone(c, k) {
   if (k.wet > 0) { s += 12 * k.wet; l -= 3 * k.wet; } else if (k.wet < 0) { turn(45, -k.wet * 0.7); s += 22 * k.wet; l -= 5 * k.wet; } // 雨季：緑がこい／乾季：黄色く・色があせて明るく
   return hsl(h, cl(s, 0, 100), cl(l, 0, 100));
 }
-const SNOW = [236, 241, 250], SNOW_D = [200, 212, 234], ICE = [206, 222, 242], ICE_C = [170, 192, 222];
+const SNOW = [236, 241, 250], SNOW_D = [200, 212, 234], ICE = [206, 222, 242], ICE_C = [170, 192, 222], MUD = [176, 150, 112], MUD_C = [138, 112, 82];
 const FLOWERS = [[250, 246, 236], [255, 214, 80], [246, 150, 190], [190, 150, 240], [255, 150, 96]];
 
 // ---- 地形の色（変わった時だけ）：草の色・花・雪（山のいただき → 丘 → 野）・岸から凍る水 ----
@@ -118,13 +118,19 @@ export function seasonLand(g, model, k) {
   while (!it.next().done);
   return true;
 }
+// 岸からの氷・干あがりの縁をゆらす（岸からの近さは横とたての近い方なので、そのままだと四角い階段になる・12/9 夜）：6×3 ドットのます目の乱数をなめらかにつないだ 0.55〜1.45 倍
+function edgeJit(x, y) {
+  const gx = x / 6, gy = y / 3, x0 = Math.floor(gx), y0 = Math.floor(gy), fx = gx - x0, fy = gy - y0, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+  const a = hash(x0, y0 * 1.3), b = hash(x0 + 1, y0 * 1.3), c = hash(x0, (y0 + 1) * 1.3), d = hash(x0 + 1, (y0 + 1) * 1.3);
+  return 0.55 + 0.9 * (a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy);
+}
 // 少しずつ（8千ドットごとに一休み・scene.js が1こま数ms ずつ進める）
 export function* seasonLandSteps(g, model, k) {
   g.seasonKey = k.key;
   if (!g.alb0) g.alb0 = g.alb.slice();
   if (!g.hist) g.hist = groundHist(g);
   const n = g.W * g.H, a0 = g.alb0, al = g.alb, cls = g.cls, rank = g.rank, cache = new Map();
-  const sn = k.snow ** 0.8, thr = thrOf(g.hist, sn * 0.88), hillT = sn * 0.9 * 255, farT = (sn * 0.6 + (sn > 0 ? 0.08 : 0)) * 255, iceD = k.ice * 14;
+  const sn = k.snow ** 0.8, thr = thrOf(g.hist, sn * 0.88), hillT = sn * 0.9 * 255, farT = (sn * 0.6 + (sn > 0 ? 0.08 : 0)) * 255, iceD = k.ice * 14 * (k.iceMul || 1), dryD = (k.dry || 0) * 22; // dry：暑さの危機で海が岸から干あがる（land/crisis.js）
   const toned = k.tone !== '0,0,0,0,0';
   let smask = null;
   if (!g.snowy) g.snowy = new Uint8Array(n); else g.snowy.fill(0);
@@ -144,10 +150,14 @@ export function* seasonLandSteps(g, model, k) {
     if (c === 1) snow = rank[i] < farT;
     else if (c === 2 || c === 3) snow = rank[i] < hillT;
     else if (c === 4 || c === 6 || c === 7) snow = rank[i] <= thr;
-    else if (c === 10 && iceD > 0 && rank[i] <= iceD) {
+    else if (c === 10 && iceD > 0 && rank[i] <= iceD * edgeJit(i % g.W, (i / g.W) | 0)) {
       if (!smask) smask = g.mask.slice();
       smask[i] = K.ICE; const x = i % g.W, y = (i / g.W) | 0;
       [r, gg, b] = hash(x * 0.7, y) < 0.06 ? ICE_C : ICE;
+    } else if (c === 10 && dryD > 0 && rank[i] <= dryD * edgeJit(i % g.W, (i / g.W) | 0)) {
+      if (!smask) smask = g.mask.slice();
+      smask[i] = K.ICE; const x = i % g.W, y = (i / g.W) | 0;
+      [r, gg, b] = hash(x * 0.9, y * 1.3) < 0.1 ? MUD_C : MUD;
     }
     if (snow) { const x = i % g.W, y = (i / g.W) | 0; [r, gg, b] = hash(x, y) < 0.14 ? SNOW_D : SNOW; g.snowy[i] = 1; }
     al[o] = r; al[o + 1] = gg; al[o + 2] = b;

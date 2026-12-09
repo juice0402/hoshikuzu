@@ -5,22 +5,27 @@
 //   → 雨・雪 → 地平のゆらぎ → ガラスの上（雨つぶ・霜）
 // 光の層（なめらか）は drawWindowGlow（land/glow.js）。しくみの状態（view）は読むだけ
 import { landModel } from './land/model.js';
+import { mix } from './pixels.js';
 import { dayPhase, sunAt, lightAt, drawSkyBodies, sunVisible, makeClouds, drawClouds } from './land/sky.js';
 import { buildLand, buildLandSteps, lightLand, composeLand } from './land/terrain.js';
 import { drawWater } from './land/water.js';
-import { drawThings, warmThings } from './land/things.js';
+import { drawThings, warmThings, artGate, ART_WAIT } from './land/things.js';
 import { weatherAt, drawPrecip, drawHeat, drawGlass } from './land/weather.js';
 import { drawBlades, drawCloudShadows } from './land/wind.js';
-import { makeIslands, drawIslands } from './land/islands.js';
+import { makeIslands, makeIslandsSteps, drawIslands } from './land/islands.js';
 import { drawLandGlow } from './land/glow.js';
 import { skyBodies } from './space.js';
 import { seasonNow, seasonAtMs, seasonLand, seasonLandSteps, needSeasonLand, drawSeasonFx } from './land/season.js';
-import { orbitOf } from './land/life.js';
+import { drawTouch, drawMarks, touchActive } from './land/touch.js';
+import { orbitOf, marksOf, crisisOf, shatterOf, avertDebug } from './land/life.js';
+import { crisisSeason, crisisWeather, crisisLight, drawCrisisSky, drawCrisisGlow, quakeOffset, shiftScene, drawCracks, avertGlow, shatterSmooth, shatterLight } from './land/crisis.js';
+import { seaFloorSteps, seaLight, drawSeaFx, drawSeaGlow } from './land/sea.js';
 
 // 横のゆとり・ずれの大きさ（手前）・ひと往復の秒。12/9 しょーくん「コロニーは地面に置いてあって、定点で見ている」→ ずれは 0（景色は動かない。雲・浮かぶ島・生き物だけが動く）
 const M = 7, DRIFT = 0, DRIFT_SEC = 80;
 let geo = null, lit = null, litKey = '', clouds = null, cloudKey = '', vm = null, islands = [];
 const slotSeason = new Map();
+let lastT = -1e9; // 前に窓を描いた時刻（しばらく描いていなかった時は、防いだ時の光などを出さない）
 export const debugScene = { light: 0, season: 0, clouds: 0, geo: 0, chunk: {} }; // 確かめ用：重い作りなおしの回数・仕事の1かたまりの いちばん長い ms
 let ph = '';
 
@@ -30,12 +35,14 @@ const BUDGET = 1.5, ROWS = 12;
 let job = null;
 const cur = { L: null, v: null, k: '' };
 function* lightRows(g, model, out) { for (let y = 0; y < g.H; y += ROWS) { lightLand(g, model, cur.L, out, y, y + ROWS); yield; } }
+const floorSteps = (model, W, H) => (model.under ? seaFloorSteps(model, W, H) : buildLandSteps(model, W, H)); // 海の底のコロニーは海の底の地形（sea.js）
+const runAll = (it) => { for (;;) { const r = it.next(); if (r.done) return r.value; } };
 function* geoJob(model, W, H, se, done) {
-  ph = 'build'; const g = yield* buildLandSteps(model, W, H);
+  ph = 'build'; const g = yield* floorSteps(model, W, H);
   ph = 'season'; if (needSeasonLand(g, se)) yield* seasonLandSteps(g, model, se);
   ph = 'light'; const l2 = new Uint8ClampedArray(g.W * g.H * 4);
   yield* lightRows(g, model, l2);
-  ph = 'islands'; const isl = makeIslands(model, g.W, g.HZ); yield;
+  ph = 'islands'; const isl = model.under ? [] : yield* makeIslandsSteps(model, g.W, g.HZ); yield;
   ph = 'warm'; warmThings(g, model, cur.v); yield; // 植物・町・跡の場所も前もって
   ph = 'swap';
   done(g, l2, isl);
@@ -46,6 +53,11 @@ function* litJob(g, model, se, done) {
   done();
 }
 export const debugJob = () => (job ? job.kind : '');
+// はじめの地形づくり（開いた時・画面の大きさが変わった時）：ブラウザでは1こま BOOT_MS ずつ進めて、できるまで窓はうすく暗く（12/9 夜：はじめの1こまが 120〜400ms だった）。
+//   node（テスト）では その場で作る
+const BOOT_MS = 8, SYNC_FIRST = typeof document === 'undefined';
+let boot = null;
+export const windowBooting = () => !!boot || artGate.on;
 function runJob() {
   const t0 = performance.now();
   while (job && performance.now() - t0 < BUDGET) {
@@ -60,14 +72,24 @@ function runJob() {
 export function drawWindow(b, v, t, seed, opts = {}) {
   const model = landModel(v, seed), now = opts.now ?? Date.now();
   const GW = b.W + 2 * M, gk = `${model.key}|${GW}x${b.H}`;
-  const first = !geo || geo.W !== GW || geo.H !== b.H; // はじめて・画面の大きさが変わった時だけ、その場で作る
-  if (first) { geo = buildLand(model, GW, b.H); debugScene.geo++; lit = new Uint8ClampedArray(geo.W * b.H * 4); litKey = ''; islands = makeIslands(model, geo.W, geo.HZ); job = null; }
+  const first = !geo || geo.W !== GW || geo.H !== b.H; // はじめて・画面の大きさが変わった時（ブラウザでは少しずつ・下の boot）
+  if (first && SYNC_FIRST) { geo = model.under ? runAll(seaFloorSteps(model, GW, b.H)) : buildLand(model, GW, b.H); debugScene.geo++; lit = new Uint8ClampedArray(geo.W * b.H * 4); litKey = ''; islands = model.under ? [] : makeIslands(model, geo.W, geo.HZ); job = null; }
   if (!vm || vm.length !== b.W * b.H) vm = new Uint8Array(b.W * b.H);
-  const orb = orbitOf(v, model.where), fix = { season: opts.season, year: opts.year }, SE = seasonNow(now, model, orb, fix);
+  const orb = orbitOf(v, model.where), fix = { season: opts.season, year: opts.year }, SE0 = seasonNow(now, model, orb, fix);
+  // 海の底：季節は弱め（雪も落ち葉もなし）・寒い冬は水面が氷でふさがる
+  // 星の危機（ルール版9・land/crisis.js）とくだける途中
+  const CR = crisisOf(v), SH = shatterOf(v), sp = shatterSmooth(SH ? SH.progress : null, t), quiet = t - lastT > 5; lastT = t;
+  const under = model.under, seaIce = under ? Math.max(Math.max(0, Math.min(1, (-SE0.t - 0.4) * 2)) * Math.max(0, Math.min(1, (20 - model.tT) / 20)), CR ? CR.signs.cold : 0) : 0;
+  const SE1 = under ? { ...SE0, snow: 0, ice: 0, falling: 0, flowers: 0, spring: SE0.spring * 0.4, summer: SE0.summer * 0.4, autumn: SE0.autumn * 0.4, winter: SE0.winter * 0.4, tone: '0,0,0,0,0', key: `sea|${Math.round(seaIce * 8)}` } : SE0;
+  const SE = CR && !under ? crisisSeason(SE1, CR) : SE1;
   const seasonFx = (ms) => { if (ms === now) return SE; const k = `${model.key}|${orb.key}|${opts.season}|${opts.year}|${ms}`; if (!slotSeason.has(k)) { if (slotSeason.size > 8) slotSeason.clear(); slotSeason.set(k, seasonAtMs(ms, model, orb, fix)); } return slotSeason.get(k); }; // 天気の枠の季節（枠ごとにとっておく）
+  if (first && !SYNC_FIRST) return bootWindow(b, v, t, model, GW, gk, SE, opts, now, seasonFx, CR, under, seaIce);
+  boot = null;
   if (first && seasonLand(geo, model, SE)) debugScene.season++; // 季節の見た目が変わった時だけ、地形の色をぬりなおす（ふだんは下の仕事で少しずつ）
-  const phase = opts.phase ?? dayPhase(now, model), sun = sunAt(phase, SE.day), wx = weatherAt(model, now, opts.fx, seasonFx);
-  const L = lightAt(model, sun, wx);
+  const phase = opts.phase ?? dayPhase(now, model), sun = sunAt(phase, SE.day), wx0 = weatherAt(model, now, opts.fx, seasonFx), wx = CR ? crisisWeather(wx0, CR) : wx0;
+  let L = under ? seaLight(lightAt(model, sun, wx), model, seaIce) : lightAt(model, sun, wx);
+  if (CR && !under) L = crisisLight(L, CR);
+  if (sp) L = shatterLight(L, sp); // くだける：空が赤く
   // 背景の光は、時間が 1/240 日（3秒）進むか、くもり具合が変わるたびにぬりなおす
   const k = `${gk}|${Math.floor(phase * 240)}|${Math.round(wx.over * 8)}|${Math.round(wx.heat * 4)}`;
   cur.L = L; cur.v = v; cur.k = k;
@@ -85,12 +107,17 @@ export function drawWindow(b, v, t, seed, opts = {}) {
   cam.x = (gx, z) => gx - M + cam.shift(0.35 + 0.65 * z);
   composeLand(geo, lit, b, vm, cam, L);
   const view = { W: b.W, H: b.H, HZ: geo.HZ, mask: vm }; // 空の天体・雲は画面の種類で「空の所」にだけ描く
-  const info = { W: b.W, H: b.H, HZ: geo.HZ, L, model, sun, phase, t, wx, lights: [], moons: [], mut: Math.max(wx.mutate, (v.planet.mutagen || 0) * 0.7), season: SE, lite: !!opts.lite, aurora: SE.day < 0.06 ? 0.55 * (1 - SE.day / 0.06) : 0 }; // 極夜はオーロラ
+  const info = { under, seaIce, W: b.W, H: b.H, HZ: geo.HZ, L, model, sun, phase, t, wx, lights: [], moons: [], mut: Math.max(wx.mutate, (v.planet.mutagen || 0) * 0.7), season: SE, lite: !!opts.lite, aurora: SE.day < 0.06 ? 0.55 * (1 - SE.day / 0.06) : 0 }; // 極夜はオーロラ
+  info.crisis = CR; info.shatter = sp || 0; info.descend = opts.descend ?? 1; info.avert = avertGlow(v, t, quiet, avertDebug());
+  if (CR && CR.signs.air > 0.05) { info.aurora *= 1 - CR.signs.air; info.mut *= 1 - CR.signs.air; } // 星のなかが弱る：オーロラが消える
+  info.quake = Math.max(CR ? CR.signs.quake : 0, sp ? 0.45 + sp * 0.55 : 0);
+  if (under) return drawSeaRest(b, geo, vm, cam, model, v, L, sun, t, info, opts, now, SE);
   info.sunVis = sunVisible(view, model, sun);
   info.moons = drawSkyBodies(b, view, model, L, sun, skyBodies(`${seed}:${v.planet.name}`, v.planet.moons || []), t);
   const ck = `${model.key}|${b.W}|${Math.round(wx.over * 4)}`;
   if (cloudKey !== ck) { clouds = makeClouds(model, b.W, geo.HZ, wx.over); cloudKey = ck; debugScene.clouds++; }
   drawClouds(b, view, clouds, L, model, t);
+  if (CR) drawCrisisSky(b, vm, info, CR, sun, model); // 大きく白い太陽・光る点と流れ星
   drawIslands(b, islands, cam, model, L, geo.HZ, t, info); // 浮く島（水にも映る）
   drawWater(b, geo, cam, L, model, sun, t, info);
   drawCloudShadows(b, geo, vm, clouds, L, model, t);
@@ -102,15 +129,73 @@ export function drawWindow(b, v, t, seed, opts = {}) {
     if ((gx + y) % 5 === 0 && info.lights.length < 60) info.lights.push([x, y, '255,110,40', 3, 0.3]);
   }
   drawBlades(b, geo, vm, cam, wx, t, SE);
-  drawThings(b, geo, vm, cam, model, v, L, sun, t, info);
+  info.wantTowns = touchActive(opts.fx, now) || marksOf(v).length > 0 || info.avert > 0; // 町の場所は、手ごたえとしるしがある時だけ集める（毎こま作らない）
+  const wait = thingsGated(b, geo, vm, cam, model, v, L, sun, t, info);
+  drawTouch(b, vm, info, opts.fx, v, now); drawMarks(b, vm, info, v); // 押した手ごたえ・あとから来る効き目のしるし（ルール版9）
+  if (sp) drawCracks(b, vm, info, sp); // くだける：地面がわれて光る
   drawSeasonFx(b, SE, L, t, geo.HZ, model.fixed.wind, opts.lite); // 秋の落ち葉
   // 汚れ：茶色いもや（網の目）
   const smog = model.smog;
   if (smog > 0.15) for (let y = 0; y < b.H; y += 2) for (let x = (y >> 1) & 1; x < b.W; x += 2) { const o = (y * b.W + x) * 4, a = smog * 0.35; b.d[o] += (120 - b.d[o]) * a; b.d[o + 1] += (108 - b.d[o + 1]) * a; b.d[o + 2] += (88 - b.d[o + 2]) * a; }
   drawPrecip(b, vm, L, wx, t);
   drawHeat(b, geo.HZ, wx, t);
+  sceneMove(b, info, t); // ゆれ・飛び立つ（ガラスの映りこみは動かさない）
   drawGlass(b, L, wx, t);
+  if (wait) return dimWindow(b, info);
   return info;
 }
 
-export function drawWindowGlow(ctx, info) { drawLandGlow(ctx, info); }
+// はじめの地形を作っている間：窓はうすく暗い空の色（光と季節は いつもと同じ計算）
+function bootWindow(b, v, t, model, GW, gk, SE, opts, now, seasonFx, CR, under, seaIce) {
+  const phase = opts.phase ?? dayPhase(now, model), sun = sunAt(phase, SE.day), wx0 = weatherAt(model, now, opts.fx, seasonFx), wx = CR ? crisisWeather(wx0, CR) : wx0;
+  let L = under ? seaLight(lightAt(model, sun, wx), model, seaIce) : lightAt(model, sun, wx);
+  if (CR && !under) L = crisisLight(L, CR);
+  cur.L = L; cur.v = v; cur.k = `${gk}|${Math.floor(phase * 240)}|${Math.round(wx.over * 8)}|${Math.round(wx.heat * 4)}`;
+  if (!boot || boot.gk !== gk || boot.H !== b.H) {
+    const key = gk, H = b.H;
+    boot = { gk, H, it: geoJob(model, GW, H, SE, (g, l2, isl) => { if (g.W === GW && g.H === H) { geo = g; lit = l2; islands = isl; litKey = cur.k.startsWith(key) ? cur.k : ''; debugScene.geo++; } }) };
+    job = null;
+  }
+  const t0 = performance.now();
+  while (boot && performance.now() - t0 < BOOT_MS) { const a = performance.now(), p0 = `boot-${ph}`, done = boot.it.next().done, d = performance.now() - a; if (d > (debugScene.chunk[p0] || 0)) debugScene.chunk[p0] = Math.round(d * 10) / 10; if (done) { boot = null; artGate.on = true; } }
+  b.d.fill(255);
+  return dimWindow(b, { under, W: b.W, H: b.H, HZ: Math.round(b.H * 0.45), L, model, sun, phase, t, wx, lights: [], moons: [], season: SE, lite: !!opts.lite, aurora: 0, mut: 0 });
+}
+// 海の底の窓のつづき（空の天体・雲・浮く島・水面・雨と雪・ガラスの雨つぶはなし）
+function drawSeaRest(b, geo, vm, cam, model, v, L, sun, t, info, opts, now, SE) {
+  info.sunVis = 0; info.sea = true;
+  drawBlades(b, geo, vm, cam, info.wx, t, SE); // ゆれる海草
+  info.wantTowns = touchActive(opts.fx, now) || marksOf(v).length > 0 || info.avert > 0; // 町の場所は、手ごたえとしるしがある時だけ集める（毎こま作らない）
+  const wait = thingsGated(b, geo, vm, cam, model, v, L, sun, t, info);
+  drawTouch(b, vm, info, opts.fx, v, now); drawMarks(b, vm, info, v);
+  drawSeaFx(b, vm, info, model, info.wx, SE);
+  if (info.crisis) { const s = info.crisis.signs, murk = Math.max(s.sea, s.heat * 0.5, s.air * 0.4, s.rock * 0.3); if (murk > 0.05) for (let y = 0; y < b.H; y += 2) for (let x = (y >> 1) & 1; x < b.W; x += 2) { const o = (y * b.W + x) * 4, a = murk * 0.3; b.d[o] += (70 - b.d[o]) * a; b.d[o + 1] += (78 - b.d[o + 1]) * a; b.d[o + 2] += (60 - b.d[o + 2]) * a; } } // 水がにごる
+  sceneMove(b, info, t);
+  if (wait) return dimWindow(b, info);
+  return info;
+}
+// 開いたあとの絵づくり（things.js の artGate）：1こま ms をこえたら そのこまは あきらめて、窓はうすく暗いまま（次のこまで続きから・とっておいた絵は使いまわす）
+function thingsGated(b, geo, vm, cam, model, v, L, sun, t, info) {
+  if (!artGate.on) { drawThings(b, geo, vm, cam, model, v, L, sun, t, info); return false; }
+  artGate.t0 = performance.now();
+  try { drawThings(b, geo, vm, cam, model, v, L, sun, t, info); artGate.on = false; return false; } catch (e) { if (e !== ART_WAIT) { artGate.on = false; throw e; } return true; }
+}
+function dimWindow(b, info) {
+  const d = b.d, L = info.L, H = b.H, W = b.W;
+  for (let y = 0; y < H; y++) { const c = mix(L.zen, L.hor, Math.min(1, y / (H * 0.6))); for (let x = 0; x < W; x++) { const o = (y * W + x) * 4; d[o] = c[0] * 0.32; d[o + 1] = c[1] * 0.32; d[o + 2] = c[2] * 0.32; } }
+  info.boot = true; info.lights = [];
+  return info;
+}
+// 景色のゆれ（1〜2ドット・窓わくと部屋はゆらさない）と、くだける終わりに景色が下へ流れる（コロニーが飛び立つ）
+function sceneMove(b, info, t) {
+  const dx = quakeOffset(info.quake, t), up = info.shatter > 0.6 ? Math.round(Math.min(1, (info.shatter - 0.6) / 0.28) ** 2 * b.H) : 0;
+  const ds = info.descend ?? 1, dy = Math.max(up, ds < 1 ? Math.round((1 - ds) ** 3 * b.H) : 0); // 飛び立つ（下へ流れる）・降りる（下から上がってくる）
+  info.shake = dx; info.lift = dy;
+  if (info.under && dx && info.quake > 0.2) for (let i = 0; i < 10; i++) { const x = (i * 37 + Math.floor(t * 7)) % b.W, y = b.H - 2 - ((t * 8 + i * 3) % 12); const o = ((y | 0) * b.W + x) * 4; b.d[o] += (190 - b.d[o]) * 0.5; b.d[o + 1] += (180 - b.d[o + 1]) * 0.5; b.d[o + 2] += (150 - b.d[o + 2]) * 0.5; } // 揺れで砂が舞う
+  shiftScene(b, dx, dy);
+}
+export function drawWindowGlow(ctx, info) {
+  if (info.boot) return;
+  if (info.sea) drawSeaGlow(ctx, info); else drawLandGlow(ctx, info);
+  if (info.crisis || info.avert > 0 || info.shatter > 0) drawCrisisGlow(ctx, info);
+}

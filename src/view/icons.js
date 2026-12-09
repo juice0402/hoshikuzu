@@ -66,12 +66,40 @@ export const ICONS = {
   ],
   // ---- できごとの知らせ ----
   planet: ['....BBBB....', '..BBnnBBBB..', '.BBBBnnBBBB.', 'wwBnnBBBBBww', '.BBBBBBnnBB.', '..BBBBBBBB..', '....BBBB....'],
+  // 12/9 夜（ルール版9）：時代ごとのボタンと「空」
+  nurture: [ // 育む：両手のような葉と、まわりの光の粒
+    '..y.......y...', '.......n......', '.....nnnn.....', '..y..nNnn..y..', '...nnnNn......', '..nnnNNnnn....', '.nnN..N..nnn..',
+    '......N.......', '...y..N...y...', '..eeeeeeeeee..', '.eeeeeeeeeeee.',
+  ],
+  spread: [ // 広げる：たねと胞子が右へ流れる
+    '.........w....', '..n.....w.w...', '.nNn...w...s..', '..n..ww.......', '.....w....m...', '..wwww.......s',
+    '.mNm..w...n...', '..m....w.nNn..', '........w.n...', '..s.....ww...m', '.............s',
+  ],
+  wisdom: [ // 知恵：町の上にともる小さな光
+    '......yy......', '.....yyyy.....', '....ywwwwy....', '.....yyyy.....', '..s...yy...s..', '..............',
+    '.....oooo.....', '....oooooo....', '...oooooooo...', '...wwwyywww...', '...wwwyywww...', '...wwwwwwww...',
+  ],
+  prosper: [ // 繁栄：ならんだ家の灯り
+    '...o.......o...', '..ooo.....ooo..', '.ooooo...ooooo.', 'ooooooo.ooooooo', '.wyywy...wywyw.', '.wwwww...wwwww.',
+    '.wyyww.o.wyyww.', '.wwwwwoooowwww.', '......wyyw.....', '......wkkw.....',
+  ],
+  explore: [ // 探求：町から空へのびる光の線
+    '............wy', '...........wy.', '..........w...', '.........w....', '........w.....', '.......w......',
+    '..s...b.......', '.....b........', '....b.........', '...oooo.......', '..oooooo......', '..wwyyww......',
+  ],
+  sky: [ // 空：雲と太陽としずく
+    '........y.y...', '.........yyy..', '...www..yyoyy.', '..wwwwwwyyyy..', '.wwwwwwwwwy...', 'wwwwwwwwwwww..',
+    '.sssssssssss..', '..............', '..b...b...b...', '.b...b...b....',
+  ],
   sprout: ['......nn..', '.nn..nnnn.', 'nnnn.nnN..', '.nNn.nN...', '...NnN....', '....N.....', '....N.....', '.eeeeeee..', 'eeeeeeeee.'],
   gone: ['...gggg...', '..gggggg..', '.ggkggkgg.', '.gggggggg.', '.gggggggg.', '.g.g..g.g.'],
   house: ['.....o.....', '....ooo....', '...ooooo...', '..ooooooo..', '.ooooooooo.', 'ooooooooooo', '.wwwwwwwww.', '.wwyywwkkw.', '.wwyywwkkw.', '.wwwwwwkkw.'],
   float: ['...wwww...', '...wkkw...', '.nnnnnnnn.', 'eeeeeeeeee', '.eeeeeeee.', '..eeeeee..', '...eeee...', '....ee....', '..........', '..s....s..'],
   ruin: ['..G.......', '.GgG...G..', '.GgG..GgG.', '.GgG..GgG.', '.GgG..GgG.', '.GgG..GgG.', 'GGGGGGGGGG'],
   bubble: ['......bb..', '.....b..b.', '.....b..b.', '......bb..', '.bbb......', 'b...b.....', 'b...b..b..', 'b...b.b.b.', '.bbb...b..'],
+  // 12/9 夜（ルール版9 の2回め）：くだけた星（光るわれめ）・年表の星の回の区切り（小さな星）
+  crack: ['....BBBB....', '..BBnoBBBB..', '.BBBBoyBBBB.', 'BBBBoyBoBBB.', '..o..yo..BB.', '.BBBo.yoBB..', '....B..BB...'],
+  star: ['...y...', '...y...', '.yyyyy.', 'yyywyyy', '.yyyyy.', '..y.y..', '.y...y.'],
   // 横持ちのとき：縦にしてね（スマホの形）
   turn: ['.gggggggg.', 'gGGGGGGGGg', 'gGbbbbbbGg', 'gGbbbbbbGg', 'gGbbbbbbGg', 'gGbbbbbbGg', 'gGbbbbbbGg', 'gGbbbbbbGg',
     'gGbbbbbbGg', 'gGbbbbbbGg', 'gGbbbbbbGg', 'gGGGGGGGGg', 'gGGGwwGGGg', '.gggggggg.'],

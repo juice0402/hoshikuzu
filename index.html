@@ -53,10 +53,13 @@
 <link rel="modulepreload" href="./src/view/land/critters.js">
 <link rel="modulepreload" href="./src/view/land/life.js">
 <link rel="modulepreload" href="./src/view/land/acts.js">
+<link rel="modulepreload" href="./src/view/land/touch.js">
 <link rel="modulepreload" href="./src/view/land/season.js">
 <link rel="modulepreload" href="./src/view/land/events.js">
 <link rel="modulepreload" href="./src/view/room.js">
 <link rel="modulepreload" href="./src/view/forming.js">
+<link rel="modulepreload" href="./src/view/wreck.js">
+<link rel="modulepreload" href="./src/view/land/crisis.js">
 <link rel="modulepreload" href="./src/view/scene.js">
 <link rel="modulepreload" href="./src/view/land/model.js">
 <link rel="modulepreload" href="./src/view/land/water.js">
@@ -64,12 +67,15 @@
 <link rel="modulepreload" href="./src/view/land/wind.js">
 <link rel="modulepreload" href="./src/view/land/islands.js">
 <link rel="modulepreload" href="./src/view/land/glow.js">
+<link rel="modulepreload" href="./src/view/land/sea.js">
 <link rel="modulepreload" href="./src/view/room-light.js">
 <link rel="modulepreload" href="./src/view/ui.js">
 <link rel="modulepreload" href="./src/view/icons.js">
 <link rel="modulepreload" href="./src/view/share.js">
 <link rel="modulepreload" href="./src/view/creature-info.js">
 <link rel="modulepreload" href="./src/view/holo.js">
+<link rel="modulepreload" href="./src/view/assistant.js">
+<link rel="modulepreload" href="./src/view/buttons.js">
 <!-- /modulepreload -->
 <style>
   /* スマホ縦持ちが基本。画面ぜんぶがコロニーの部屋（上の壁・大きな窓・下の壁・つやのある床）。数字は出さない。
@@ -214,6 +220,25 @@
     background: linear-gradient(to top, rgba(130, 238, 255, .55), rgba(130, 238, 255, .08)); clip-path: polygon(44% 100%, 56% 100%, 100% 0, 0 0);
     animation: holoBeam 1.9s ease-in-out infinite alternate; }
   #holo .base { flex: none; align-self: center; width: 36px; height: 3px; background: #c6f9ff; box-shadow: 0 0 8px #7fe9ff, 0 0 2px #fff; }
+  /* 12/9 夜：コロニーのAI（同じ光の板で短く話す・箇条書きの点なし・見出しがない時は出さない）と年表（投影機をタップ・スクロールできる） */
+  #holo.talk .hn:empty { display: none; }
+  #holo.talk .hl li { padding-left: 0; }
+  #holo.talk .hl li::before, #holo.log .hl li::before { content: none; }
+  #holo.log { top: calc(var(--win-t, 14vh) + 8px); } /* 年表の板は窓の中だけ（下のボタンにかからない）・多い時は板の中でスクロール */
+  #holo.log .screen { flex: 0 1 auto; max-height: calc(var(--win-b, 70vh) - var(--win-t, 14vh) - 16px); display: flex; flex-direction: column; min-height: 0; pointer-events: auto; }
+  #holo.log .hl { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none; }
+  #holo.log .hl li { display: flex; align-items: center; gap: 8px; padding-left: 0; white-space: normal; line-height: 1.35; margin: 4px 0; }
+  #holo.log .hl canvas { width: 24px; height: 24px; image-rendering: pixelated; flex: none; }
+  #holo.log .hl i { flex: none; width: 5.8em; white-space: nowrap; font-style: normal; font-size: 11px; opacity: .72; }
+  #holo.log .hl span { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; }
+  #holo.log .beam { flex: 1 1 auto; min-height: 8px; }
+  #holo.log .hl li.sep { justify-content: center; margin: 7px 0; } #holo.log .hl li.sep::before, #holo.log .hl li.sep::after { content: ''; position: static; flex: 1 1 auto; height: 1px; background: rgba(170, 240, 255, .45); }
+  #holo.log .hl li.sep canvas { width: 16px; height: 16px; }
+  /* 床の投影機（窓の時だけ・さわると年表） */
+  #proj { position: fixed; left: calc(10px + min(300px, calc(100vw - 20px)) / 2 - 24px); bottom: calc(var(--dock-b) - 22px); width: 48px; height: 22px;
+    border: 0; padding: 0; background: none; opacity: 0; pointer-events: none; transition: opacity .5s; -webkit-tap-highlight-color: transparent; }
+  #proj.on { opacity: 1; pointer-events: auto; }
+  #proj::before { content: ''; position: absolute; left: 7px; right: 7px; bottom: 9px; height: 3px; background: #7fe0f2; box-shadow: 0 0 6px #5fd6ff, 0 0 1px #fff; opacity: .5; animation: holoBeam 2.6s ease-in-out infinite alternate; }
   @keyframes holoFlick { 0% { opacity: 0; } 12% { opacity: .85; } 22% { opacity: .2; } 36% { opacity: 1; } 50% { opacity: .55; } 64%, 100% { opacity: 1; } }
   @keyframes holoScan { from { transform: translateY(-60%); } to { transform: translateY(60%); } }
   @keyframes holoBeam { from { opacity: .45; } to { opacity: .85; } }
@@ -235,6 +260,7 @@
 <div id="shot"><div class="card"><img alt=""><button id="send" hidden><canvas width="16" height="16"></canvas>送る</button></div></div>
 <div id="flash"></div>
 <div id="holo"><div class="screen"><b class="hn"></b><ul class="hl"></ul></div><i class="beam"></i><i class="base"></i></div>
+<button id="proj" aria-label="星の あゆみ" tabindex="-1"></button>
 <script type="module" src="./assets/main.js"></script>
 </body>
 </html>

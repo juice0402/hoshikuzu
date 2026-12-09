@@ -17,7 +17,7 @@ export function roomLight(info, inSpace) {
   if (inSpace || !info || !info.L) {
     return finish({ lamp: 1, dark: 0.16, lite: 0, liteC: [0, 0, 0], spill: 0, spillC: [0, 0, 0], sun: null, moon: null });
   }
-  const L = info.L, s = info.sun, over = L.over || 0;
+  const L = info.L, s = info.L.sea ? { x: null, mx: null } : info.sun, over = L.over || 0; // 海の底（12/9 夜）：床に日だまりも月あかりもない・部屋は青み
   const b = L.day * (1 - over * 0.5); // 外の明るさ（くもりは半分）
   const lamp = 1 - ss(0.3, 0.85, b);
   const sky = mix(L.zen, L.hor, 0.65);

@@ -68,6 +68,7 @@ function needs(s, c, L, ctx) {
   if (p.floatMineral > 0.25) w.fly += 1;
   if ((s.civs || []).some((o) => o !== c && o.state === 'alive')) { w.talk += 0.6; w.move += 0.6; w.carry += 0.6; }
   if ((s.civs || []).some((o) => o.state === 'ruin')) w.sense += 0.8;
+  if (ctx.want) for (const f of ctx.want) w[f] = (w[f] || 0) + (ctx.wantW || 1); // ルール版9：星の危機の時は、効く発明に向きやすい（知恵でもっと）
   return w;
 }
 const pickW = (r, w) => { const ks = Object.keys(w).filter((k) => w[k] > 0); let x = r.next() * ks.reduce((a, k) => a + w[k], 0); for (const k of ks) { x -= w[k]; if (x <= 0) return k; } return ks[0]; };
@@ -114,7 +115,9 @@ export function fuseTech(s, a, b) {
 
 // 技術の効きめ（はたらきの数で、少しずつ・上がりきらない）
 export function techEffects(c) {
-  const n = (f) => Math.min(1, fnCount(c, f) / 3);
+  const cnt = {}; // 12/9：はたらきの数を1回で数える（同じ値）
+  for (const x of c.techs || []) cnt[x.fn] = (cnt[x.fn] || 0) + 1;
+  const n = (f) => Math.min(1, (cnt[f] || 0) / 3), hasFn = (c2, f) => (cnt[f] || 0) > 0;
   return {
     births: 0.12 * n('food') + 0.1 * n('grow') + 0.06 * n('shelter') + 0.05 * n('heal'), // 町の系統がふえやすい
     tolerance: 0.15 * n('warmth') + 0.15 * n('cool') + 0.1 * n('shelter'), // 暑さ寒さに強い

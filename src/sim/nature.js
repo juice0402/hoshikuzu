@@ -1,7 +1,7 @@
 // 自然のできごと（ルール版7・長い時間の検証から）：できあがった星でも、めったに彗星・小惑星・大きな噴火が起きる。
 // 星（太陽）の明るさがとてもゆっくりうねる（氷の時代と暑い時代）。どれも「起こすできごと」ではなく、1 tick あたりの確率と量の法則
 //   ＝通常と放置で同じ（per で k tick ぶんの確率）。数百〜数千時間たっても、星が1つのつりあいで止まらず、絶滅と再発展がくり返される
-import { COEF } from './params.js';
+import { COEF, NEIGHBORS } from './params.js';
 import { makeRng, clamp } from '../core/rng.js';
 import { addEvent } from './events.js';
 import { traits } from './genome.js';
@@ -20,7 +20,7 @@ export function starSwing(s, p, tick) {
 export function applyStar(s, p) {
   if (!formed(p)) return;
   if (p.lum0 == null) p.lum0 = p.luminosity;
-  p.luminosity = r6(p.lum0 * starSwing(s, p, s.tick));
+  p.luminosity = r6(p.lum0 * starSwing(s, p, s.tick) * (1 + (p.sunBoost || 0))); // ルール版9：太陽がまぶしくなる危機
 }
 
 // めったに起きる自然のできごと。per(rate)＝k tick のあいだに1度でも起きる確率
@@ -206,4 +206,92 @@ export function winterFx(g, t, reg, sea, refuge) {
   }
   fx.die += die;
   return fx;
+}
+
+// ---- 星の危機（ルール版9）：その回に町ができてから、1 tick あたりの小さな確率で（時間・汚れ・明るさのうねり・地熱で変わる）----
+//   種類は星の状態から。予兆（omen）→ 山場（peak）。生きている町の効く発明と知識・プレイヤーの知恵と探求で守りがたまり、1 になれば防げる。
+//   前と同じ方法（はたらき）は効きにくい（星がおぼえている s.memory）。山場の終わりまでに防げなければ、星がくだける（world.js の collapse）
+export const CRISIS = {
+  sun: ['cool', 'shelter', 'sense', 'water'], // 太陽がまぶしくなる
+  asteroid: ['sense', 'defend', 'fly', 'compute'], // 大きな小惑星
+  core: ['warmth', 'store', 'shelter', 'dive'], // 星の芯が冷えて空気がにげる
+  hot: ['cool', 'clean', 'water', 'grow'], // 暑くなりすぎ
+  ice: ['warmth', 'food', 'store', 'light'], // 凍りつく
+};
+function crisisKind(p, r) {
+  const up = Math.max(0, p.luminosity / (p.lum0 || p.luminosity) - 1) / COEF.starSwing;
+  const w = {
+    sun: 0.6 + 3 * up, asteroid: 1, core: 0.4 + (3 * Math.max(0, 0.35 - p.internalHeat)) / 0.2 + (1 - (p.magnetic ?? 0.5)),
+    hot: 0.4 + 2 * p.pollution + Math.max(0, p.temperature - 25) / 15 + p.co2, ice: 0.4 + Math.max(0, 10 - p.temperature) / 15 + Math.max(0, 0.3 - p.co2) * 3,
+  };
+  let x = r.next() * Object.values(w).reduce((a, b) => a + b, 0);
+  for (const [k, v] of Object.entries(w)) { x -= v; if (x <= 0) return k; }
+  return 'asteroid';
+}
+export const crisisProgress = (c, t) => clamp(c.stage === 'omen' ? (t - c.start) / Math.max(1, c.peakAt - c.start) : (t - c.peakAt) / Math.max(1, c.end - c.peakAt), 0, 1);
+// 危機の1歩。marks＝{ wisdom, explore }（しるしの今の効き目）。かえす物：'collapse'（防げなかった）か null
+export function crisisStep(s, p, k, per, marks) {
+  if (!formed(p) || p.shatter) return null;
+  let c = s.crisis;
+  if (!c) {
+    if (p.crisisHeat) p.crisisHeat = Math.abs(p.crisisHeat) < 0.05 ? 0 : r3(p.crisisHeat * (1 - per(0.002))); // 防いだあとは、ゆっくりもとにもどる
+    if (p.sunBoost) p.sunBoost = p.sunBoost < 0.001 ? 0 : r6(p.sunBoost * (1 - per(0.002)));
+    if (s.cycleCiv == null) return null; // その回に町ができるまでは来ない
+    if (s.crisisCalm != null) { if (s.tick < s.crisisCalm) return null; delete s.crisisCalm; } // 前のセーブを移しかえてしばらくは来ない
+    const since = s.tick - Math.max(s.cycleCiv, s.crisisLast ?? -Infinity), lum = Math.abs(p.luminosity / (p.lum0 || p.luminosity) - 1 - (p.sunBoost || 0)) / COEF.starSwing;
+    const h = COEF.crisisRate * clamp(since / COEF.crisisRamp, 0.2, 3) * (1 + 1.5 * p.pollution) * (1 + 0.5 * lum) * (1 + 2 * Math.max(0, 0.3 - p.internalHeat));
+    const r = makeRng('crisis', s.seed, s.cycle || 0, s.tick);
+    if (!r.chance(per(h))) return null;
+    const kind = crisisKind(p, r), omen = Math.round(r.range(COEF.omenMin, COEF.omenMax)), peak = Math.round(r.range(COEF.peakMin, COEF.peakMax));
+    c = s.crisis = { kind, stage: 'omen', start: s.tick, peakAt: s.tick + omen, end: s.tick + omen + peak, defense: 0 };
+    addEvent(s, 'crisis', 'p0', { kind, stage: 'omen' }, true);
+  }
+  if (c.stage === 'omen' && s.tick >= c.peakAt) { c.stage = 'peak'; addEvent(s, 'crisis', 'p0', { kind: c.kind, stage: 'peak' }, true); }
+  // 星の様子が変わる（予兆は小さく・山場で強く）
+  const prog = crisisProgress(c, s.tick), sev = c.stage === 'omen' ? 0.15 * prog : 0.15 + 0.85 * prog;
+  p.sunBoost = c.kind === 'sun' ? r6(0.14 * sev) : p.sunBoost || 0;
+  p.crisisHeat = c.kind === 'hot' ? r3(45 * sev) : c.kind === 'ice' ? r3(-45 * sev) : c.kind === 'core' ? r3(-12 * sev) : p.crisisHeat || 0;
+  if (c.kind === 'core' && c.stage === 'peak') { const f = per(0.0008 * sev); p.nitrogen = r6(p.nitrogen * (1 - f)); p.water = r6(p.water * (1 - f)); p.magnetic = r3(Math.max(0.02, (p.magnetic ?? 0.5) * (1 - per(0.0003)))); }
+  // 守り
+  const fns = CRISIS[c.kind], mem = (s.memory || {})[c.kind] || {};
+  let score = 0;
+  for (const civ of s.civs) {
+    if (civ.state !== 'alive') continue;
+    let v = 0;
+    for (const x of civ.techs || []) if (fns.includes(x.fn)) v += Math.min(6, x.lv || 1) / 3 / (1 + COEF.crisisMemory * (mem[x.fn] || 0));
+    score += Math.min(4, v) * (0.6 + 0.4 * clamp(Math.log10((civ.knowledge || 0) + 1) / 3, 0, 1.5));
+  }
+  c.defense = r6(Math.min(1, c.defense + COEF.defendRate * score * k * (1 + COEF.wisdomDefend * (marks.wisdom || 0) + COEF.exploreDefend * (marks.explore || 0))));
+  if (c.defense >= 1) { // 防げた：使ったはたらきを星がおぼえる（次の同じ危機には効きにくい）
+    const m = (s.memory || (s.memory = {}))[c.kind] || (s.memory[c.kind] = {});
+    for (const f of fns) if (s.civs.some((o) => o.state === 'alive' && (o.techs || []).some((x) => x.fn === f))) m[f] = (m[f] || 0) + 1;
+    addEvent(s, 'avert', 'p0', { kind: c.kind, stage: c.stage }, true);
+    s.crisis = null; s.crisisLast = s.tick; s.averted = (s.averted || 0) + 1;
+    return null;
+  }
+  return s.tick >= c.end ? 'collapse' : null;
+}
+// 窓とシェアに渡す形：{ kind, stage, progress, signs（空の色・地震・海がへる・太陽が大きい・空気がうすい・寒さ・暑さ・空の星）, defense }
+export function crisisView(c, t) {
+  if (!c) return null;
+  const prog = crisisProgress(c, t), v = c.stage === 'omen' ? 0.15 + 0.45 * prog : 0.6 + 0.4 * prog, pk = c.stage === 'peak' ? 1 : 0;
+  const S = { sun: { sun: v, heat: v * 0.8, sky: v * 0.6 }, asteroid: { rock: v, sky: v * 0.3, quake: v * 0.5 * pk }, core: { quake: v, air: v * 0.8, sea: v * 0.5 }, hot: { heat: v, sky: v * 0.7, sea: v * 0.6 }, ice: { cold: v, sky: v * 0.5, sea: v * 0.4 } }[c.kind] || {};
+  const signs = { sky: 0, quake: 0, sea: 0, sun: 0, air: 0, cold: 0, heat: 0, rock: 0 };
+  for (const [k, x] of Object.entries(S)) signs[k] = r3(x);
+  return { kind: c.kind, stage: c.stage, progress: r3(prog), signs, defense: r3(c.defense) };
+}
+
+// 崩壊の時に生きのびる系統：深い海・土にもぐる（ねむる）・小さい・胞子（光合成で小さい）・空気を使わない命は生きのびやすい（運も）。
+//   それに加えて、コロニーの保管庫：コロニーのまわりの地域（region とそのとなり）にいた系統から。かえす物：[{ id, how: 'deep'|'hide'|'vault' }]
+export function arkOf(s, region) {
+  const alive = s.lineages.filter((L) => !L.extinct), r = makeRng('ark', s.seed, s.cycle || 0), out = [];
+  const sc = alive.map((L) => {
+    const t = traits(L.genome), tot = Object.values(L.pops).reduce((a, b) => a + b, 0), deep = (L.pops.r7 || 0) / Math.max(1, tot), chemo = L.genome.respiration === 'chemo';
+    const q = clamp(0.03 + 0.55 * deep + (t.winter === 'sleep' ? 0.25 : 0) + (t.size < 0.35 ? 0.2 * (1 - t.size) : 0) + (t.photo > 0.4 && t.size < 0.4 ? 0.15 : 0) + (chemo ? 0.15 : 0), 0, 0.9);
+    return { L, q, roll: r.next(), deep: deep > 0.3 || chemo };
+  });
+  for (const x of sc.filter((y) => y.roll < y.q).sort((a, b) => b.q - a.q || (a.L.id < b.L.id ? -1 : 1)).slice(0, COEF.arkMax)) out.push({ id: x.L.id, how: x.deep ? 'deep' : 'hide' });
+  const near = NEIGHBORS[region] || [], w = (L) => (L.pops[region] || 0) + 0.3 * near.reduce((a, n) => a + (L.pops[n] || 0), 0);
+  for (const L of alive.filter((L) => !out.some((o) => o.id === L.id) && w(L) > 1).sort((a, b) => w(b) - w(a) || (a.id < b.id ? -1 : 1)).slice(0, COEF.vaultMax)) out.push({ id: L.id, how: 'vault' });
+  return out;
 }

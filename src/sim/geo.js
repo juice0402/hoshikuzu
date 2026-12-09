@@ -116,6 +116,20 @@ export function regionAt(m, i, oceanFrac, rare = null) {
   return er[i] < q + 0.1 * clamp(q / 0.15, 0, 1) ? COAST[band] : LAND[band];
 }
 export const rareBandOf = (m) => bandOf(latOf(Math.floor(m.rareSpot / MW)));
+// ルール版9：コロニーの場所（窓から見る場所・しくみと見た目で同じ）。p＝{ key, rare, terra, oceanFrac, under }（しくみの惑星でも view の惑星でもよい）
+//   ふつうは温帯の陸のそば（めったに出ない地形のある星はそのまん中）。under（陸がほとんどない星・生まれ変わりで海に降りた時）は海の底＝温帯のいちばん深い所
+//   かえす物：{ i 地図のマス, x, y, region 地域, under }。保管庫の「コロニーのまわり」はこの region
+export function colonySpot(p) {
+  if (!p?.key) return null;
+  const base = lookMaps(p.key);
+  let i;
+  if (p.under) {
+    if (base.seaSpot == null) { let best = -1, lo = Infinity; for (let v = 0; v < MH; v++) { const lat = latOf(v); if (lat <= 0.15 || lat >= 0.62) continue; for (let u = 0; u < MW; u++) { const k = v * MW + u; if (base.elev[k] < lo) { lo = base.elev[k]; best = k; } } } base.seaSpot = best; }
+    i = base.seaSpot;
+  } else i = p.rare ? base.rareSpot : base.spot;
+  const m = terraMaps(p.key, p.terra || null);
+  return { i, x: i % MW, y: Math.floor(i / MW), region: regionAt(m, i, p.oceanFrac ?? 0.5, p.rare || null), under: !!p.under };
+}
 
 // 地域ごとの面積（合計1）と、平均の緯度 lat・地図の気温のくせ tN・湿り気のくせ hN・海からの高さ above
 const geoMemo = new Map();

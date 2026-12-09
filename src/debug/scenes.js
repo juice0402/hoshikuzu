@@ -1,10 +1,11 @@
 // 場面のセーブ：見た目の確かめ（tools/shot.mjs）とデバッグの「場面へジャンプ」（src/debug/panel.js）で同じ物を使う
 // 場面はしくみ（src/sim）を進めて作るだけ。ゲームのコードは変えない
 // tap・wait・wait0・card・away は tools/shot.mjs だけが使う（撮る前におす文字・待つ時間・シェア画像も保存・留守の長さ）
-import { createUniverse, act, step, runFor } from '../sim/world.js';
+import { createUniverse, act, step, runFor, canAct } from '../sim/world.js';
+import { COEF } from '../sim/params.js';
 
 // すぐ終わる下ごしらえ（集める・引き寄せる・材料）。のこりの ticks は呼ぶ側が進める（デバッグでは少しずつ）
-export function prepare(seed, { gather = 0, collectors = 0, form = null, pick = null, first = null, spices = [], ticks = 0 } = {}) {
+export function prepare(seed, { gather = 0, collectors = 0, form = null, pick = null, first = null, spices = [], ticks = 0, then = null, calm = false } = {}) {
   const s = createUniverse(seed);
   for (let i = 0; i < gather; i++) act(s, 'gather');
   step(s);
@@ -13,14 +14,32 @@ export function prepare(seed, { gather = 0, collectors = 0, form = null, pick = 
   if (pick) { act(s, 'pick', pick[0]); act(s, 'pick', pick[1]); step(s); } // 材料を2つ（主＋まぜる物）
   if (first) { act(s, 'pick', first); step(s); } // 1つめだけえらんだところ
   for (const k of spices) { s.stardust += 40; act(s, k); step(s); step(s); } // 生まれかけのスパイス（順に）
-  return { s, left: ticks };
+  return { s, left: ticks, then, calm };
 }
 // 進める（もどり値はのこり）。おわったら星屑を少し足す（ボタンが押せる場面にする）
 export function advanceScene(job, maxTicks = Infinity) {
   let budget = maxTicks;
-  while (job.left > 0 && budget > 0) { const n = runFor(job.s, Math.min(job.left, budget)); job.left -= n; budget -= n; if (!n) break; }
+  const rate = COEF.crisisRate; if (job.calm) COEF.crisisRate = 0; // calm：危機を起こさない（ルール版9 より前に作った場面の見た目を守る）
+  try { while (job.left > 0 && budget > 0) { const n = runFor(job.s, Math.min(job.left, budget)); job.left -= n; budget -= n; if (!n) break; } } finally { COEF.crisisRate = rate; }
+  if (job.left <= 0 && job.then) { crisisFlow(job.s, job.then); job.then = null; }
   if (job.left <= 0) job.s.stardust = Math.max(job.s.stardust, 30);
   return job.left;
+}
+// ルール版9 の2回め：星の危機 → くだける → 星屑 → 生まれかけ → 生まれかわった星（then＝'shatter'｜'late'｜'dust'｜'forming'｜'reborn'）
+//   危機の山場の終わりにして、しくみをふつうに進めるだけ（しくみは変えない）
+export function crisisFlow(s, then) {
+  s.crisis = { kind: 'hot', stage: 'peak', start: s.tick - 10, peakAt: s.tick - 5, end: s.tick + 2, defense: 0 };
+  for (let i = 0; i < 30 && !s.planet?.shatter; i++) step(s);
+  if (!s.planet?.shatter) return s;
+  if (then === 'shatter' || then === 'late') { runFor(s, Math.round(COEF.shatterTicks * (then === 'late' ? 0.86 : 0.45))); return s; }
+  runFor(s, COEF.shatterTicks + 2);
+  if (then === 'dust') { runFor(s, 20); return s; }
+  for (let i = 0; i < 5000 && !canAct(s, 'pick'); i++) { act(s, 'gather'); step(s); }
+  act(s, 'pick', 'ice'); step(s); act(s, 'pick', 'rock'); step(s);
+  if (then === 'forming') { runFor(s, 30); return s; }
+  for (let i = 0; i < 4000 && s.ark?.length; i++) step(s); // 前の星の子が もどるまで
+  runFor(s, 30);
+  return s;
 }
 export function grow(seed, opts) { const job = prepare(seed, opts); advanceScene(job); return job.s; }
 
@@ -44,7 +63,7 @@ export const SCENES = [
   sc('雨をふらせた', 'window', 'land-rock-0', { gather: 300, form: 'rock', ticks: 2000 }, { time: 0.3, wx: 'rain' }),
   sc('冷やした', 'window', 'land-rock-2', { gather: 300, form: 'rock', ticks: 8000 }, { time: 0.2, wx: 'cool' }),
   sc('温めた', 'window', 'land-mystic-1', { gather: 300, form: 'mystic', ticks: 8000 }, { time: 0.4, wx: 'warm' }),
-  sc('遺跡と浮く島', 'window', 'land-mystic-5', { gather: 300, form: 'mystic', ticks: 16000 }, { time: 0.45 }),
+  sc('遺跡と浮く島', 'window', 'land-mystic-5', { gather: 300, form: 'mystic', ticks: 16000, calm: true }, { time: 0.45 }),
   sc('町（大きい）・朝', 'window', 'land-ice-6', { gather: 300, form: 'ice', ticks: 28000 }, { time: 0.1 }),
   // （ルール版2の seed で町ができる場面にした）
   // 18〜：はじめて降りるまでは窓の外いっぱいに寄る → 降りると、すっと引いて部屋が現れる
@@ -128,4 +147,32 @@ export const SCENES = [
   sc('長い冬（ゆがんだ軌道）', 'window', 'eco-0', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.25, year: 0.7, tilt: 10, ecc: 0.45, peri: 0.25, lat: 0.47 }),
   sc('赤道の雨季', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.3, year: 0.0, tilt: 40, lat: 0.05 }),
   sc('赤道の乾季', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.3, year: 0.75, tilt: 40, lat: 0.05 }),
+  // 92〜：ルール版9 の窓（12/9 夜）：era＝時代・acts＝まだしくみに無い操作のボタンも仮に・sky＝空を開く・marks＝効き目のしるし・wx＝押した手ごたえ（押した時刻）
+  //   under＝海の底のコロニー（1 浅い・deep 深い）・tapSel＝撮る前にさわる所（#proj＝床の投影機で年表）・away＝留守（おかえり）
+  sc('時代のボタン・惑星', 'window', 'land-rock-0', { gather: 300, form: 'rock', ticks: 30 }, { time: 0.3, era: 'planet', acts: 1 }),
+  sc('時代のボタン・生命', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.3, era: 'life', acts: 1 }),
+  sc('時代のボタン・文明', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.3, era: 'civ', acts: 1 }),
+  sc('空を開いた所', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.3, era: 'civ', acts: 1, sky: 1 }),
+  sc('しるしの光（夕方）', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.7, era: 'civ', acts: 1, marks: 'nurture,wisdom,explore,rain' }),
+  sc('押した手ごたえ・育む', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.3, era: 'life', acts: 1, wx: 'nurture', wait0: 1800 }),
+  sc('押した手ごたえ・知恵', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.75, era: 'civ', acts: 1, wx: 'wisdom', wait0: 1800 }),
+  sc('AIのおかえり', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.3, away: 12 * 60e3, wait0: 6000 }),
+  sc('AIの年表', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.3, tapSel: '#proj', wait: 1400 }),
+  sc('海の底（浅い）', 'window', 'v6i-1', { gather: 300, form: 'ice', ticks: 16000 }, { time: 0.35, under: '1' }),
+  sc('海の底（深い）', 'window', 'v6i-6', { gather: 300, form: 'ice', ticks: 16000 }, { time: 0.35, under: 'deep' }),
+  sc('海の底（冬の氷）', 'window', 'eco-6', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.15, under: '1', tilt: 40, lat: 0.6, year: 0.75 }),
+  // 104〜：星の危機（ルール版9 の2回め）：crisis＝種類・stage＝omen（予兆）｜peak（山場）・cp＝進み 0〜1・avert＝防いだ光（URL と同じ・しくみの値を仮に）
+  //   then＝しくみを本当に進めて くだける（shatter・late）・星屑（dust）・生まれかけ（forming）・生まれかわった星（reborn）
+  ...['sun', 'asteroid', 'core', 'hot', 'ice'].map((k) => sc(`危機の予兆・${{ sun: '太陽', asteroid: '星', core: '星の芯', hot: '暑さ', ice: '寒さ' }[k]}`, 'window', ...(k === 'hot' ? ['eco-3', { gather: 300, form: 'rock', ticks: 12000 }] : k === 'ice' ? ['land-rock-3', { gather: 300, form: 'rock', ticks: 6000 }] : ['v6-2', { gather: 300, form: 'rock', ticks: 16000 }]), { time: k === 'asteroid' ? 0.88 : 0.35, season: 1, crisis: k, stage: 'omen', cp: 0.8 })),
+  sc('危機の山場・星（流れ星）', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.8, season: 1, crisis: 'asteroid', stage: 'peak', cp: 0.7 }),
+  sc('危機の山場・地ゆれ', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.35, season: 1, crisis: 'core', stage: 'peak', cp: 0.6, wait0: 3000 }),
+  sc('危機を防いだ（町の上の光）', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.7, season: 1, avert: 1 }),
+  sc('くだける（窓）', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000, then: 'shatter' }, { time: 0.4, season: 1, wait0: 2000 }),
+  sc('くだける（宇宙へ）', 'space', 'v6-2', { gather: 300, form: 'rock', ticks: 16000, then: 'late' }, { wait0: 2500, revealed: true }),
+  sc('星屑にもどった（前の星のかけら）', 'space', 'v6-2', { gather: 300, form: 'rock', ticks: 16000, then: 'dust' }, { revealed: true }),
+  sc('2回めの生まれかけ', 'space', 'v6-2', { gather: 300, form: 'rock', ticks: 16000, then: 'forming' }, { revealed: true }),
+  sc('生まれかわった星に降りた', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000, then: 'reborn' }, { time: 0.35, season: 1 }),
+  sc('生まれかわった海の底', 'window', 'v6i-1', { gather: 300, form: 'ice', ticks: 16000, then: 'reborn' }, { time: 0.35, season: 1, under: '1' }),
+  sc('星の回の年表', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000, then: 'reborn' }, { time: 0.35, tapSel: '#proj', wait: 1400 }),
+  sc('海の底の危機（寒さ・地ゆれ）', 'window', 'v6i-1', { gather: 300, form: 'ice', ticks: 16000 }, { time: 0.35, under: '1', crisis: 'ice', stage: 'peak', cp: 0.5, wait0: 2600 }),
 ];

@@ -16,6 +16,7 @@ import { hashString } from '../../core/rng.js';
 import { K } from './terrain.js';
 import { lifeOf, nocturnal } from './life.js';
 import { poseImg, grassAt, dustAt, sparkleAt, holeAt, printsAt } from './acts.js';
+import { causeColor } from './touch.js';
 
 const cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 // 冬のくらしの暦（12/9 夜：季節の形から）：きびしい時期＝寒い時期（気温の動き t が深い）か かわく時期（wet が深い）＝season.js の se.harsh(y)
@@ -104,7 +105,7 @@ export function drawCritters(b, list, g, cam, model, v, L, t, info, h, quiet) {
     const { life, wp } = ghost ? { life: { winter: 'stay', social: 'solo', count: 1 }, wp: 'out' } : lifeAt(l);
     const id = `${l.id}:0`, j = hashString(id) % 997, prev = walkers.get(id), px = prev ? prev.x : null;
     if (!prev && wp === 'leaving' && t - h.lastSeen <= 5) continue; // 出ていく季節に、あとから入ってはこない
-    const fly = l.traits.buoyancy > 0.5 || l.dna.bodyPlan === 'floater', swim = !fly && l.traits.aquatic > 0.55 && g.water.length > 40;
+    const fly = l.traits.buoyancy > 0.5 || l.dna.bodyPlan === 'floater' || (info.under && l.traits.aquatic > 0.45), swim = !fly && l.traits.aquatic > 0.55 && g.water.length > 40; // 海の底の窓：泳ぐ子は水の中をただよう・ほかは底をはう
     const kinds = swim ? [K.WATER] : [K.GROUND, K.ICE];
     // 巣と塚（この系統の）：colony はそのまわり・巣づくりはそこへ。巣の行のすぐ手前を歩く
     const myNests = fly || swim ? [] : nests.filter((s) => s.seed.startsWith(`${l.dna.seed}:`));
@@ -280,7 +281,7 @@ export function drawCritters(b, list, g, cam, model, v, L, t, info, h, quiet) {
       // 小さな粒：食べる草のゆれ・土ぼこり・新しい種の光・雪の足あと
       if (pose === 'eat') grassAt(b, sx + (dir ? mi * 0.85 : mi * 0.15), ground, mi, t, L, grassC);
       if (pose === 'build' || pose === 'dig') dustAt(b, sx + mi / 2, ground, t, L, soil);
-      if (arrive != null && i === 0) sparkleAt(b, info, sx + mi / 2, top + mi * 0.6, mi, t - arrive);
+      if (arrive != null && i === 0) sparkleAt(b, info, sx + mi / 2, top + mi * 0.6, mi, t - arrive, causeColor(v, 'speciation', l.id)); // きっかけのある新しい種は、その操作の色の光
       w.pts = w.pts || [];
       if (moving && se && se.snow > 0.05 && !fly && !swim && snowAt(x + (mi >> 1), ground) && t - (w.pts[i] ?? -9) > 0.45) { w.pts[i] = t; prints.push({ gx: x + (mi >> 1) + (Math.floor(t * 2.5) % 2), sx: Math.round(sx + mi / 2) + (Math.floor(t * 2.5) % 2), y: ground, t }); }
       // 共生：小さな系統が、先頭の背に乗る。すみつく系統（ルール版5）は、相手の体のわきに生えるように小さくくっつく（来た時・はなれた時も少しずつ）
@@ -289,7 +290,10 @@ export function drawCritters(b, list, g, cam, model, v, L, t, info, h, quiet) {
       const rd = i === 0 && w.rv > 0.02 && w.rd;
       if (rd) {
         const grow = (rd.genome?.parasite ?? 0) >= 0.5, m2 = Math.max(4, Math.round(mi * (grow ? 0.36 : 0.45))), rk = `cr:${rd.dna.seed}:${(f + 1) % FRAMES}`, rimg = memo(rk, () => drawCreature(lookDna(rd), (f + 1) % FRAMES));
-        const gx = grow ? x + (dir ? Math.round(mi * 0.08) : mi - m2 - Math.round(mi * 0.08)) : x + ((mi - m2) >> 1), gy = grow ? top + Math.round(mi * 0.38) : top - Math.round(m2 * 0.55);
+        // すみつく子は体のわき：相手がふりむいた時は、反対のわきへ数こまかけてすべるように（12/9 夜：8ドットとんでいた）
+        const off = grow ? (dir ? Math.round(mi * 0.08) : mi - m2 - Math.round(mi * 0.08)) : (mi - m2) >> 1;
+        w.ro = w.ro == null || !prev ? off : w.ro + Math.max(-mi * 2 * dtz, Math.min(mi * 2 * dtz, off - w.ro));
+        const gx = x + Math.round(w.ro), gy = grow ? top + Math.round(mi * 0.38) : top - Math.round(m2 * 0.55);
         const ri = { wid: `${id}:r`, lid: rd.id, y: ground + 0.1, kind: 'cr', img: sized(rk, rimg, m2, [ROLE.EYE, ROLE.GLOW]), gx, top: gy, z: zi, flip: grow ? dir : !dir, fly: true, swim: false, wy: Infinity, fade: Math.min(fade, fv, w.rv, digF) };
         list.push(ri); w.last.push(ri);
       }

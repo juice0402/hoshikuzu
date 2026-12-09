@@ -7,9 +7,11 @@ import { dither } from '../planet.js';
 import { scaleAt } from './things.js';
 
 const GRASS = 1, GRASS_D = 2, ROCK_L = 3, ROCK = 4, ROCK_D = 5, ROOT = 6, GEM = 7;
-export function makeIslands(model, GW, HZ) {
+export function makeIslands(model, GW, HZ) { const it = makeIslandsSteps(model, GW, HZ); let r; do r = it.next(); while (!r.done); return r.value; }
+export function* makeIslandsSteps(model, GW, HZ) { // 島1つごとに一休み（はじめの地形づくり＝scene.js の boot）
   const n = model.terrain.floatIslands, r = makeRng('land-islands', model.fixed.terrainSeed), out = [], rock = model.terrain.islandStyle === 'rock';
   for (let k = 0; k < n; k++) {
+    if (k) yield;
     const z = 0.3 + r.next() * 0.45, sc = scaleAt(z), w = Math.max(10, Math.round(r.range(34, 56) * (rock ? r.range(1, 1.45) : 1) * sc)), h = Math.round(w * r.range(0.55, 0.8) * (rock ? 1.15 : 1));
     const grid = Array.from({ length: h }, () => new Array(w).fill(0)), top = Math.max(2, Math.round(h * 0.18));
     // 岩の島は上がとがった岩山：大きな峰1つ＋小さな岩2つ（同じ高さの峰を2つにするとハートの形になるので）

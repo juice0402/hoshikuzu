@@ -16,7 +16,7 @@ function born(seed, choice = 'rock', tilt = null, ticks = 0) {
 }
 const alive = (s) => s.lineages.filter((L) => !L.extinct);
 
-test('ルール版は8', () => assert.equal(RULE_VERSION, 8));
+test('ルール版は8より上（8の季節・渡り・群れは9でもつづく）', () => assert.ok(RULE_VERSION >= 8));
 
 test('季節の強さ（傾き）：極がいちばん強く・温帯は中くらい・赤道は弱い。海は弱め・深い海はほぼ0。傾きもゆがみもない星は季節なし', () => {
   const s = born('v8-amp', 'ice', 45);
@@ -144,7 +144,7 @@ test('前のセーブ（ルール版7）：系統に決まった値の遺伝子�
   const A = structuredClone(old), B = structuredClone(old);
   const v0 = view(A).planet; // まだ ecc のない星も、同じ値で見せる
   step(A); step(B);
-  assert.equal(A.ruleVersion, 8);
+  assert.equal(A.ruleVersion, RULE_VERSION);
   assert.deepEqual({ ecc: A.planet.ecc, peri: A.planet.peri }, orbitOf(A.planet.key), '軌道のゆがみは seed から');
   assert.deepEqual({ ecc: v0.ecc, peri: v0.peri }, orbitOf(A.planet.key));
   assert.ok(A.planet.tilt === tiltOf(A.planet.key) && v0.tilt === A.planet.tilt, '傾きのない星にも seed から自然の傾き');
