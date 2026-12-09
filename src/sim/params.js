@@ -60,7 +60,7 @@ export const COEF = {
   lifeChance: 0.03, civSapience: 0.5, civPopulation: 150, civTicks: 30,
   pollutionRate: 0.00035, maxCatchUp: 6000,
   // 放置（03 の 8）：留守は最大およそ1日ぶん。はじめの分は coarse tick ずつまとめ、最後の exactCatchUp は1 tick ずつ
-  maxAway: 86400, exactCatchUp: 3000, coarse: 12,
+  maxAway: 86400, exactCatchUp: 600, coarse: 12, // ルール版12（12/10 しょーくん「留守中の結果なんて誰もわからないから早くするのを優先」）：最後の1歩ずつは50分→10分（PC で 8時間の留守 約5〜7秒→約3.5秒・1時間 約1.5〜2.5秒→約0.5秒）
   // 「変異をうながす」：ふしぎな雨（mutagen 0〜1）が枝分かれと変異を強め、ゆっくり消える
   mutagenBoost: 2, mutagenAdd: 0.5, mutagenDecay: 0.004, mutagenRoom: 8,
   costs: { warm: 25, cool: 25, rain: 30, enrich: 30, mutate: 35, collector: 20, comet: 10, impact: 15, tilt: 10, volcano: 10, nurture: 30, spread: 25, wisdom: 40, prosper: 35, explore: 35 }, // ルール版9：育む・広げる（命の時代）・知恵・繁栄・探求（文明の時代）
