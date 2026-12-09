@@ -26,7 +26,7 @@ export function crisisWeather(wx, cr) {
   const s = cr.signs, o = { ...wx };
   o.wind = wx.wind * (1 + s.air * 2.5);
   o.heat = Math.max(wx.heat, s.heat * 0.8, s.sun * 0.5);
-  const dry = Math.max(0, 1 - Math.max(s.heat, s.sun) * 1.6), frz = Math.min(1, s.cold * 1.6); // 暑い時は雨がやむ・寒い時は雨が雪に
+  const dry = Math.max(0, 1 - Math.max(s.heat, s.sun) * 2.6), frz = Math.min(1, s.cold * 1.6); // 暑い時は雨がやむ・寒い時は雨が雪に
   o.snow = Math.max(wx.snow, s.cold * 0.5, wx.rain * frz); o.frost = Math.max(wx.frost, s.cold * 0.6);
   o.rain = wx.rain * dry * (1 - frz); o.wet = (wx.wet ?? 0) * dry;
   o.over = wx.over * (1 - s.sun * 0.7) * (0.4 + 0.6 * dry);
