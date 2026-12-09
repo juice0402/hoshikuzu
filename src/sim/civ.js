@@ -18,6 +18,7 @@ const homeOf = (L) => Object.keys(L.pops).reduce((a, r) => ((L.pops[r] || 0) > (
 
 export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick の数（world.js の step）
   const p = s.planet, M = ctx.marks || {}, wi = M.wisdom || 0, pr = M.prosper || 0, ex = M.explore || 0; // ルール版9：知恵・繁栄・探求のしるし（world.js）
+  const LID = new Map(); for (const l of s.lineages) if (!LID.has(l.id)) LID.set(l.id, l); // 系統を id で引く表（12/9：find のかわり・同じ物）
   // 1. 文明の芽：条件を一定の期間みたした系統だけ（1体がかしこい・または群れで考える）
   for (const L of ctx.alive) {
     const t = ctx.traits.get(L.id), pop = Math.min(ctx.total.get(L.id), ctx.lo?.get(L.id) ?? Infinity); // ずっと条件をみたしている時だけ（まとめて進める時は刻みのなかでいちばん少ない数）
@@ -34,7 +35,7 @@ export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick
   // 2. 生きている文明の歩み
   for (const c of s.civs) {
     if (c.state === 'ruin') { c.ruin = Math.round(clamp(c.ruin + 0.002 * k, 0, 1) * 1000) / 1000; continue; }
-    const L = s.lineages.find((l) => l.id === c.lineageId);
+    const L = LID.get(c.lineageId);
     const pop = L && !L.extinct ? ctx.total.get(L.id) || 0 : 0, popHi = Math.max(pop, L && !L.extinct ? ctx.hi?.get(L.id) ?? 0 : 0); // 少ない日の判定は、刻みのなかでいちばん多い数で
     c.low = popHi < 40 * (1 - 0.4 * Math.min(1, ((c.techs || []).filter((x) => x.fn === 'heal' || x.fn === 'shelter').length) / 4)) ? (c.low || 0) + k : 0; // 数が少ない日がつづいたら、ほろびる（すぐにはほろびない・治す／すみかの発明で少し強い）
     if (c.low >= COEF.civFade || !L || L.extinct) {
@@ -110,7 +111,7 @@ export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick
     const a = alive[i], b = alive[j];
     if (a.home !== b.home) { // 交易（ルール版6）：となりの地域の町どうしは、かる性質どうしでなければ品物と知識をやりとりする（材料がふえ、エネルギーの道も伝わる）
       if (!nb(a.home).includes(b.home) || a.techLevel < 1 || b.techLevel < 1) continue;
-      const La = s.lineages.find((l) => l.id === a.lineageId), Lb = s.lineages.find((l) => l.id === b.lineageId);
+      const La = LID.get(a.lineageId), Lb = LID.get(b.lineageId);
       if (!La || !Lb || (La.genome.meat > 0.5 && Lb.genome.meat > 0.5)) continue;
       const key = `${a.id}-${b.id}:trade`;
       if (!s.civMet[key]) { s.civMet[key] = s.tick; addEvent(s, 'trade', a.id, { other: b.id }, !s.history.some((e) => e.type === 'trade')); }
@@ -122,7 +123,7 @@ export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick
       if (tr.chance(Math.min(1, 0.0005 * k))) { const f = fuseTech(s, hi, lo); if (f) { hi.techs.push(f); addEvent(s, 'fuseTech', hi.id, { fn: f.fn, lv: f.lv }, !s.history.some((e) => e.type === 'fuseTech')); } }
       continue;
     }
-    const key = `${a.id}-${b.id}`, La = s.lineages.find((l) => l.id === a.lineageId), Lb = s.lineages.find((l) => l.id === b.lineageId);
+    const key = `${a.id}-${b.id}`, La = LID.get(a.lineageId), Lb = LID.get(b.lineageId);
     if (!La || !Lb) continue;
     const r = makeRng('civ-meet', s.seed, s.tick, key);
     if (!s.civMet[key]) { s.civMet[key] = s.tick; addEvent(s, 'contact', a.id, { other: b.id }, !s.history.some((e) => e.type === 'contact')); }

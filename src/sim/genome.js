@@ -165,7 +165,16 @@ export function takeoverGenome(g0, h0, key, boost = 1) {
 // 派生値（D）：毎回ここから計算し、保存しない。外見の多くに働きがある（ルール版4）
 //   目 → 見つける力 detect／角・殻の体・すみか → 守り defense／しっぽ・翼・脚・ヒレ → 速さ speed
 //   色のあざやかさと模様 → 目立つ colorful（毒があれば警告になり、なければ見つかりやすい）／くすんだ色 → 景色にとけこむ camo
+// 12/9 最適化：ゲノムは作ったあと変えないので、同じゲノム（と同じ DNA）なら前に数えた派生値を使いまわす（結果は同じ・読むだけで使う）
+const TRAITS = new WeakMap();
 export function traits(g0) {
+  const c = TRAITS.get(g0);
+  if (c && c.dna === g0.dna) return c.t;
+  const t = traitsOf(g0);
+  TRAITS.set(g0, { dna: g0.dna, t });
+  return t;
+}
+function traitsOf(g0) {
   const g = withGenes(g0), d = g.dna;
   if (d.parts) return partBased(g, d);
   const fin = d.finDev ?? 0;

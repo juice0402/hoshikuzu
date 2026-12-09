@@ -337,32 +337,39 @@ function plantEvolve(s, g, press, d, gens) {
 
 // 適応度（03 の 4）：気温・空気・住む場所・食べ物・重力・汚れ。いちばん低い項目が「理由」
 function fitness(g, t, reg, d, p, prey = 0) {
-  const f = {
-    temp: clamp(1 - Math.abs(reg.temperature - g.tempCenter) / (g.tempWidth * (1 + 0.6 * g.brainPotential * (0.5 + g.cooperation)) * (0.85 + 0.3 * t.size)), 0, 1), // 知恵と協力・大きな体で暑さ寒さをしのぐ
-    air: g.respiration === 'oxygen' ? clamp(d.o2ratio / 0.16, 0, 1) * clamp(d.pressure / 0.25, 0, 1) : clamp(0.45 + reg.nutrient * 2, 0, 1) * 0.85,
-    habitat: habitatFit(t, reg, g, p),
-    // 食べ物（ルール版4）：植物（1−meat）＋かり（meat・まわりの食べやすい相手 prey）・光合成・化学合成のいちばんよい物
-    // ルール版5：植物のとげと高さで、食べられる量が変わる（plantReach）・光は地域ごと（深い海は暗い）。ルール版6：枯れた物を分解して食べる（decomp）
-    food: Math.max(g.respiration === 'chemo' ? clamp(0.35 + reg.nutrient * 2.5, 0, 1) : (1 - t.meat) * clamp(reg.plantBiomass * 1.6, 0, 1) * plantReach(t, reg) + t.meat * (0.15 + 0.85 * prey), t.photo * clamp(d.light * 1.2 * regionLight(p, reg), 0, 1), t.decomp * clamp((reg.detritus || 0) * 4, 0, 1)) * clamp(0.8 + 0.4 * g.brainPotential, 0, 1),
-    grav: t.buoyancy > 0.5 ? clamp(1.5 - 0.6 * d.gravity, 0, 1) : clamp(1.3 - 0.25 * d.gravity * (0.5 + t.size), 0, 1),
-    tox: 1 - clamp(p.pollution * 0.3, 0, 0.9),
-  };
-  const v = Math.sqrt(f.temp * f.air * f.habitat * (0.35 + 0.65 * f.food) * f.grav * f.tox); // 掛け算だと低くなりすぎるので平方根
-  let why = 'temp';
-  for (const k of Object.keys(f)) if (f[k] < f[why]) why = k;
+  const temp = clamp(1 - Math.abs(reg.temperature - g.tempCenter) / (g.tempWidth * (1 + 0.6 * g.brainPotential * (0.5 + g.cooperation)) * (0.85 + 0.3 * t.size)), 0, 1); // 知恵と協力・大きな体で暑さ寒さをしのぐ
+  const air = g.respiration === 'oxygen' ? clamp(d.o2ratio / 0.16, 0, 1) * clamp(d.pressure / 0.25, 0, 1) : clamp(0.45 + reg.nutrient * 2, 0, 1) * 0.85;
+  const habitat = habitatFit(t, reg, g, p); // 12/9：物を作らずに同じ式で（同じ値）
+  // 食べ物（ルール版4）：植物（1−meat）＋かり（meat・まわりの食べやすい相手 prey）・光合成・化学合成のいちばんよい物
+  // ルール版5：植物のとげと高さで、食べられる量が変わる（plantReach）・光は地域ごと（深い海は暗い）。ルール版6：枯れた物を分解して食べる（decomp）
+  const food = Math.max(g.respiration === 'chemo' ? clamp(0.35 + reg.nutrient * 2.5, 0, 1) : (1 - t.meat) * clamp(reg.plantBiomass * 1.6, 0, 1) * plantReach(t, reg) + t.meat * (0.15 + 0.85 * prey), t.photo * clamp(d.light * 1.2 * regionLight(p, reg), 0, 1), t.decomp * clamp((reg.detritus || 0) * 4, 0, 1)) * clamp(0.8 + 0.4 * g.brainPotential, 0, 1);
+  const grav = t.buoyancy > 0.5 ? clamp(1.5 - 0.6 * d.gravity, 0, 1) : clamp(1.3 - 0.25 * d.gravity * (0.5 + t.size), 0, 1);
+  const tox = 1 - clamp(p.pollution * 0.3, 0, 0.9);
+  const v = Math.sqrt(temp * air * habitat * (0.35 + 0.65 * food) * grav * tox); // 掛け算だと低くなりすぎるので平方根
+  let why = 'temp', m = temp; // いちばん低い項目（同じなら先の物）
+  if (air < m) { why = 'air'; m = air; } if (habitat < m) { why = 'habitat'; m = habitat; } if (food < m) { why = 'food'; m = food; } if (grav < m) { why = 'grav'; m = grav; } if (tox < m) { why = 'tox'; m = tox; }
   return { v, why };
 }
 
-export function total(L) { return REGIONS.reduce((a, g) => a + (L.pops[g.id] || 0), 0); }
+export function total(L) { let a = 0; for (const g of REGIONS) a += L.pops[g.id] || 0; return a; } // 地域の順に足す（12/9：reduce より軽い・同じ値）
 const living = (s) => s.lineages.filter((L) => !L.extinct);
 
 // よく似た2つの系統を1つにまとめる（ルール版6・処理の上限で多様性をへらさない工夫）：生き方と体と好きな気温が近い組のうち、
 // 小さい方の数を大きい方へ足す。小さい方は「まとめられた」として記録から消える（絶滅のできごとにはしない）。ルール版8：冬のすごし方や群れ方がちがう物はまとめない
 function mergeSimilar(s, list) {
-  const T = new Map(list.map((L) => [L.id, traits(L.genome)]));
-  const dist = (A, B) => { const a = T.get(A.id), b = T.get(B.id); if (a.winter !== b.winter || a.social !== b.social) return Infinity; return Math.abs(a.meat - b.meat) * 2 + Math.abs(a.size - b.size) + Math.abs(a.aquatic - b.aquatic) + Math.abs(a.buoyancy - b.buoyancy) + Math.abs(a.photo - b.photo) * 2 + Math.abs((a.decomp ?? 0) - (b.decomp ?? 0)) + Math.abs(A.genome.tempCenter - B.genome.tempCenter) / 15 + (A.genome.dna.bodyPlan !== B.genome.dna.bodyPlan ? 0.5 : 0) + Math.abs(A.genome.parasite - B.genome.parasite) + Math.abs(A.genome.brainPotential - B.genome.brainPotential) * 3 + Math.abs(A.genome.cooperation - B.genome.cooperation) * 2 + Math.abs(A.genome.symbiosis - B.genome.symbiosis); }; // 知恵と協力のちがう系統はまとめない（文明のたねを消さない）
+  const T = list.map((L) => traits(L.genome));
+  // 似ている度合い（左から順に足す・とちゅうで今いちばん近い組より遠くなったら、その先は数えない＝0 以上の数を足すだけなので結果は同じ・12/9）。知恵と協力のちがう系統はまとめない（文明のたねを消さない）
+  const dist = (i, j, bd) => {
+    const a = T[i], b = T[j], A = list[i].genome, B = list[j].genome;
+    if (a.winter !== b.winter || a.social !== b.social) return Infinity;
+    let x = Math.abs(a.meat - b.meat) * 2 + Math.abs(a.size - b.size) + Math.abs(a.aquatic - b.aquatic) + Math.abs(a.buoyancy - b.buoyancy) + Math.abs(a.photo - b.photo) * 2 + Math.abs((a.decomp ?? 0) - (b.decomp ?? 0));
+    if (x >= bd) return x;
+    x = x + Math.abs(A.tempCenter - B.tempCenter) / 15 + (A.dna.bodyPlan !== B.dna.bodyPlan ? 0.5 : 0) + Math.abs(A.parasite - B.parasite);
+    if (x >= bd) return x;
+    return x + Math.abs(A.brainPotential - B.brainPotential) * 3 + Math.abs(A.cooperation - B.cooperation) * 2 + Math.abs(A.symbiosis - B.symbiosis);
+  };
   let best = null, bd = COEF.mergeDist;
-  for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) { const x = dist(list[i], list[j]); if (x < bd) { bd = x; best = [list[i], list[j]]; } }
+  for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) { const x = dist(i, j, bd); if (x < bd) { bd = x; best = [list[i], list[j]]; } }
   if (!best) return false;
   const [big, small] = total(best[0]) >= total(best[1]) ? best : [best[1], best[0]];
   for (const [r, v] of Object.entries(small.pops)) big.pops[r] = r3((big.pops[r] || 0) + v);
@@ -483,6 +490,7 @@ export function step(s, k = 1) {
   const gens0 = Math.floor(s.tick / COEF.generation) - Math.floor((s.tick - k) / COEF.generation);
   const sub = k === 1 ? 1 : Math.min(k, COEF.subSteps), dt = k / sub; // 小さな刻みの数と、1刻みの tick
   const capOf = (g) => Math.max(1, (COEF.capBase + COEF.capPlants * g.plantBiomass) * d.area[g.id] * 4);
+  const NB = Object.fromEntries(regIds.map((id) => [id, nbrs(p, id)])); // となりの表（この歩のあいだ同じ・12/9）
   const FX = alive.map((L) => {
     const g = L.genome, t = tr.get(L.id);
     const fit = Object.fromEntries(p.regions.map((reg) => [reg.id, fitness(g, t, reg, d, p, eco.prey[L.id][reg.id] || 0)]));
@@ -501,7 +509,7 @@ export function step(s, k = 1) {
     //   その時の数と景色で計算しなおす（前は k tick のあいだ同じとみなしていて、放置の方が少しあたたかく、植物が多くなっていた）
     if (j > 0 && COEF.relRefresh) {
       ec = relations(FX.map((x, i) => ({ id: x.L.id, genome: x.g, pops: cur[i] })), tr, regIds, ec.host, ec.pairs, SEA);
-      FX.forEach((x, i) => { x.fit = Object.fromEntries(p.regions.map((reg) => [reg.id, fitness(x.g, x.t, reg, d, p, ec.prey[x.L.id][reg.id] || 0)])); x.P0 = { ...cur[i] }; });
+      FX.forEach((x, i) => { const pr = ec.prey[x.L.id]; for (const reg of p.regions) x.fit[reg.id] = fitness(x.g, x.t, reg, d, p, pr[reg.id] || 0); x.P0 = { ...cur[i] }; }); // 合いかたの表は作りなおさず上書き（12/9）
       tot0 = Object.fromEntries(p.regions.map((g) => [g.id, cur.reduce((a, P) => a + (P[g.id] || 0), 0)]));
       hunt0 = huntOf(cur);
     }
@@ -510,8 +518,8 @@ export function step(s, k = 1) {
     for (const g of p.regions) {
       if (!alive.length && !bioPrev[g.id] && !g.detritus) continue;
       let eat = 0, build = 0, dec = 0;
-      FX.forEach((x, i) => { const P = cur[i][g.id] || 0; if (P) { eat += P * (1 - x.t.meat) * plantReach(x.t, g); build += P * x.t.builder; dec += P * x.t.decomp; } });
-      const near = Math.max(0, ...nbrs(p, g.id).map((n) => bioPrev[n] || 0));
+      for (let i = 0; i < FX.length; i++) { const P = cur[i][g.id] || 0; if (P) { const x = FX[i]; eat += P * (1 - x.t.meat) * plantReach(x.t, g); build += P * x.t.builder; dec += P * x.t.decomp; } }
+      let near = 0; for (const n of NB[g.id]) near = Math.max(near, bioPrev[n] || 0);
       const b = Math.max(g.plantBiomass, near * 0.02);
       const tf = clamp(1 - Math.abs(g.temperature - g.plantCenter) / COEF.plantWidth, 0, 1);
       const wf = regionWet(p, g, d), kind = regionKind(g), cap = capOf(g);
@@ -528,18 +536,19 @@ export function step(s, k = 1) {
       g.nutrient = r6(clamp(g.nutrient - grow * 0.5 + die * 0.1 + rot + eaten * 0.8 + (p.internalHeat * 0.0012 + inflow + build * COEF.builderNutrient + (g.scar || 0) * 0.0004) * dt, 0, 1)); // 町のあった土地は、耕された土のように栄養が多い
     }
     // 5. 個体群（前の刻みの値を読み、次へ書く＝処理の順で結果が変わらない）
-    const regTot = Object.fromEntries(p.regions.map((g) => [g.id, cur.reduce((a, P) => a + (P[g.id] || 0), 0)]));
-    const hunt = Object.fromEntries(p.regions.map((g) => [g.id, cur.reduce((a, P, i) => a + (FX[i].t.meat >= 0.3 ? (P[g.id] || 0) * FX[i].t.meat : 0), 0)])); // かる側の数（かられる数は、かる側の数にも合わせる）
+    const regTot = {}, hunt = {}, CAP = {}; // かる側の数（かられる数は、かる側の数にも合わせる）・この刻みの広さ（12/9：まとめて1回）
+    for (const g of p.regions) { let a = 0, h = 0; for (let i = 0; i < cur.length; i++) { const v = cur[i][g.id] || 0; a += v; h += FX[i].t.meat >= 0.3 ? v * FX[i].t.meat : 0; } regTot[g.id] = a; hunt[g.id] = h; CAP[g.id] = capOf(g); }
     const next = cur.map((P) => ({ ...P }));
     died = {};
     FX.forEach((x, i) => {
       const { L, g, t, fit, cost, P0 } = x, Pn = cur[i];
-      const roomOf = (reg) => { const c = capOf(reg), sc = tot0[reg.id] > 0 ? regTot[reg.id] / tot0[reg.id] : 1; return Math.max(0, 1 - ((ec.crowd[L.id][reg.id] || 0) * sc) / c) * Math.max(0, 1 - regTot[reg.id] / (c * COEF.nicheRoom)); };
+      const ROOM = {}, SC = {}, crowdL = ec.crowd[L.id]; // あいている度合い・移る先の点は、系統ごとに1回だけ（12/9）
+      const roomOf = (reg) => { const id = reg.id; if (ROOM[id] !== undefined) return ROOM[id]; const c = CAP[id], sc = tot0[id] > 0 ? regTot[id] / tot0[id] : 1; return (ROOM[id] = Math.max(0, 1 - ((crowdL[id] || 0) * sc) / c) * Math.max(0, 1 - regTot[id] / (c * COEF.nicheRoom))); };
       // ルール版8：渡る先＝となりのうち、住めて（合いかたが足りて）冬と乾季のいちばんおだやかな地域・季節の効き方（nature.js）は要る地域だけ
       const moveK = 1 + COEF.spreadRate * MK.spread + (civL.has(L.id) ? COEF.exploreMeet * 0.5 * MK.explore : 0); // 広げる・探求（町の系統は遠くへ）
-      const refugeOf = (id) => { let b = null; for (const nb of nbrs(p, id)) if (fit[nb] && d.area[nb] > 0.002 && fit[nb].v > 0.3 && (!b || SEA.S[nb] < b.S)) b = { id: nb, S: SEA.S[nb] }; return b; };
+      const refugeOf = (id) => { let b = null; for (const nb of NB[id]) if (fit[nb] && d.area[nb] > 0.002 && fit[nb].v > 0.3 && (!b || SEA.S[nb] < b.S)) b = { id: nb, S: SEA.S[nb] }; return b; };
       const WF = {}, wfOf = (id) => WF[id] || (WF[id] = winterFx(g, t, RG[id], SEA.r[id], t.winter === 'migrate' ? refugeOf(id) : null));
-      const score = (id) => fit[id].v * (0.35 + 0.65 * roomOf(RG[id])) * (1 - clamp(wfOf(id).die * COEF.winterAvoid, 0, 0.9)) * (RG[id].ocean ? 1 : 1 + COEF.nurtureLand * MK.nurture); // 冬と乾季にきびしい所へは移りにくい
+      const score = (id) => (SC[id] !== undefined ? SC[id] : (SC[id] = fit[id].v * (0.35 + 0.65 * roomOf(RG[id])) * (1 - clamp(wfOf(id).die * COEF.winterAvoid, 0, 0.9)) * (RG[id].ocean ? 1 : 1 + COEF.nurtureLand * MK.nurture))); // 冬と乾季にきびしい所へは移りにくい
       for (const reg of p.regions) {
         const P = Pn[reg.id] || 0;
         if (P <= 0) continue;
@@ -555,7 +564,7 @@ export function step(s, k = 1) {
         if (wf.to) { const out = P * wf.out * dt; next[i][reg.id] -= out; next[i][wf.to] = (next[i][wf.to] || 0) + out; } // 渡る：数の一部がおだやかなとなりへ（すむ所が広がる）
         if (t.mobility > 0.2) {
           const here = score(reg.id);
-          for (const nb of nbrs(p, reg.id)) {
+          for (const nb of NB[reg.id]) {
             if (fit[nb] && d.area[nb] > 0.002 && fit[nb].v > 0.3 && score(nb) > here + 0.06 * (1 - 0.6 * MK.spread)) { const out = P * COEF.migrate * t.mobility * dt * moveK; next[i][reg.id] -= out; next[i][nb] = (next[i][nb] || 0) + out; }
           }
         }
@@ -563,7 +572,7 @@ export function step(s, k = 1) {
     });
     for (const n of next) for (const id of Object.keys(n)) n[id] = r3(Math.max(0, n[id]));
     cur = next;
-    cur.forEach((P, i) => { const T = REGIONS.reduce((a, g) => a + (P[g.id] || 0), 0); lo[i] = Math.min(lo[i], T); hi[i] = Math.max(hi[i], T); });
+    cur.forEach((P, i) => { let T = 0; for (const g of REGIONS) T += P[g.id] || 0; lo[i] = Math.min(lo[i], T); hi[i] = Math.max(hi[i], T); });
   }
   s.eco.host = ec.host;
   for (const g of p.regions) {
@@ -624,7 +633,8 @@ export function step(s, k = 1) {
       const now = living(s);
       if (now.length >= COEF.maxLineages + Math.round((p.mutagen || 0) * COEF.mutagenRoom)) {
         // 枝分かれできるのは、いちばん少ない系統の2倍より多い系統だけ（前と同じ）。あきは「よく似た組のまとめ」で作り、なければ少ない系統が押し出される
-        const weak = now.filter((o) => o !== L).sort((a, b) => total(a) - total(b) || (a.id < b.id ? -1 : 1))[0];
+        let weak = null, wt = 0; // いちばん少ない系統（同じ数なら id の小さい方）。12/9：並べかえずに1回で
+        for (const o of now) { if (o === L) continue; const ot = total(o); if (!weak || ot < wt || (ot === wt && o.id < weak.id)) { weak = o; wt = ot; } }
         if (!weak || total(weak) >= tot.get(L.id) * 0.5) continue;
         if (!mergeSimilar(s, now.filter((o) => o !== L))) {
           weak.extinct = s.tick; weak.why = 'compete';
@@ -919,7 +929,7 @@ export function view(s) {
   const po = p && (p.ecc != null && p.tilt != null ? p : { ...p, ...(p.ecc != null ? {} : orbitOf(pk)), tilt: p.tilt ?? tiltOf(pk) }); // 前のセーブの星（まだ ecc・傾きがない）も同じ値で見せる
   const SEA = p ? seasonMap(po, d) : null; // ルール版8：季節の形（12/9）
   const host = s.eco?.host || {};
-  const alive = living(s).map((L) => ({ id: L.id, parentId: L.parentId, gen: L.gen, name: lineageName(L, p?.rare), dna: L.genome.dna, genome: L.genome, pop: Math.round(total(L)), pops: L.pops, why: L.why, traits: traits(L.genome), host: host[L.id] || null, mix: L.mix || null })).sort((a, b) => b.pop - a.pop);
+  const alive = living(s).map((L) => ({ id: L.id, parentId: L.parentId, gen: L.gen, name: lineageName(L, p?.rare), dna: L.genome.dna, genome: L.genome, pop: Math.round(total(L)), pops: L.pops, why: L.why, traits: { ...traits(L.genome) }, host: host[L.id] || null, mix: L.mix || null })).sort((a, b) => b.pop - a.pop);
   uniqueNames(alive); // 同じ名前がいっしょに生きている時は、数の少ない方を〇〇モドキに
   // 骨になって景色に残る系統：最近ほろびた、ある程度ふえた系統（見た目の DNA と大きさだけ）
   const fossils = s.lineages.filter((L) => L.extinct && L.peak >= 60 && L.why !== 'merged').slice(-8).map((L) => ({ id: L.id, dna: L.genome.dna, size: traits(L.genome).size, t: L.extinct }));
