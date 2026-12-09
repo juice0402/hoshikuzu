@@ -142,3 +142,39 @@ test('同じ tick に2回押して星屑が足りない時、2回めは「押せ
   assert.equal(s.marks.filter((m) => m.act === 'nurture').length, 2);
   assert.ok(s.stardust >= 0);
 });
+
+// ---- 12/9 夜2（しょーくん「全部おすすめの直し方をして」）----
+test('つかれ：星屑のたまる速さ（約75 tick に1回）で押しつづけても、効き目が3割くらいは残る', () => {
+  const s = withCiv();
+  s.stardust = 1e6;
+  const pw = [];
+  for (let i = 0; i < 12; i++) {
+    assert.ok(act(s, 'wisdom')); step(s);
+    pw.push(s.marks.filter((m) => m.act === 'wisdom').at(-1).power);
+    for (let j = 0; j < 74; j++) step(s);
+    if (!s.civs.some((c) => c.state === 'alive')) break;
+  }
+  assert.ok(pw.length >= 6, '押せた回数');
+  assert.ok(pw.at(-1) >= 0.2, `さいごの効き目 ${pw.at(-1)}`);
+  assert.ok(pw[1] < pw[0], '続けて押すと弱くなる（連打のしくみは残す）');
+});
+
+test('危機：生きている町がない時は始まらない・途中で町がなくなったら止まって待つ（くだけない）', () => {
+  const s = withCiv();
+  s.crisis = { kind: 'core', stage: 'peak', start: s.tick - 100, peakAt: s.tick - 50, end: s.tick + 40, defense: 0 };
+  for (const c of s.civs) if (c.state === 'alive') { c.state = 'ruin'; c.ruin = 0; c.ended = s.tick; }
+  const n2 = s.planet.nitrogen;
+  for (let i = 0; i < 400; i++) { step(s); if (s.civs.some((c) => c.state === 'alive')) break; }
+  assert.ok(!s.planet.shatter && s.crisis, '町がないあいだは くだけない');
+  assert.ok(s.planet.nitrogen >= n2 * 0.999 || s.civs.some((c) => c.state === 'alive'), '待っているあいだは 星の芯の危機でも空気がへらない');
+  assert.deepEqual(checkInvariants(s), []);
+  // 町がない星では、新しい危機は始まらない
+  const t = withCiv();
+  for (const c of t.civs) if (c.state === 'alive') { c.state = 'ruin'; c.ruin = 0; c.ended = t.tick; }
+  const rate = COEF.crisisRate; COEF.crisisRate = 1; // どの tick でも起きる強さにしても
+  try { step(t); assert.equal(t.crisis, null); } finally { COEF.crisisRate = rate; }
+});
+
+test('生まれ変わりで海に降りる割合は小さく（陸のほとんどない水の星とあわせて約4回に1回）', () => {
+  assert.ok(COEF.seaLanding <= 0.08);
+});

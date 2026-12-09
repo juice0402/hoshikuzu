@@ -88,3 +88,21 @@ test('AI：歴史に残らない小さなできごと（ゆらぎ の枝分か�
   now += 1000; ai.tick(v());
   assert.equal(said.length, 1, '同じできごとは2回言わない');
 });
+
+test('共有の絵：数字なし（年・命の数・月の数・できごとのいつ）・生まれかわった星の前の星のできごとは「まえの星」', async () => {
+  const { shareFacts, shareHistory, ageText, lifeText, moonText, whenText } = await import('../src/view/share.js');
+  const { grow } = await import('../src/debug/scenes.js');
+  const { view } = await import('../src/sim/world.js');
+  const words = [0, 1000, 5000, 50000, 500000].map(ageText).concat([1, 6, 20].map(lifeText), [2, 3, 5].map(moonText), ['まえの星', '生まれる前', 'むかし', 'すこしまえ', 'さいきん']);
+  for (const w of words) { assert.ok(!/[0-9０-９]/.test(w), w); assert.ok(fontOK(w.replace(/ /g, '')), `フォントにある字だけ：${w}`); }
+  for (const [seed, form] of [['rare-29', 'mystic'], ['dbg4', 'ice']]) {
+    const v = view(grow(seed, { gather: 300, form, ticks: 3000 }));
+    const all = [ageText(v.planet.age), ...shareFacts(v, seed), ...shareHistory(v).flatMap((h) => [h.when, h.text])];
+    for (const w of all) assert.ok(!/[0-9０-９]/.test(w), `${seed}：${w}`);
+  }
+  const v = { tick: 10000, planet: { age: 4000 }, history: [
+    { t: 100, type: 'collapse', tags: { kind: 'hot' } }, { t: 5000, type: 'reborn', tags: {} }, { t: 5800, type: 'comet', tags: {} },
+    { t: 6500, type: 'return', tags: {} }, { t: 9500, type: 'civ', tags: { material: 'stone' } }] };
+  assert.deepEqual(shareHistory(v).map((h) => h.when), ['まえの星', 'むかし', 'さいきん']);
+  assert.equal(whenText(5800, 6000, 10000), '生まれる前');
+});

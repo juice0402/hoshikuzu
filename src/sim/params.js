@@ -127,7 +127,8 @@ export const COEF = {
   wayNiche: 0.35,
   // ---- ルール版9：時代ごとの操作・あとから来る効き目・星の一生（world.js・events.js・nature.js・civ.js）----
   // 連打：1回押すごとに疲れが fatigueAdd ふえ、1 tick に fatigueRecover の割合でもどる。効き目＝（1−疲れ）^fatigueCurve
-  fatigueAdd: 0.3, fatigueRecover: 0.0015, fatigueCurve: 1.5,
+  // 12/9 夜（ルール版10）：もどりを 0.0015 → 0.006（半分もどるまで約2分）。星屑のたまる速さ（30を約75秒）で押しつづけても3割くらいは効く（前は ほぼ0で、星屑だけへった）
+  fatigueAdd: 0.3, fatigueRecover: 0.006, fatigueCurve: 1.5,
   // しるし：押した操作が効いている長さ（tick）
   markTicks: { nurture: 1200, spread: 600, wisdom: 1800, prosper: 1500, explore: 1500, warm: 900, cool: 900, rain: 900, mutate: 900 },
   // 育む（すぐに土と草・しるしの間は出生・草の育ち・陸へ上がりやすさ）・広げる（すぐに となりへ運ぶ割合・しるしの間は移る速さ）
@@ -140,7 +141,8 @@ export const COEF = {
   // 崩壊：くだける長さ（tick）・前の星のかけら（星屑と集めた数に足す量と1 tick の速さ）・生きのびる系統と保管庫の上限・保管庫がもどるまで（tick）・古い遺跡の数
   shatterTicks: 40, shardDust: 100, shardRate: 0.5, arkMax: 6, vaultMax: 6, vaultDelay: 600, oldRuinsMax: 4,
   // コロニーの場所：陸がこれより少ない星は海の底・生まれ変わりで海に降りる割合
-  underLand: 0.12, seaLanding: 0.25,
+  //   12/9 夜（ルール版10）：seaLanding 0.25 → 0.05。陸のほとんどない水の星だけで約2割あるので、合わせて生まれ変わりの約4回に1回（前は約4割）
+  underLand: 0.12, seaLanding: 0.05,
   // ---- ルール版10（12/9 ゲームのデバッグ）----
   // 町の移住：いちばん多い地域の数が、今の町の地域の数のこの倍をこえた時だけ動く（ほぼ同じ数の地域を行ったり来たりしない）
   civMoveGap: 1.5,

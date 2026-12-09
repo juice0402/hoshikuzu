@@ -118,8 +118,11 @@ test('星の危機は、その回に町ができるまでは来ない', () => {
     assert.equal(s.crisis, null);
     s.cycleCiv = s.tick;
     step(s, 12);
-    assert.ok(s.crisis && s.crisis.stage === 'omen', '町ができたあとは来うる');
-    const v = view(s).crisis;
+    assert.equal(s.crisis, null, 'ルール版10：生きている町がない時は来ない');
+    const t = withCiv(); t.crisis = null; t.crisisLast = null; delete t.crisisCalm;
+    step(t, 12);
+    assert.ok(t.crisis && t.crisis.stage === 'omen', '町ができたあとは来うる');
+    const v = view(t).crisis;
     assert.ok(['sun', 'asteroid', 'core', 'hot', 'ice'].includes(v.kind) && v.progress >= 0 && v.progress <= 1);
     for (const k of ['sky', 'quake', 'sea', 'sun', 'air', 'cold', 'heat', 'rock']) assert.ok(v.signs[k] >= 0 && v.signs[k] <= 1, k);
   });

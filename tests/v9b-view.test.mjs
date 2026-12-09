@@ -134,14 +134,14 @@ test('くだけた星：前の星の色のかけら・とび散るのは くだ�
 });
 
 test('くだける窓・生まれかわった星：しくみを進めた場面がそのまま描ける（あばれる窓・くだけた後の宇宙は星屑）', () => {
-  const job = prepare('v9b-t', { gather: 300, form: 'rock', ticks: 3000, then: 'shatter' }); advanceScene(job);
+  const job = prepare('v6-2', { gather: 300, form: 'rock', ticks: 16000, then: 'shatter' }); advanceScene(job); // 町のある星（ルール版10：町がないと危機は待つ）
   const v = view(job.s);
   assert.ok(v.planet?.shatter, 'くだけている');
   const b = { W: 100, H: 120, d: new Uint8ClampedArray(100 * 120 * 4) };
   let info = null;
   for (let k = 0; k < 4; k++) info = drawWindow(b, v, 50 + k / 30, job.s.seed, { now: 1.7e12 + k * 33, phase: 0.4 });
   assert.ok(info.shatter > 0 && info.quake > 0.4, 'あばれる窓（赤い空・ゆれ）');
-  const d = grow('v9b-t', { gather: 300, form: 'rock', ticks: 3000, then: 'dust' }), vd = view(d);
+  const d = grow('v6-2', { gather: 300, form: 'rock', ticks: 16000, then: 'dust' }), vd = view(d);
   assert.ok(!vd.planet && vd.wreck && vd.cycle === 1, '星屑の間は前の星の wreck がある');
   assert.equal(syncMode('window', vd), 'space');
 });

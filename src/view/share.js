@@ -12,12 +12,20 @@ const CIVN = { stone: '石', shell: '殻', fungus: '菌', crystal: '結晶', mac
 const HABN = { water: '水べの', sky: '空の', burrow: '地下の', land: '' };
 const FONT = '"Stick Hoshi", "Hiragino Sans", system-ui, sans-serif';
 
-// 1 tick ＝ 画面の1万年
-export function yearsText(ticks) {
-  const man = Math.max(1, Math.round(ticks));
-  if (man < 10000) return `${man}万年`;
-  const oku = man / 10000;
-  return `${oku >= 10 ? Math.round(oku) : Math.round(oku * 10) / 10}億年`;
+// 星の年（12/9 夜：カードには数字を出さない＝ことばで。1 tick ＝ 画面の1万年・遊ぶ時間の約1秒）
+export function ageText(ticks) {
+  const t = Math.max(0, ticks || 0);
+  return t < 1800 ? '生まれて まもない' : t < 21600 ? '生まれて しばらく' : t < 172800 ? 'ながい 時を へた 星' : 'とても ふるい 星';
+}
+// 命の多さ（数字なし）・月の多さ（数字なし）
+export const lifeText = (n) => (n >= 12 ? 'にぎやかな 命の星' : n >= 5 ? 'いろいろな 命の星' : 'すこしの 命の星');
+export const moonText = (n) => (n >= 3 ? 'たくさんの 月の星' : 'ふたつの 月の星');
+// できごとが いつか（数字なし）：前の星・生まれる前（生まれかけのスパイス）・むかし・すこしまえ・さいきん（年表と同じ分け方）
+export function whenText(t, born, now, prevCycle = false) {
+  if (prevCycle) return 'まえの星';
+  if (t < born) return '生まれる前';
+  const age = (now - t) / Math.max(1, now - born);
+  return age > 0.6 ? 'むかし' : age > 0.2 ? 'すこしまえ' : 'さいきん';
 }
 
 // 季節の形（しくみの planet.seasonKind・12/9）：ふつうの四季とおだやかな星は出さない。漢字はフォントにある物だけ
@@ -32,7 +40,7 @@ export function shareFacts(v, seed) {
   else if (model && BIOMES[model.biome]) out.push(BIOMES[model.biome].name);
   // 生まれかけのスパイスで目立つ所（ルール版3）：衝突でふえた月・大きな傾き・湯気の雲
   const nm = skyBodies(`${seed}:${p.name}`, p.moons || []).moons.length;
-  if ((p.moons || []).length && nm >= 2) out.push(`月が${nm}つの星`);
+  if ((p.moons || []).length && nm >= 2) out.push(moonText(nm));
   else if (SEASONN[p.seasonKind]) out.push(SEASONN[p.seasonKind]); // 季節の形（白夜と極夜・長い冬・雨季と乾季・季節なし）
   else if ((p.tilt ?? 0) >= 45) out.push('かたむいた星');
   else if ((p.steam || 0) >= 0.1) out.push('雲の多い星');
@@ -43,7 +51,7 @@ export function shareFacts(v, seed) {
   else if (v.civs.length) out.push('遺跡');
   const cy = v.cycle || 0, back = cy > 0 && backLines(v) > 0;
   if (back) out.push('前の星から つづく命'); // 生まれかわった星に、前の星の命がもどってきた（ルール版9）
-  else if (v.lineages.length) out.push(`${v.lineages.length}の種族`);
+  else if (v.lineages.length) out.push(lifeText(v.lineages.length));
   else out.push(v.extinctCount ? '命が消えた星' : '命を待つ星');
   if (cy > 0) { const bl = back ? out.pop() : null; return [out[0], REBORN(cy), ...(bl ? [bl] : []), ...out.slice(1)].slice(0, 4); } // 生まれかわった回は数字なしで・前の星からの血すじは消さない
   return out.slice(0, 4);
@@ -75,14 +83,16 @@ const LINE = {
   volcano: [1.5, (g) => (g.natural ? '大きな火山が火をふき、空がくもった' : '火山が火をふいた')], tilt: [1.5, () => '星がかたむいた'],
 };
 export function shareHistory(v) {
-  const born = v.tick - v.planet.age, seen = new Set(), picked = [];
-  for (const e of v.history) {
+  const born = v.tick - v.planet.age, seen = new Set(), picked = [], H = v.history || [];
+  let rb = -1; for (let i = H.length - 1; i >= 0; i--) if (H[i].type === 'reborn') { rb = i; break; } // 生まれかわった星：それより前は前の星のできごと
+  const prev = new Set(rb > 0 ? H.slice(0, rb) : []);
+  for (const e of H) {
     if (!LINE[e.type] || seen.has(e.type)) continue;
     seen.add(e.type);
     picked.push(e);
   }
   return picked.sort((a, b) => LINE[b.type][0] - LINE[a.type][0]).slice(0, 3).sort((a, b) => a.t - b.t)
-    .map((e) => ({ when: e.t < born ? '生まれる前' : yearsText(e.t - born), text: LINE[e.type][1](e.tags || {}) }));
+    .map((e) => ({ when: whenText(e.t, born, v.tick, prev.has(e)), text: LINE[e.type][1](e.tags || {}) }));
 }
 
 // 1枚にする。src は画面の canvas、rect は窓の中の場所（canvas の px）
@@ -107,7 +117,7 @@ export function makeShareCard(src, rect, v, seed) {
   const text = (s, x, y, size, color, align = 'left') => { g.font = `${size}px ${FONT}`; g.fillStyle = color; g.textAlign = align; g.fillText(s, x, y); };
   if ('letterSpacing' in g) g.letterSpacing = '4px';
   text(p.name, M + 8, y0, 70, '#eef0ff');
-  text(`生まれて ${yearsText(p.age)}`, CARD_W - M - 8, y0, 34, '#c9cff8', 'right');
+  text(ageText(p.age), CARD_W - M - 8, y0, 34, '#c9cff8', 'right'); // 数字なし（12/9 夜）
   text(shareFacts(v, seed).join('・'), M + 8, y0 + 62, 32, '#a9b2f0');
   shareHistory(v).forEach((h, i) => {
     const y = y0 + 122 + i * 44;

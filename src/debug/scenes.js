@@ -26,7 +26,7 @@ export function advanceScene(job, maxTicks = Infinity) {
   return job.left;
 }
 // ルール版9 の2回め：星の危機 → くだける → 星屑 → 生まれかけ → 生まれかわった星（then＝'shatter'｜'late'｜'dust'｜'forming'｜'reborn'）
-//   危機の山場の終わりにして、しくみをふつうに進めるだけ（しくみは変えない）
+//   危機の山場の終わりにして、しくみをふつうに進めるだけ（しくみは変えない）。ルール版10：生きている町のある星で使う（町がないと危機は止まって待つ）
 export function crisisFlow(s, then) {
   s.crisis = { kind: 'hot', stage: 'peak', start: s.tick - 10, peakAt: s.tick - 5, end: s.tick + 2, defense: 0 };
   for (let i = 0; i < 30 && !s.planet?.shatter; i++) step(s);
