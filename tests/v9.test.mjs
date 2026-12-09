@@ -26,7 +26,7 @@ const rich = (s) => { s.stardust = 1e6; return s; };
 function withCoef(o, f) { const old = {}; for (const k of Object.keys(o)) { old[k] = COEF[k]; COEF[k] = o[k]; } try { return f(); } finally { Object.assign(COEF, old); } }
 
 test('ルール版は9・町のある星ができる', () => {
-  assert.equal(RULE_VERSION, 9);
+  assert.ok(RULE_VERSION >= 9); // ルール版10 でも9の操作と危機はつづく
   assert.equal(eraOf(civStar), 'civ');
   assert.equal(view(civStar).era, 'civ');
 });
@@ -73,7 +73,7 @@ test('前のセーブ（ルール版8）はそのまま続く：回0・町のあ
   s.ruleVersion = 8;
   assert.equal(view(s).cycle, 0);
   for (let i = 0; i < 50; i++) step(s, 12);
-  assert.equal(s.ruleVersion, 9);
+  assert.equal(s.ruleVersion, RULE_VERSION);
   assert.equal(s.cycle, 0);
   assert.ok(s.cycleCiv != null, '町のある星');
   assert.deepEqual(checkInvariants(s), []);
@@ -118,8 +118,11 @@ test('星の危機は、その回に町ができるまでは来ない', () => {
     assert.equal(s.crisis, null);
     s.cycleCiv = s.tick;
     step(s, 12);
-    assert.ok(s.crisis && s.crisis.stage === 'omen', '町ができたあとは来うる');
-    const v = view(s).crisis;
+    assert.equal(s.crisis, null, 'ルール版10：生きている町がない時は来ない');
+    const t = withCiv(); t.crisis = null; t.crisisLast = null; delete t.crisisCalm;
+    step(t, 12);
+    assert.ok(t.crisis && t.crisis.stage === 'omen', '町ができたあとは来うる');
+    const v = view(t).crisis;
     assert.ok(['sun', 'asteroid', 'core', 'hot', 'ice'].includes(v.kind) && v.progress >= 0 && v.progress <= 1);
     for (const k of ['sky', 'quake', 'sea', 'sun', 'air', 'cold', 'heat', 'rock']) assert.ok(v.signs[k] >= 0 && v.signs[k] <= 1, k);
   });

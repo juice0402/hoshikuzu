@@ -9,24 +9,35 @@
 //   漢字はフォントにある物だけ（TALK_KANJI＝tools/font_subset.py の TALK・ほかは KANJI・SHARE・INFO）
 import { eventIcon } from './ui.js';
 import { causeOf, eraOf } from './land/life.js';
+import { ACT_COL } from './land/touch.js';
 import { INFO_KANJI } from './creature-info.js';
 
 export const TALK_KANJI = '時季節新育繁探求子';
 export const ACTN = { nurture: '育む', spread: '広げる', wisdom: '知恵', prosper: '繁栄', explore: '探求', warm: '温める', cool: '冷やす', rain: '雨', mutate: 'ゆらぎ' };
 export const TALK_GAP = 90e3, SAME_GAP = 300e3, ERA_GAP = 20e3, TALK_MS = 7000; // つながりは90秒に1回まで・同じ話は5分あける
 
-// 留守のまえとあとの様子（数だけ・数字は言わない）
+// 新しいできごとの見分け（12/9 夕）：しくみの history は 80 件をこえると古い物から消えて、長さが変わらない（町のある星はいつも 80）。
+//   長さではなく「最後に見たできごと」（時刻・種類・相手）を覚えて、そのあとの物を新しいとする（見つからない時は時刻で）
+const sigOf = (e) => (e ? `${e.t}|${e.type}|${e.target}|${e.tags?.kind ?? ''}|${e.tags?.stage ?? ''}` : '');
+export const histMark = (H) => ({ n: H.length, t: H.length ? H[H.length - 1].t ?? 0 : -Infinity, sig: sigOf(H[H.length - 1]) });
+export function freshSince(H, m) {
+  if (!m || !H.length) return [];
+  if (H.length === m.n && sigOf(H[H.length - 1]) === m.sig) return []; // ふだん（何もない こま）はここで終わり
+  for (let i = H.length - 1; i >= 0; i--) if (sigOf(H[i]) === m.sig) return H.slice(i + 1);
+  return H.filter((e) => (e.t ?? 0) > m.t);
+}
+// 留守のまえとあとの様子（数だけ・数字は言わない）。mk＝その時の最後のできごと（防いだ・もどった は、そのあとの物を数える）
 export function snapOf(v) {
   const H = v.history || [], n = (t) => H.reduce((a, e) => a + (e.type === t), 0);
   return { tick: v.tick, lin: (v.lineages || []).length, civ: (v.civs || []).filter((c) => c.state === 'alive').length, ext: v.extinctCount || 0, tech: Math.max(0, ...(v.civs || []).map((c) => c.techLevel || 0)), hist: H.length,
-    cycle: v.cycle || 0, crisis: v.crisis?.kind || null, avert: n('avert'), back: n('return') };
+    cycle: v.cycle || 0, crisis: v.crisis?.kind || null, avert: n('avert'), back: n('return'), mk: histMark(H) };
 }
 // おかえり（1〜3行）
 export function welcomeLines(a, b, awayMs, yearMs = 20 * 60e3) {
   const out = [];
   if ((b.cycle || 0) > (a.cycle || 0)) { out.push(b.planet ? '星が くだけて、あたらしい 星に なったよ' : '星が くだけて、星屑に もどったよ'); if ((b.back || 0) > (a.back || 0)) out.push('前の星の 子も 生きのびてたよ'); return out.slice(0, 3); }
   if ((b.avert || 0) > (a.avert || 0)) out.push('あぶない ときを、町の 知恵で のりこえたよ');
-  else if (b.crisis && !a.crisis) out.push(CRISIS_SAY[b.crisis][0]);
+  else if (b.crisis && !a.crisis && CRISIS_SAY[b.crisis]) out.push(CRISIS_SAY[b.crisis][0]);
   if (a.lin === 0 && b.lin > 0) out.push('はじめての 命が うまれたよ');
   else if (b.lin > a.lin) out.push('あたらしい 命が ふえたよ');
   if (a.civ === 0 && b.civ > 0) out.push('町が できたよ');
@@ -102,10 +113,10 @@ const KEY = new Set(['crisis', 'avert', 'collapse', 'reborn', 'return']); // 星
 export function timeline(v, max = 16) {
   const ms = Array.isArray(v.milestones) && v.milestones.length ? v.milestones : null, cur = v.cycle || 0;
   let src;
-  if (ms) src = ms.map((m) => ({ type: m.type, t: m.tick ?? m.t ?? 0, cycle: m.cycle ?? 0, tags: m.tags || {}, text: m.text }));
+  if (ms) src = ms.map((m) => ({ type: m.type, t: m.tick ?? m.t ?? 0, cycle: m.cycle ?? 0, tags: m.tags || {}, text: m.text, cause: m.cause }));
   else { // 前の版：history から（回は「生まれかわった」のできごとで数える）
     const H = v.history || [], nR = H.filter((e) => e.type === 'reborn').length; let cy = cur - nR;
-    src = H.map((e) => { if (e.type === 'reborn') cy++; return { type: e.type, t: e.t, cycle: cy, tags: e.tags || {} }; });
+    src = H.map((e) => { if (e.type === 'reborn') cy++; return { type: e.type, t: e.t, cycle: cy, tags: e.tags || {}, cause: e.cause }; });
   }
   const lineOf = (e) => { const f = TL[e.type], s = f ? f(e.tags) : e.text && fontOK(e.text) ? e.text : null; return s ? (e.tags.more ? 'なんども ' : '') + s : null; }; // くり返しは「なんども」を前に（全角のかっこはフォントにない）
   const all = src.filter((e) => lineOf(e)), now = v.tick ?? 0, here = all.filter((e) => e.cycle === cur), t0 = here.length ? here[0].t : now, span = Math.max(1, now - t0);
@@ -122,7 +133,8 @@ export function timeline(v, max = 16) {
     if (last && last.cycle !== e.cycle) out.push({ sep: true, icon: 'star', text: '', when: '' }); // 星の回の区切り（線と小さな星）
     else if (last && !last.sep && last.text === text) { last.when = when; continue; } // 同じできごとがつづく時は1行に
     const firstCiv = e.type === 'civ' && !civ.has(e.cycle); if (firstCiv) civ.add(e.cycle);
-    out.push({ type: e.type, cycle: e.cycle, icon: e.type === 'crisis' ? CRI[e.tags.kind] || 'impact' : eventIcon(e) || TLI[e.type] || 'planet', text: firstCiv ? 'はじめての 町が できた' : text, when });
+    const act = causeOf(e)?.act, col = act && ACTN[act] && ACT_COL[act]; // きっかけ（押した操作）があれば、その操作の絵と色の光を行のおわりに（12/9 夕・窓の光・AIのことばと同じ色）
+    out.push({ type: e.type, cycle: e.cycle, icon: e.type === 'crisis' ? CRI[e.tags.kind] || 'impact' : eventIcon(e) || TLI[e.type] || 'planet', text: firstCiv ? 'はじめての 町が できた' : text, when, ...(col ? { act, col: col.join(',') } : {}) });
   }
   while (out.length > max) { // 多い時は、いちばん行の多い星の回の、古い ふつうの できごとから はぶく（区切り・大事なできごと・いちばん最初は残す）
     let c = 0; const by = new Map();
@@ -143,13 +155,15 @@ export const fontOK = (s) => { for (const ch of s) if (!KANA_OK.test(ch) && !FON
 //   inWindow：部屋から窓を見ているか（宇宙では「ここを はなれるよ」「また 星を つくろう」だけ・もどりの話は降りてから）
 const HELLO_WAIT = 60e3;
 export function makeAssistant(holo, clock = () => performance.now()) {
-  let era = null, seen = -1, lastTalk = -1e12, lastEra = -1e12, cycle = null, wreck = null, later = [], hello = null; // hello：生き物を見ている間に待たせた おかえり
+  let seenEv = null; // 歴史に残らない 小さなできごと（枝分かれなど・v.events）の最後に見た物（12/9 夜：ゆらぎ の つながりが言えなかった）
+  let era = null, seen = null, lastTalk = -1e12, lastEra = -1e12, cycle = null, wreck = null, later = [], hello = null; // seen：最後に見たできごと（histMark）・hello：生き物を見ている間に待たせた おかえり
   const said = new Map();
   const say = (title, lines, now) => { if (holo.busy) return false; holo.talk(title, lines, TALK_MS); lastTalk = now; return true; };
   return {
     tick(v, quiet = false, inWindow = true) {
       const now = clock(), e = eraOf(v), H = v.history || [], cy = v.cycle || 0, wr = !!v.wreck;
-      if (seen < 0 || quiet) { seen = H.length; era = e; cycle = cy; wreck = wr; later = []; return; } // 開いた時・早回しの間は話さない（あとで おかえり）
+      const E = v.events || [];
+      if (!seen || quiet) { seen = histMark(H); seenEv = histMark(E); era = e; cycle = cy; wreck = wr; later = []; return; } // 開いた時・早回しの間は話さない（あとで おかえり）
       if (cy !== cycle || v.planet?.shatter || wr) era = e; // くだける・生まれかわりの間は、時代のかわり目は言わない
       if (wr && !wreck && say('', DUST_SAY, now)) lastTalk = now; // 星屑にもどった
       cycle = cy; wreck = wr;
@@ -157,8 +171,9 @@ export function makeAssistant(holo, clock = () => performance.now()) {
       if (hello && inWindow && !holo.busy) { holo.talk('おかえり', hello.lines, TALK_MS + 2000); hello = null; lastTalk = now; return; }
       if (inWindow && later.length && !holo.busy && now - lastTalk > TALK_MS + 800) { say('', later.shift(), now); return; } // 待っていた話（前の話が消えてから）
       if (e !== era) { const line = eraLine(era, e); era = e; if (line && now - lastEra > ERA_GAP && say('', [line], now)) lastEra = now; }
-      if (H.length > seen) {
-        const fresh = H.slice(seen); seen = H.length;
+      const fresh = freshSince(H, seen); seen = histMark(H);
+      const small = freshSince(E, seenEv).filter((ev) => !ev.major && ev.cause); seenEv = histMark(E); // 押した操作がきっかけの 小さなできごと（つながりの話だけに使う）
+      if (fresh.length || small.length) {
         let spoke = false;
         for (const ev of fresh) { // 危機の話は かならず（同じ話は1回・もどりと遺跡は窓で見ている時に）
           const cl = crisisLines(ev); if (!cl) continue;
@@ -167,16 +182,19 @@ export function makeAssistant(holo, clock = () => performance.now()) {
           if (!spoke && now - lastTalk > 2500 && say('', cl, now)) spoke = true; else if (later.length < 3) later.push(cl);
         }
         if (fresh.some((ev) => crisisLines(ev))) return;
-        for (const ev of fresh.reverse()) { // 新しい物から1つだけ
+        for (const ev of [...small, ...fresh].sort((x, y) => (y.t ?? 0) - (x.t ?? 0))) { // 新しい物から1つだけ（大きなできごとと小さなできごとをまぜて）
           const line = connectLine(ev), key = `${causeOf(ev)?.act}:${ev.type}`;
           if (!line || now - lastTalk < TALK_GAP || now - (said.get(key) ?? -1e12) < SAME_GAP) continue;
           if (say('', [line], now)) said.set(key, now);
           break;
         }
-      } else if (H.length < seen) seen = H.length;
+      }
     },
     welcome(a, b, awayMs) { // 生き物や年表を見ている時は、閉じてから（12/9 早回しの間にさわった生き物が おかえりで消えていた）
-      const now = clock(), lines = welcomeLines(a, b, awayMs); era = eraOf(b); seen = (b.history || []).length;
+      // b は窓の view（main.js）→ 留守のまえと同じ形（snapOf）にしてくらべる（12/9 夕：view のままだと 命・町の数が読めず、危機の最中は止まっていた）
+      const now = clock(), H = b.history || [], sb = { ...snapOf(b), planet: b.planet ?? null };
+      if (a.mk) { const fr = freshSince(H, a.mk); sb.avert = (a.avert || 0) + fr.filter((ev) => ev.type === 'avert').length; sb.back = (a.back || 0) + fr.filter((ev) => ev.type === 'return').length; } // 80件で古い物が消えても数えられるように
+      const lines = welcomeLines(a, sb, awayMs); era = eraOf(b); seen = histMark(H); seenEv = histMark(b.events || []);
       if (holo.busy) { hello = { lines, at: now }; return; }
       holo.talk('おかえり', lines, TALK_MS + 2000); lastTalk = now;
     },

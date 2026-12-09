@@ -16,7 +16,7 @@ import { pickCreature, focus } from '../src/view/land/things.js';
 import { creatureInfo } from '../src/view/creature-info.js';
 import { makeHolo } from '../src/view/holo.js';
 import { setLifeDebug, setContractDebug, eraOf, costsOf } from '../src/view/land/life.js';
-import { makeAssistant, snapOf } from '../src/view/assistant.js';
+import { makeAssistant, snapOf, histMark, freshSince } from '../src/view/assistant.js';
 import { windowButtons, makeSky, syncMode } from '../src/view/buttons.js';
 
 const SAVE_KEY = 'hoshikuzu.v1';
@@ -99,7 +99,7 @@ function burst(n) {
 let firstPick = s.firstPick || null;
 const pick = (choice) => {
   if (!act(s, 'pick', choice)) return;
-  if (!firstPick) { firstPick = choice; burst(10); } else { firstPick = null; formAt = performance.now(); }
+  if (!firstPick && !s.firstPick) { firstPick = choice; burst(10); } else { firstPick = null; formAt = performance.now(); } // s.firstPick：1つめを押してすぐ読みなおした時も、次は2つめ（12/9 夕）
   save();
 };
 const ACTIONS = {
@@ -152,7 +152,7 @@ function buttons(v) {
     want.push(['gather', 0, 1]);
     ['comet', 'impact', 'tilt', 'volcano'].forEach((k, i) => { if (spiceOpen(s, k)) want.push([k, i + 1, canAct(s, k) ? 1 : charge(k)]); });
   } else if (!v.planet && v.canForm) {
-    (firstPick ? ['mystic2', 'ice2', 'rock2'] : ['mystic', 'ice', 'rock']).forEach((k, i) => want.push([k, i, 1]));
+    (firstPick || v.firstPick ? ['mystic2', 'ice2', 'rock2'] : ['mystic', 'ice', 'rock']).forEach((k, i) => want.push([k, i, 1])); // しくみの1つめ（読みなおした時・2つめを押してから星ができるまで）も見る
   } else {
     let i = 0;
     if (v.planet) want.push(['down', i++, 1]);
@@ -262,11 +262,11 @@ drawIcon($('send').querySelector('canvas'), 'send');
 
 // ---- できごとの知らせ（歴史に残るものを、絵だけの札で）----
 const toast = makeToast($('toast'));
-let seenHistory = s.history.length;
+// history は 80 件で長さが止まる（町のある星）ので、最後に見たできごとで新しい物を見分ける（assistant.js の histMark・freshSince）
+let seenHistory = histMark(s.history);
 function news(v) {
-  if (v.history.length === seenHistory) return;
-  const fresh = v.history.slice(seenHistory);
-  seenHistory = v.history.length;
+  const fresh = freshSince(v.history, seenHistory);
+  seenHistory = histMark(v.history);
   for (const ev of fresh.slice(-2)) { const icon = eventIcon(ev); if (icon) toast(icon); }
 }
 
@@ -467,8 +467,9 @@ const debugApi = {
   jumpTo(next, sc) {
     dbg.scene = true;
     s = next; mode = sc.mode; revealed = sc.revealed ?? true; revealAt = 0; job = null; formAt = 0; sp = null; tiltShown = null;
-    firstPick = s.firstPick || null; seenHistory = s.history.length; parts.length = 0;
-    debugTime = sc.time; debugSeason = sc.season; debugYear = sc.year; setLifeDebug(sc.life, sc); setContractDebug(sc); sky.set(!!sc.sky, sc.sky ? Infinity : 0); // 場面の tilt・ecc・peri・lat（しくみの値がまだ無い所の確かめ用） for (const k of Object.keys(pressed)) delete pressed[k]; for (const k of Object.keys(hits)) hits[k] = [];
+    firstPick = s.firstPick || null; seenHistory = histMark(s.history); parts.length = 0;
+    debugTime = sc.time; debugSeason = sc.season; debugYear = sc.year; setLifeDebug(sc.life, sc); setContractDebug(sc); sky.set(!!sc.sky, sc.sky ? Infinity : 0); // 場面の tilt・ecc・peri・lat（しくみの値がまだ無い所の確かめ用）
+    for (const k of Object.keys(pressed)) delete pressed[k]; for (const k of Object.keys(hits)) hits[k] = []; // 前の場面の手ごたえを消す（12/9 夕：上の行のコメントの中に入っていて動いていなかった）
     if (sc.wx) pressed[sc.wx] = Date.now() - 1500;
     last = Date.now() - (sc.away || 0); prev = performance.now();
     if (sc.away) resume();

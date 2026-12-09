@@ -48,16 +48,19 @@ export function eraOf(s) {
 // 時代ごとの操作（ルール版9）：育む・広げる＝命の時代／知恵・繁栄・探求＝文明の時代（空＝温める・冷やす・雨 はどの時代でも）
 export const ERA_ACTS = { nurture: 'life', spread: 'life', wisdom: 'civ', prosper: 'civ', explore: 'civ' };
 export const NEW_ACTS = Object.keys(ERA_ACTS);
+// 12/9：同じ tick にもう押して、まだ払っていない星屑（足りない2回めを「押せた」にしない＝押したのに何も起きない、をなくす）
+function owed(s) { let a = 0; for (const q of s.queue || []) if (q.type !== 'gather' && q.type !== 'collector') a += COEF.costs[q.type] || 0; return a; }
 export function canAct(s, type) {
   if (type === 'gather') return true;
   if (s.planet?.shatter && type !== 'collector') return false; // 星がくだけている間は、集めるだけ
-  if (ERA_ACTS[type]) return !!s.planet && eraOf(s) === ERA_ACTS[type] && s.stardust >= COEF.costs[type];
-  if (type === 'collector') return s.stardust >= collectorCost(s);
+  const dust = s.stardust - owed(s);
+  if (ERA_ACTS[type]) return !!s.planet && eraOf(s) === ERA_ACTS[type] && dust >= COEF.costs[type];
+  if (type === 'collector') return dust >= collectorCost(s);
   if (type === 'form' || type === 'pick') return !s.planet && s.totalGathered >= COEF.formAt;
-  if (SPICES.includes(type)) return spiceOpen(s, type) && s.stardust >= COEF.costs[type];
+  if (SPICES.includes(type)) return spiceOpen(s, type) && dust >= COEF.costs[type];
   if (isForming(s)) return false; // 生まれかけの間は、ほかの操作はまだ
-  if (type === 'mutate') return !!s.planet && s.lineages.some((L) => !L.extinct) && s.stardust >= COEF.costs.mutate;
-  if (['warm', 'cool', 'rain', 'enrich'].includes(type)) return !!s.planet && s.stardust >= COEF.costs[type];
+  if (type === 'mutate') return !!s.planet && s.lineages.some((L) => !L.extinct) && dust >= COEF.costs.mutate;
+  if (['warm', 'cool', 'rain', 'enrich'].includes(type)) return !!s.planet && dust >= COEF.costs[type];
   return false;
 }
 export function act(s, type, arg = null) {
@@ -504,7 +507,9 @@ export function step(s, k = 1) {
   d = derive(p);
   const SEA = seasonMap(p, d); // ルール版8：地域ごとの季節の形（緯度は景色の地図から）・冬と乾季のきびしさ（nature.js）
   if (Math.abs(p.temperature - s.tempMark) >= 12) { addEvent(s, 'climate', 'p0', { dir: Math.sign(p.temperature - s.tempMark), temp: Math.round(p.temperature) }, true); s.tempMark = p.temperature; }
-  if (hadO2 < 0.12 && d.o2ratio >= 0.12) addEvent(s, 'oxygen', 'p0', {}, true);
+  // ルール版10：酸素のできごとは、一度 o2Rearm より少なくなってから（はじめは そのまま）また 0.12 をこえた時だけ（しきいのまわりのゆれで、60時間に100回も歴史に出ていた）
+  if (d.o2ratio < COEF.o2Rearm) p.o2Low = true;
+  if (hadO2 < 0.12 && d.o2ratio >= 0.12 && p.o2Low !== false) { addEvent(s, 'oxygen', 'p0', {}, true); p.o2Low = false; }
 
   // 4〜5. 植物と個体群（ルール版6：まとめて進める時も、1 tick ずつ小さく積む＝通常と放置で同じ法則。
   //   ちがうのは「関係（かる・押し合う・共生）と合いかたを k tick のあいだ同じとみなす」ことだけ。k=1 は1回だけ回る）
@@ -865,6 +870,8 @@ function collapse(s, p) {
   s.lineages = [];
   addEvent(s, 'collapse', 'p0', { kind, cycle: s.cycle || 0, name: p.name, saved: ark.length }, true);
   s.crisis = null; s.crisisLast = null; s.cycleCiv = null;
+  s.marks = []; // ルール版10：しるしはその星の物（くだけた星で押した繁栄・育む が、次の星の町や命のもどりに効いて cause もついていた）
+  for (const c of s.civs) s.knowTop = Math.max(s.knowTop || 0, c.knowledge || 0); // ルール版10：次の星の町が受けつぐ知識の上限（くだけた星の いちばん物知りだった町まで）
   s.civs = []; s.civProgress = {}; s.civMet = {}; s.civBoost = {};
   p.shatter = { start: s.tick, until: s.tick + COEF.shatterTicks, kind };
   s.phase = 'shatter';
@@ -960,10 +967,12 @@ export function catchUp(s, elapsedMs, tickMs) { const job = beginCatchUp(s, elap
 export function replay(seed, log, ticks) {
   const s = createUniverse(seed);
   let i = 0;
+  // 12/9：留守のまとめの途中で押した操作（早回しの間も画面はさわれる）は、その時のまとめの歩の前に入れる（前は まとめを先に全部進めてから入れていて、同じにもどらなかった）
+  const during = () => { while (i < log.length && log[i].t <= s.tick && log[i].type !== 'idle') { const e = log[i++]; act(s, e.type, e.arg); } };
   while (s.tick < ticks) {
     while (i < log.length && log[i].t <= s.tick) {
       const e = log[i++];
-      if (e.type === 'idle') { for (let j = 0; j < e.arg; j++) step(s, COEF.coarse); } else act(s, e.type, e.arg);
+      if (e.type === 'idle') { for (let j = 0; j < e.arg; j++) { during(); step(s, COEF.coarse); } } else act(s, e.type, e.arg);
     }
     if (s.tick < ticks) step(s);
   }

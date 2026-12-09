@@ -237,6 +237,7 @@ export function crisisStep(s, p, k, per, marks) {
     if (p.crisisHeat) p.crisisHeat = Math.abs(p.crisisHeat) < 0.05 ? 0 : r3(p.crisisHeat * (1 - per(0.002))); // 防いだあとは、ゆっくりもとにもどる
     if (p.sunBoost) p.sunBoost = p.sunBoost < 0.001 ? 0 : r6(p.sunBoost * (1 - per(0.002)));
     if (s.cycleCiv == null) return null; // その回に町ができるまでは来ない
+    if (!s.civs.some((o) => o.state === 'alive')) return null; // ルール版10：生きている町がない時は来ない（知恵・探求で防げないまま くだけていた）
     if (s.crisisCalm != null) { if (s.tick < s.crisisCalm) return null; delete s.crisisCalm; } // 前のセーブを移しかえてしばらくは来ない
     const since = s.tick - Math.max(s.cycleCiv, s.crisisLast ?? -Infinity), lum = Math.abs(p.luminosity / (p.lum0 || p.luminosity) - 1 - (p.sunBoost || 0)) / COEF.starSwing;
     const h = COEF.crisisRate * clamp(since / COEF.crisisRamp, 0.2, 3) * (1 + 1.5 * p.pollution) * (1 + 0.5 * lum) * (1 + 2 * Math.max(0, 0.3 - p.internalHeat));
@@ -246,12 +247,15 @@ export function crisisStep(s, p, k, per, marks) {
     c = s.crisis = { kind, stage: 'omen', start: s.tick, peakAt: s.tick + omen, end: s.tick + omen + peak, defense: 0 };
     addEvent(s, 'crisis', 'p0', { kind, stage: 'omen' }, true);
   }
+  // ルール版10：危機の途中で町がぜんぶ ほろびたら、町がまた できるまで 危機は止まって待つ（予兆と山場の時計を進めない・星の芯の危機の空気もへらない）
+  const wait = !s.civs.some((o) => o.state === 'alive');
+  if (wait) { c.start += k; c.peakAt += k; c.end += k; }
   if (c.stage === 'omen' && s.tick >= c.peakAt) { c.stage = 'peak'; addEvent(s, 'crisis', 'p0', { kind: c.kind, stage: 'peak' }, true); }
   // 星の様子が変わる（予兆は小さく・山場で強く）
   const prog = crisisProgress(c, s.tick), sev = c.stage === 'omen' ? 0.15 * prog : 0.15 + 0.85 * prog;
   p.sunBoost = c.kind === 'sun' ? r6(0.14 * sev) : p.sunBoost || 0;
   p.crisisHeat = c.kind === 'hot' ? r3(45 * sev) : c.kind === 'ice' ? r3(-45 * sev) : c.kind === 'core' ? r3(-12 * sev) : p.crisisHeat || 0;
-  if (c.kind === 'core' && c.stage === 'peak') { const f = per(0.0008 * sev); p.nitrogen = r6(p.nitrogen * (1 - f)); p.water = r6(p.water * (1 - f)); p.magnetic = r3(Math.max(0.02, (p.magnetic ?? 0.5) * (1 - per(0.0003)))); }
+  if (c.kind === 'core' && c.stage === 'peak' && !wait) { const f = per(0.0008 * sev); p.nitrogen = r6(p.nitrogen * (1 - f)); p.water = r6(p.water * (1 - f)); p.magnetic = r3(Math.max(0.02, (p.magnetic ?? 0.5) * (1 - per(0.0003)))); }
   // 守り
   const fns = CRISIS[c.kind], mem = (s.memory || {})[c.kind] || {};
   let score = 0;

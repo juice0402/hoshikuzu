@@ -229,6 +229,7 @@
   #holo.log .hl { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none; }
   #holo.log .hl li { display: flex; align-items: center; gap: 8px; padding-left: 0; white-space: normal; line-height: 1.35; margin: 4px 0; }
   #holo.log .hl canvas { width: 24px; height: 24px; image-rendering: pixelated; flex: none; }
+  #holo.log .hl canvas.cause { width: 16px; height: 16px; filter: drop-shadow(0 0 3px rgb(var(--cc))) drop-shadow(0 0 1px rgb(var(--cc))); } /* きっかけの操作の絵と色の光（年表の行のおわり） */
   #holo.log .hl i { flex: none; width: 5.8em; white-space: nowrap; font-style: normal; font-size: 11px; opacity: .72; }
   #holo.log .hl span { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; }
   #holo.log .beam { flex: 1 1 auto; min-height: 8px; }

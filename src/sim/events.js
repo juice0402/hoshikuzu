@@ -3,13 +3,16 @@ const KEEP = 150, KEEP_MAJOR = 80;
 
 // ルール版9：あとから来る効き目。押した操作は「しるし」s.marks（act・tick・until・power）になり、しばらく効く。
 //   そのあいだに起きた関係のあるできごとには cause（いちばん新しい、関係のある しるし）をつける＝決まった規則で、運ではない
+//   12/9 ゲームのデバッグ：効き目の道がない組はつけない（枝分かれ←広げる・町←知恵・命のもどり←育む は、しくみの中でつながっていなかった）
 export const CAUSE_OF = {
-  speciation: ['mutate', 'nurture', 'spread'], fusion: ['mutate', 'nurture'], takeover: ['mutate'], radiation: ['mutate', 'nurture'],
-  land: ['nurture', 'spread'], rescue: ['nurture', 'spread'], return: ['nurture'],
-  civ: ['prosper', 'wisdom', 'nurture'], tech: ['wisdom', 'explore'], invent: ['wisdom'], fuseTech: ['wisdom', 'explore'],
+  speciation: ['mutate', 'nurture'], fusion: ['mutate', 'nurture'], takeover: ['mutate'], radiation: ['mutate', 'nurture'],
+  land: ['nurture', 'spread'], rescue: ['nurture', 'spread'],
+  civ: ['prosper', 'nurture'], tech: ['wisdom', 'explore'], invent: ['wisdom'], fuseTech: ['wisdom', 'explore'],
   rediscover: ['explore', 'wisdom'], contact: ['explore'], trade: ['explore'], migrate: ['explore', 'spread'], float: ['wisdom', 'prosper'],
   avert: ['wisdom', 'explore'], climate: ['warm', 'cool'], oxygen: ['nurture', 'rain'],
 };
+// 向きのあるできごと：あたたかくなった時は「温める」だけ・ひえた時は「冷やす」だけ（前は向きが逆のしるしもついた）
+const CAUSE_DIR = { climate: (g) => (g.dir > 0 ? ['warm'] : ['cool']) };
 // しるしの今の強さ（押した時の強さから、終わりへ向けてまっすぐ弱くなる）
 export const markPower = (m, t) => (t < m.tick || t >= m.until ? 0 : (m.power * (m.until - t)) / Math.max(1, m.until - m.tick));
 // 操作ごとの今の効き目（いくつ重なっても 1 まで：1−Π(1−強さ)）
@@ -18,8 +21,8 @@ export function markOf(s, act) {
   for (const m of s.marks || []) if (m.act === act) q *= 1 - Math.min(1, markPower(m, s.tick));
   return 1 - q;
 }
-function causeFor(s, type) {
-  const acts = CAUSE_OF[type];
+function causeFor(s, type, tags = {}) {
+  const acts = CAUSE_DIR[type] ? CAUSE_DIR[type](tags || {}) : CAUSE_OF[type];
   if (!acts || !s.marks?.length) return null;
   let best = null;
   for (const m of s.marks) if (acts.includes(m.act) && markPower(m, s.tick) > 0 && (!best || m.tick > best.tick)) best = m;
@@ -28,7 +31,7 @@ function causeFor(s, type) {
 
 export function addEvent(s, type, target, tags = {}, major = false) {
   const ev = { t: s.tick, type, target, tags, major };
-  const cause = causeFor(s, type);
+  const cause = causeFor(s, type, tags);
   if (cause) ev.cause = cause;
   s.events.push(ev);
   if (s.events.length > KEEP) s.events.splice(0, s.events.length - KEEP);

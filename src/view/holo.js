@@ -41,7 +41,12 @@ export function makeHolo(el) {
         cv.width = cv.height = 16; drawIcon(cv, it.icon);
         if (it.sep) { li.className = 'sep'; li.append(cv); return li; } // 星の回の区切り：線と小さな星（数字なし）
         w.textContent = it.when; t.textContent = it.text;
-        li.append(cv, w, t); return li;
+        li.append(cv, w, t);
+        if (it.act) { // きっかけの操作：ボタンと同じ絵を、その操作の色の光で（あの時 押した物とつなげる）
+          const c2 = document.createElement('canvas'); c2.width = c2.height = 16; c2.className = 'cause'; drawIcon(c2, it.act);
+          c2.style.setProperty('--cc', it.col); li.append(c2);
+        }
+        return li;
       }));
       open('log');
       for (const sp of list.querySelectorAll('li > span')) fit(sp, 14, 10); // 長い行は1行のまま字を小さく（生き物のホログラムと同じ）
