@@ -24,8 +24,8 @@ import { causeColor } from './touch.js';
 const cache = new Map();
 // 開いたあと、はじめて描く絵（植物・生き物・建物・跡・季節の形）は1こま ms までにして、こえたら ART_WAIT を投げてそのこまは あきらめる（scene.js が窓をうすく暗いままにして次のこまで続きから・12/9 夜）
 export const ART_WAIT = Symbol('art-wait');
-export const artGate = { on: false, t0: 0, ms: 7 };
-const gateCheck = () => { if (artGate.on && performance.now() - artGate.t0 > artGate.ms) throw ART_WAIT; };
+export const artGate = { on: false, t0: 0, ms: 7, inside: false }; // inside：scene.js の thingsGated の中だけ止める（12/9：地形の作りなおし〈warmThings〉の中で投げて、こまがエラーで止まっていた）
+const gateCheck = () => { if (artGate.on && artGate.inside && performance.now() - artGate.t0 > artGate.ms) throw ART_WAIT; };
 const memo = (k, f) => { if (!cache.has(k)) { gateCheck(); if (cache.size > 1400) { cache.clear(); memoClears++; } cache.set(k, f()); } return cache.get(k); };
 let memoClears = 0;
 export const debugMemo = () => ({ size: cache.size, clears: memoClears });
@@ -303,9 +303,10 @@ function blit(b, img, pal, x, y, flip, L, rim, waterY = Infinity, wcol = null, f
 // えらんだ1体には、窓の中で水色のかぎ（ホログラムと同じ色）。focus は main.js が入れる（lid＝系統・wid＝その1体）
 const hits = [];
 export const focus = { lid: null, wid: null };
-export function pickCreature(x, y) {
+export function pickCreature(x, y, ok = null) { // ok(lid)：えらんでよい系統（いない系統＝ほろびた最後の1体・消えかけを とばす）
   let best = null, bd = Infinity;
   for (const s of hits) {
+    if (ok && !ok(s.lid)) continue;
     const k = inkBox(s.img, s.flip), x0 = s.sx + k.l, x1 = s.sx + k.r + 1, y0 = s.top + k.t, y1 = s.top + k.b + 1; // 絵のある所（四角の上は4〜6割が空・12/9）
     const sz = Math.max(x1 - x0, y1 - y0), pad = Math.max(4, sz * 0.35), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
     if (x < x0 - pad || x > x1 + pad || y < y0 - pad || y > y1 + pad) continue;
@@ -404,6 +405,7 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
   }
   lastSeen = t;
   for (const [k, w] of walkers) if (Math.abs(t - w.t) > 10) walkers.delete(k); // しばらく見えない1体はわすれる
+  { let j = 0; for (const it of list) if ((it.fade ?? 1) >= 0.04) list[j++] = it; list.length = j; } // ほとんど消えた物は描かない（12/9：早回しの間、消えかけの生き物が100体近く積もって重かった）
   list.sort((a, c) => a.y - c.y); // 奥から順に
   hits.length = 0;
   const wcol = model.water.col.map((c, j) => c * (L.amb[j] + L.key[j] * 0.6));

@@ -94,7 +94,7 @@ export function drawWindow(b, v, t, seed, opts = {}) {
   const k = `${gk}|${Math.floor(phase * 240)}|${Math.round(wx.over * 8)}|${Math.round(wx.heat * 4)}`;
   cur.L = L; cur.v = v; cur.k = k;
   if (first || litKey === '') { lightLand(geo, model, L, lit); litKey = k; debugScene.light++; }
-  if (job && job.kind === 'geo' && job.key !== gk) job = null; // 作っている間に設計図がまた変わった（もどった）
+  if (job && job.kind === 'geo' && job.key !== gk && gk === geo.key) job = null; // 作っている間に設計図が もとにもどった時だけ やめる（12/9：変わり続ける間〈早回し〉も、作りかけを仕上げてから次へ）
   if (!job && geo.key !== gk) {
     const key = gk;
     job = { kind: 'geo', key, it: geoJob(model, GW, b.H, SE, (g, l2, isl) => { if (g.W === GW && g.H === b.H) { geo = g; lit = l2; islands = isl; litKey = cur.k.startsWith(key) ? cur.k : ''; debugScene.geo++; } }) };
@@ -151,9 +151,10 @@ function bootWindow(b, v, t, model, GW, gk, SE, opts, now, seasonFx, CR, under, 
   let L = under ? seaLight(lightAt(model, sun, wx), model, seaIce) : lightAt(model, sun, wx);
   if (CR && !under) L = crisisLight(L, CR);
   cur.L = L; cur.v = v; cur.k = `${gk}|${Math.floor(phase * 240)}|${Math.round(wx.over * 8)}|${Math.round(wx.heat * 4)}`;
-  if (!boot || boot.gk !== gk || boot.H !== b.H) {
+  // 作りはじめたら、設計図が変わっても やりなおさない（12/9：留守の早回しの間は毎こま変わり、窓がずっと暗いままだった）。できたあとは下の仕事で今の形へ
+  if (!boot || boot.H !== b.H || boot.GW !== GW) {
     const key = gk, H = b.H;
-    boot = { gk, H, it: geoJob(model, GW, H, SE, (g, l2, isl) => { if (g.W === GW && g.H === H) { geo = g; lit = l2; islands = isl; litKey = cur.k.startsWith(key) ? cur.k : ''; debugScene.geo++; } }) };
+    boot = { gk, H, GW, it: geoJob(model, GW, H, SE, (g, l2, isl) => { if (g.W === GW && g.H === H) { geo = g; lit = l2; islands = isl; litKey = cur.k.startsWith(key) ? cur.k : ''; debugScene.geo++; } }) };
     job = null;
   }
   const t0 = performance.now();
@@ -178,7 +179,8 @@ function drawSeaRest(b, geo, vm, cam, model, v, L, sun, t, info, opts, now, SE) 
 function thingsGated(b, geo, vm, cam, model, v, L, sun, t, info) {
   if (!artGate.on) { drawThings(b, geo, vm, cam, model, v, L, sun, t, info); return false; }
   artGate.t0 = performance.now();
-  try { drawThings(b, geo, vm, cam, model, v, L, sun, t, info); artGate.on = false; return false; } catch (e) { if (e !== ART_WAIT) { artGate.on = false; throw e; } return true; }
+  artGate.inside = true;
+  try { drawThings(b, geo, vm, cam, model, v, L, sun, t, info); artGate.on = false; return false; } catch (e) { if (e !== ART_WAIT) { artGate.on = false; throw e; } return true; } finally { artGate.inside = false; }
 }
 function dimWindow(b, info) {
   const d = b.d, L = info.L, H = b.H, W = b.W;

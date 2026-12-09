@@ -196,8 +196,9 @@ let welcomeFrom = null; // 留守の前の様子（早回しが終わったら �
 $('proj').addEventListener('click', () => { if (holo.mode === 'log') holo.hide(); else { focus.lid = focus.wid = null; ai.timeline(view(s)); } });
 let winShift = [0, 0]; // 景色のずれ（地ゆれ・降りる途中・scene.js の info.shake と info.lift）
 function tapWindow(bx, by) {
-  const hit = bx >= 0 && by >= 0 && bx < L.win.w && by < L.win.h && !windowBooting() ? pickCreature(bx, by) : null; // 窓がうすく暗い間（絵づくり）は、前のこまの生き物を拾わない
-  const v = hit && view(s), l = v && v.lineages.find((o) => o.id === hit.lid);
+  const vv = view(s), ids = new Set(vv.lineages.map((o) => o.id)); // いない系統（早回しで消えかけ・ほろびた最後の1体）は とばして、近くの いる子を
+  const hit = bx >= 0 && by >= 0 && bx < L.win.w && by < L.win.h && !windowBooting() ? pickCreature(bx, by, (lid) => ids.has(lid)) : null; // 窓がうすく暗い間（絵づくり）は、前のこまの生き物を拾わない
+  const v = hit && vv, l = v && v.lineages.find((o) => o.id === hit.lid);
   if (!l) { focus.lid = focus.wid = null; if (holo.mode === 'info') holo.hide(); return; }
   focus.lid = hit.lid; focus.wid = hit.wid; holoUntil = performance.now() + 14000;
   holo.show(creatureInfo(l, v), l.id);
@@ -380,6 +381,7 @@ function frame(now) {
   const young = s.planet && s.planet.cooled !== false && s.tick - s.planet.formedAt < 600; // 生まれたての星は5倍速（最初の5分で命まで）。生まれかけ（約2分）はふつうの速さ
   acc += dt * (young ? 5 : 1);
   let n = 0;
+  const catching = !!job; // このこまは早回し（終わったこまも＝最後のひと進みで ほろびた系統を「最後の1体」にしない）
   if (job) { // 留守のあいだを、1こま 8ms まで少しずつ（窓の外が早回しで変わっていく）
     const t0 = performance.now();
     while (job && performance.now() - t0 < 8) if (advance(s, job, 6)) job = null;
@@ -397,7 +399,7 @@ function frame(now) {
   prepSpace(v, t); // 傾きがそろってから（宇宙の絵の材料は傾きで変わる）
   if (v.planet) firstPick = null;
   const inSpace = !(mode === 'window' && v.planet), st = inSpace ? spaceState(v) : null;
-  const info = inSpace ? drawSpace(v, t, st) : drawWindow(scene, v, t, s.seed, { phase: debugTime, season: debugSeason, year: debugYear, fx: pressed, lite, fast: Boolean(job), descend: descendAt ? Math.min(1, (now - descendAt) / DESCEND_MS) : 1 });
+  const info = inSpace ? drawSpace(v, t, st) : drawWindow(scene, v, t, s.seed, { phase: debugTime, season: debugSeason, year: debugYear, fx: pressed, lite, fast: catching, descend: descendAt ? Math.min(1, (now - descendAt) / DESCEND_MS) : 1 });
   mark('win');
   // 重ねる：部屋のうしろ（外の光の色）→ 窓の外 → 窓わく・つる（同じ色）→ 屋内灯（ドット絵は低い解像度で重ねてから整数倍）→ 光を足す → まわりを暗く
   scene.ctx.putImageData(scene.img, 0, 0);

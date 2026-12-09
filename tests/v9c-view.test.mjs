@@ -94,3 +94,16 @@ test('軽い時（lite）の光：押したことの光（6つめが 1）は残�
   assert.equal(out.filter((l) => l[5]).length, 6);
   assert.equal(liteLights(amb).length, 12, '押したことの光がない時は、まえと同じ12');
 });
+
+test('留守の早回しの間も、窓の地形は作りなおしが仕上がる（設計図が毎こま変わっても、作りかけを やめない）', async () => {
+  const W = await import('../src/sim/world.js'), { debugScene } = await import('../src/view/scene.js');
+  const s = grow('v6-2', { gather: 300, form: 'rock', ticks: 16000 }), b = box();
+  frames(b, view(s), s.seed, 3);
+  const job = W.beginCatchUp(s, 24 * 3600e3, 1000), g0 = debugScene.geo;
+  let t = last;
+  for (let f = 0; f < 160; f++) {
+    const t0 = performance.now(); while (performance.now() - t0 < 8) if (W.advance(s, job, 6)) break;
+    drawWindow(b, view(s), (t += 1 / 60), s.seed, { now: 1.7e12 + f * 16, phase: 0.4, fast: true });
+  }
+  assert.ok(debugScene.geo - g0 >= 2, `作りなおし ${debugScene.geo - g0} 回`);
+});
