@@ -441,7 +441,8 @@ function frame(now) {
 
 // 起動：保存した景色を先に出し、留守のあいだの時間はそのあとで進める（上限あり・時計の逆行は無視）
 requestAnimationFrame((now) => { prev = now; frame(now); setTimeout(resume, 50); });
-setInterval(save, 5000);
+setInterval(save, 15000); // 15秒ごと（12/9：セーブは 150〜300KB で、書くたびに小さな山。ほかのアプリへ行く時・閉じる時にも書く）
+addEventListener('pagehide', () => { if (!document.hidden) save(); });
 // ほかのアプリへ行って戻ったときも、留守のあいだを進める（開きなおさなくても世界が変わっている）
 // 長い留守はまとめて近似（src/sim/world.js の catchUpPlan・およそ1日まで）。進めるのは frame の中で少しずつ
 function resume() {
