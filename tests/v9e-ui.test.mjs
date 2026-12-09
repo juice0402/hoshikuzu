@@ -72,3 +72,19 @@ test('年表：きっかけのある節目は、その操作の絵と色（数�
   assert.equal(tl[0].act, undefined, 'きっかけのない行はそのまま');
   for (const x of tl) assert.ok(fontOK(`${x.when}${x.text}`) && !/[0-9０-９]/.test(`${x.when}${x.text}`));
 });
+
+test('AI：歴史に残らない小さなできごと（ゆらぎ の枝分かれ）も、つながりを言う', () => {
+  let now = 0;
+  const said = [], holo = { busy: false, talk: (title, lines) => said.push(lines.join('/')), timeline() {} };
+  const ai = makeAssistant(holo, () => now);
+  const H = [{ t: 0, type: 'planet', target: 'p0', major: true }], E = [];
+  for (let i = 0; i < 20; i++) E.push({ t: i, type: 'extinct', target: `L${i}`, major: false });
+  const v = () => ({ tick: 3000, lineages: [{}], civs: [], history: H.map((e) => ({ ...e })), events: E.slice(-20).map((e) => ({ ...e })) });
+  ai.tick(v()); now += 1000;
+  E.push({ t: 2990, type: 'speciation', target: 'L99', major: false }); ai.tick(v());
+  assert.equal(said.length, 0, 'きっかけのない枝分かれは言わない');
+  now += 1000; E.push({ t: 2995, type: 'speciation', target: 'L100', major: false, cause: { act: 'mutate', tick: 2980 } }); ai.tick(v());
+  assert.equal(said.length, 1); assert.equal(said[0], 'あの時の ゆらぎで、あたらしい 命が うまれたよ');
+  now += 1000; ai.tick(v());
+  assert.equal(said.length, 1, '同じできごとは2回言わない');
+});

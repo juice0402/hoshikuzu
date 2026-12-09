@@ -155,13 +155,15 @@ export const fontOK = (s) => { for (const ch of s) if (!KANA_OK.test(ch) && !FON
 //   inWindow：部屋から窓を見ているか（宇宙では「ここを はなれるよ」「また 星を つくろう」だけ・もどりの話は降りてから）
 const HELLO_WAIT = 60e3;
 export function makeAssistant(holo, clock = () => performance.now()) {
+  let seenEv = null; // 歴史に残らない 小さなできごと（枝分かれなど・v.events）の最後に見た物（12/9 夜：ゆらぎ の つながりが言えなかった）
   let era = null, seen = null, lastTalk = -1e12, lastEra = -1e12, cycle = null, wreck = null, later = [], hello = null; // seen：最後に見たできごと（histMark）・hello：生き物を見ている間に待たせた おかえり
   const said = new Map();
   const say = (title, lines, now) => { if (holo.busy) return false; holo.talk(title, lines, TALK_MS); lastTalk = now; return true; };
   return {
     tick(v, quiet = false, inWindow = true) {
       const now = clock(), e = eraOf(v), H = v.history || [], cy = v.cycle || 0, wr = !!v.wreck;
-      if (!seen || quiet) { seen = histMark(H); era = e; cycle = cy; wreck = wr; later = []; return; } // 開いた時・早回しの間は話さない（あとで おかえり）
+      const E = v.events || [];
+      if (!seen || quiet) { seen = histMark(H); seenEv = histMark(E); era = e; cycle = cy; wreck = wr; later = []; return; } // 開いた時・早回しの間は話さない（あとで おかえり）
       if (cy !== cycle || v.planet?.shatter || wr) era = e; // くだける・生まれかわりの間は、時代のかわり目は言わない
       if (wr && !wreck && say('', DUST_SAY, now)) lastTalk = now; // 星屑にもどった
       cycle = cy; wreck = wr;
@@ -170,7 +172,8 @@ export function makeAssistant(holo, clock = () => performance.now()) {
       if (inWindow && later.length && !holo.busy && now - lastTalk > TALK_MS + 800) { say('', later.shift(), now); return; } // 待っていた話（前の話が消えてから）
       if (e !== era) { const line = eraLine(era, e); era = e; if (line && now - lastEra > ERA_GAP && say('', [line], now)) lastEra = now; }
       const fresh = freshSince(H, seen); seen = histMark(H);
-      if (fresh.length) {
+      const small = freshSince(E, seenEv).filter((ev) => !ev.major && ev.cause); seenEv = histMark(E); // 押した操作がきっかけの 小さなできごと（つながりの話だけに使う）
+      if (fresh.length || small.length) {
         let spoke = false;
         for (const ev of fresh) { // 危機の話は かならず（同じ話は1回・もどりと遺跡は窓で見ている時に）
           const cl = crisisLines(ev); if (!cl) continue;
@@ -179,7 +182,7 @@ export function makeAssistant(holo, clock = () => performance.now()) {
           if (!spoke && now - lastTalk > 2500 && say('', cl, now)) spoke = true; else if (later.length < 3) later.push(cl);
         }
         if (fresh.some((ev) => crisisLines(ev))) return;
-        for (const ev of fresh.reverse()) { // 新しい物から1つだけ
+        for (const ev of [...small, ...fresh].sort((x, y) => (y.t ?? 0) - (x.t ?? 0))) { // 新しい物から1つだけ（大きなできごとと小さなできごとをまぜて）
           const line = connectLine(ev), key = `${causeOf(ev)?.act}:${ev.type}`;
           if (!line || now - lastTalk < TALK_GAP || now - (said.get(key) ?? -1e12) < SAME_GAP) continue;
           if (say('', [line], now)) said.set(key, now);
@@ -191,7 +194,7 @@ export function makeAssistant(holo, clock = () => performance.now()) {
       // b は窓の view（main.js）→ 留守のまえと同じ形（snapOf）にしてくらべる（12/9 夕：view のままだと 命・町の数が読めず、危機の最中は止まっていた）
       const now = clock(), H = b.history || [], sb = { ...snapOf(b), planet: b.planet ?? null };
       if (a.mk) { const fr = freshSince(H, a.mk); sb.avert = (a.avert || 0) + fr.filter((ev) => ev.type === 'avert').length; sb.back = (a.back || 0) + fr.filter((ev) => ev.type === 'return').length; } // 80件で古い物が消えても数えられるように
-      const lines = welcomeLines(a, sb, awayMs); era = eraOf(b); seen = histMark(H);
+      const lines = welcomeLines(a, sb, awayMs); era = eraOf(b); seen = histMark(H); seenEv = histMark(b.events || []);
       if (holo.busy) { hello = { lines, at: now }; return; }
       holo.talk('おかえり', lines, TALK_MS + 2000); lastTalk = now;
     },
