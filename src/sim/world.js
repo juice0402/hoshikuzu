@@ -871,6 +871,7 @@ function collapse(s, p) {
   addEvent(s, 'collapse', 'p0', { kind, cycle: s.cycle || 0, name: p.name, saved: ark.length }, true);
   s.crisis = null; s.crisisLast = null; s.cycleCiv = null;
   s.marks = []; // ルール版10：しるしはその星の物（くだけた星で押した繁栄・育む が、次の星の町や命のもどりに効いて cause もついていた）
+  for (const c of s.civs) s.knowTop = Math.max(s.knowTop || 0, c.knowledge || 0); // ルール版10：次の星の町が受けつぐ知識の上限（くだけた星の いちばん物知りだった町まで）
   s.civs = []; s.civProgress = {}; s.civMet = {}; s.civBoost = {};
   p.shatter = { start: s.tick, until: s.tick + COEF.shatterTicks, kind };
   s.phase = 'shatter';

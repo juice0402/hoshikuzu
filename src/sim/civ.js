@@ -170,7 +170,7 @@ export function compactRuins(s) {
   const ruins = s.civs.filter((c) => c.state === 'ruin');
   if (ruins.length <= COEF.maxRuins) return;
   const drop = new Set(ruins.slice(0, ruins.length - COEF.maxRuins).map((c) => c.id));
-  for (const c of s.civs) if (drop.has(c.id)) s.legacy = (s.legacy || 0) + c.knowledge * 0.2 * (1 - c.ruin);
+  for (const c of s.civs) if (drop.has(c.id)) { s.legacy = (s.legacy || 0) + c.knowledge * 0.2 * (1 - c.ruin); s.knowTop = Math.max(s.knowTop || 0, c.knowledge || 0); } // ルール版10：消える遺跡の知識も「いちばん物知り」に数える
   s.civs = s.civs.filter((c) => !drop.has(c.id));
 }
 
