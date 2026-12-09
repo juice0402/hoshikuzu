@@ -54,7 +54,8 @@ export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick
       addEvent(s, 'ruin', c.id, { lineage: c.lineageId, tech: c.techLevel }, true);
       continue;
     }
-    const g = L.genome, t = ctx.traits.get(L.id), home = homeOf(L);
+    // ルール版10：移住は、いちばん多い地域の数が今の町の地域の civMoveGap 倍をこえた時だけ（前はほぼ同じ数の2つの地域を数 tick ごとに行ったり来たりして、遠い時は毎回 知識が1割へっていた）
+    const g = L.genome, t = ctx.traits.get(L.id), top = homeOf(L), home = !c.home || top === c.home || (L.pops[top] || 0) > (L.pops[c.home] || 0) * COEF.civMoveGap ? top : c.home;
     if (c.home && home !== c.home) { // 移住（ルール版6）：系統のくらす場所が変わると、町もついていく。遠い移住（ちがう緯度・海と陸）は知識が少し失われる
       const far = (p.regions.find((x) => x.id === home)?.band !== p.regions.find((x) => x.id === c.home)?.band) || (p.regions.find((x) => x.id === home)?.ocean !== p.regions.find((x) => x.id === c.home)?.ocean);
       if (far) c.knowledge *= 0.9;
@@ -188,7 +189,11 @@ function foundCiv(s, L, t, d) {
     crystal: p.floatMineral * 2.5 + (rare === 'crystalForest' ? 3 : 0) + (rare === 'glowLake' ? 1.5 : 0), geo: p.internalHeat * 1.5 + (p.rugged || 0) + (hk === 'deep' ? 2 : 0), sun: d.light * 0.6 + g.photo * 1.5 + (rare === 'glowLake' ? 1 : 0),
   });
   if (rare === 'mushroomValley') energy = r.chance(0.6) ? 'bio' : energy; // キノコの谷：命の力
-  const legacy = (s.legacy || 0) * 0.5 + s.civs.filter((c) => c.state === 'ruin').reduce((a, c) => a + c.knowledge * 0.2 * (1 - c.ruin), 0);
+  // ルール版10：受けつぐ知識は、いちばん物知りだった町（今の町・遺跡・前に見た s.knowTop）より多くしない
+  //   （前は12の遺跡の2割ずつを足すので、町ができては ほろびるたびに ふくらみ、10時間で10倍ほど＝いつか Infinity になって危機を防げなくなった）
+  const top = s.civs.reduce((a, c) => Math.max(a, c.knowledge || 0), s.knowTop || 0);
+  s.knowTop = top;
+  const legacy = Math.min(top, (s.legacy || 0) * 0.5 + s.civs.filter((c) => c.state === 'ruin').reduce((a, c) => a + c.knowledge * 0.2 * (1 - c.ruin), 0));
   const c = {
     id: `C${n}`, lineageId: L.id, born: s.tick, ended: null, cultureSeed: `${s.seed}-C${n}`,
     material, hands, means, energy,
