@@ -22,3 +22,7 @@ export function windowButtons(v, { era, costs = v.costs || {}, can, charge, sky 
   if (sky) SKY_ACTS.forEach((k, i) => { if (has(k)) out.push([k, row + 1 + i, ok(k)]); });
   return out;
 }
+
+// くだける星（ルール版9 の2回め）：景色が下へ流れきったら宇宙へ。星がなくなったら宇宙（開いた時・早回しのあとも同じ・セーブの mode もそろえる）
+export const LIFT_AT = 0.9;
+export const syncMode = (mode, v) => (mode === 'window' && (!v.planet || (v.planet.shatter && v.planet.shatter.progress >= LIFT_AT)) ? 'space' : mode);

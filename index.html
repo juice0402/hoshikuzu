@@ -58,6 +58,8 @@
 <link rel="modulepreload" href="./src/view/land/events.js">
 <link rel="modulepreload" href="./src/view/room.js">
 <link rel="modulepreload" href="./src/view/forming.js">
+<link rel="modulepreload" href="./src/view/wreck.js">
+<link rel="modulepreload" href="./src/view/land/crisis.js">
 <link rel="modulepreload" href="./src/view/scene.js">
 <link rel="modulepreload" href="./src/view/land/model.js">
 <link rel="modulepreload" href="./src/view/land/water.js">
@@ -229,6 +231,8 @@
   #holo.log .hl canvas { width: 24px; height: 24px; image-rendering: pixelated; flex: none; }
   #holo.log .hl i { flex: none; width: 4.8em; font-style: normal; font-size: 11px; opacity: .72; }
   #holo.log .beam { min-height: 8px; }
+  #holo.log .hl li.sep { justify-content: center; margin: 7px 0; } #holo.log .hl li.sep::before, #holo.log .hl li.sep::after { content: ''; position: static; flex: 1 1 auto; height: 1px; background: rgba(170, 240, 255, .45); }
+  #holo.log .hl li.sep canvas { width: 16px; height: 16px; }
   /* 床の投影機（窓の時だけ・さわると年表） */
   #proj { position: fixed; left: calc(10px + min(300px, calc(100vw - 20px)) / 2 - 24px); bottom: calc(var(--dock-b) - 22px); width: 48px; height: 22px;
     border: 0; padding: 0; background: none; opacity: 0; pointer-events: none; transition: opacity .5s; -webkit-tap-highlight-color: transparent; }

@@ -97,6 +97,9 @@ export const ICONS = {
   float: ['...wwww...', '...wkkw...', '.nnnnnnnn.', 'eeeeeeeeee', '.eeeeeeee.', '..eeeeee..', '...eeee...', '....ee....', '..........', '..s....s..'],
   ruin: ['..G.......', '.GgG...G..', '.GgG..GgG.', '.GgG..GgG.', '.GgG..GgG.', '.GgG..GgG.', 'GGGGGGGGGG'],
   bubble: ['......bb..', '.....b..b.', '.....b..b.', '......bb..', '.bbb......', 'b...b.....', 'b...b..b..', 'b...b.b.b.', '.bbb...b..'],
+  // 12/9 夜（ルール版9 の2回め）：くだけた星（光るわれめ）・年表の星の回の区切り（小さな星）
+  crack: ['....BBBB....', '..BBnoBBBB..', '.BBBBoyBBBB.', 'BBBBoyBoBBB.', '..o..yo..BB.', '.BBBo.yoBB..', '....B..BB...'],
+  star: ['...y...', '...y...', '.yyyyy.', 'yyywyyy', '.yyyyy.', '..y.y..', '.y...y.'],
   // 横持ちのとき：縦にしてね（スマホの形）
   turn: ['.gggggggg.', 'gGGGGGGGGg', 'gGbbbbbbGg', 'gGbbbbbbGg', 'gGbbbbbbGg', 'gGbbbbbbGg', 'gGbbbbbbGg', 'gGbbbbbbGg',
     'gGbbbbbbGg', 'gGbbbbbbGg', 'gGbbbbbbGg', 'gGGGGGGGGg', 'gGGGwwGGGg', '.gggggggg.'],

@@ -7,6 +7,8 @@ import { ENERGY_COL } from './land/things.js';
 import { mix, hsl } from './pixels.js';
 import { glowAt } from './room.js';
 import { drawSpiceFx, drawSpiceGlow } from './forming.js';
+import { wreckClock, wreckTint, shatterPlanet, drawWreck, wreckGlow } from './wreck.js';
+import { shatterSmooth } from './land/crisis.js';
 
 const canvasOf = (w, h) => { const c = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h }); return { c, ctx: c.getContext('2d'), w, h }; };
 const STAR = [[255, 255, 255], [204, 222, 255], [255, 242, 214], [255, 206, 176], [186, 204, 255]];
@@ -132,7 +134,9 @@ export function drawSpaceScene(b, sp, v, t, st) {
   for (const [x, y, c, ph, bb] of sp.twinkle) { const k = Math.sin(t * 1.7 + ph); if (k > 0.3) add(b, x, y, c, (k - 0.3) * bb * 0.9); }
   const [cx, cy] = sp.center, info = { sats: [], planet: null, core: null };
   const collapse = v.planet ? Math.min(1, st.grow * 1.6) : 0;
-  if (collapse < 1) info.core = drawDust(b, sp, v.totalGathered, t, collapse, TINT[v.firstPick]);
+  wreckClock(v, t, st.calm); // くだけた星（wreck.js）：くだける途中を見ていた時だけ、とび散る
+  if (collapse < 1) info.core = drawDust(b, sp, v.totalGathered, t, collapse, TINT[v.firstPick] || (v.wreck ? wreckTint(v.wreck) : null));
+  if (!v.planet && v.wreck) info.wreck = drawWreck(b, sp, v, t, add);
   if (v.planet) {
     const ex = extras(sp, st.key, v.planet.choice, st.tilt ?? null, st.moons || []), full = st.grow >= 1;
     const R = Math.max(1, Math.round(sp.R * (1 - (1 - st.grow) ** 3)));
@@ -144,6 +148,8 @@ export function drawSpaceScene(b, sp, v, t, st) {
     if (full) ex.moons.forEach((m, j) => { const [x, y, fr] = moonAt(m); if (!fr) ball(m, j, x, y); });
     if (full && ex.ringPix) for (const p of ex.ringPix.back) blend(b, p);
     const pl = drawPlanet(b, v.planet, ex.art, cx, cy, R, t, sp.L, { civLights: st.civLights, heat: st.heat, cityRGB: ENERGY_COL[st.cityEnergy] });
+    info.shatter = v.planet.shatter ? shatterSmooth(v.planet.shatter.progress, t) : 0;
+    if (info.shatter) shatterPlanet(b, cx, cy, R, info.shatter, t, sp.bg); // くだける：光るわれめ・かけらが はなれる
     if (full && ex.ringPix) for (const p of ex.ringPix.front) blend(b, p);
     if (full) ex.moons.forEach((m, j) => { const [x, y, fr] = moonAt(m); if (fr) ball(m, j, x, y); });
     if (full && st.spice) drawSpiceFx(b, cx, cy, R, st.spice, sp.L);
@@ -251,5 +257,6 @@ export function drawSpaceGlow(ctx, sp, info, t, st) {
     ctx.restore();
   }
   for (const [x, y] of info.sats) glowAt(ctx, x + 0.5, y + 0.5, 3, 3, '190,215,255', 0.5);
+  if (info.shatter || info.wreck) wreckGlow(ctx, info, cx, cy, glowAt);
   ctx.restore();
 }
