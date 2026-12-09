@@ -2,8 +2,8 @@
 // 器官の発達度は見た目と働きの両方に使う＝退化も発達も絵に出る。ルール版4：目・角・しっぽ・色・模様にも働き（traits）
 // 変異は向きを決めずランダム（ときどき大きく跳ぶ）。どれが残るかは、生き物どうしの関係と環境（ecology.js・world.js）が決める
 import { makeRng, clamp } from '../core/rng.js';
-import { randomDNA, mutate as mutateDNA } from '../art/creature.js';
-import { partsFromDna, syncDevs, partTraits, mutateParts, mixParts } from './body.js';
+import { randomDNA, mutate as mutateDNA, drawCreature } from '../art/creature.js';
+import { partsFromDna, syncDevs, partTraits, mutateParts, mixParts, growPart, partSize, partsSig } from './body.js';
 import { COEF } from './params.js';
 
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -197,4 +197,53 @@ function traitsOf(g0) {
     detect, defense, speed, colorful, camo: 1 - colorful, meat: g.meat, toxin: g.toxin, photo: g.photo, builder: g.builder, decomp: g.decomp ?? 0,
     ...ways(g, speed, buoyancy, fin),
   };
+}
+
+// ---- ルール版11（12/10）：見た目が環境に合っていく（同じ系統のまま・名前も同じ・見た目の DNA の ad をふやす＝窓の絵を描きなおす）----
+//   kind ごとに、見てわかる所（体の大きさ・部位・色）と、はたらき（気温の好み・守り・見つける・泳ぐ・歩く）を同じ向きに少し変える
+//   どれがえらばれるかは pulse.js の adaptWeights（すむ所の寒さ・暑さ・かわき・暗さ・かられる・かる・水）
+export const ADAPT_KINDS = ['big', 'frill', 'pale', 'slim', 'bright', 'shell', 'spikes', 'horns', 'camo', 'eyes', 'fins', 'legs'];
+const ADAPT_PART = { frill: 'frill', shell: 'shell', spikes: 'spike', horns: 'horn', eyes: 'eye', fins: 'fin', legs: 'leg' };
+export const adaptRoom = (g, kind) => { // まだ その向きに変われる余地があるか
+  const d = g.dna;
+  switch (kind) {
+    case 'big': return (d.grow || 0) < 3;
+    case 'slim': return (d.grow || 0) > -2 && (d.bodyW ?? 0.5) > 0.2;
+    case 'eyes': return (partSize(d.parts || [], 'eye') < 0.95 || (d.parts || []).filter((x) => x.t === 'eye' && x.at === 'head').reduce((a, x) => a + x.n, 0) < 3) && seen(g, kind);
+    case 'pale': return (d.light ?? 50) < 78 || (d.sat ?? 50) > 18;
+    case 'bright': return (d.sat ?? 50) < 86;
+    case 'camo': return (d.sat ?? 50) > 22;
+    case 'legs': return !LEGLESS.includes(d.bodyPlan) && partSize(d.parts || [], 'leg') < 1 && seen(g, kind);
+    default: return partSize(d.parts || [], ADAPT_PART[kind]) < 0.95 && seen(g, kind);
+  }
+};
+// 部位の変化が窓の絵で見えるか（体型によっては描かれない部位がある＝AIが「角が のびてきたね」と言っても絵が同じ、をなくす）：
+//   前とあとの絵（32×32・はじめのこま）で、ちがうドットが ADAPT_SEEN こ以上
+export const ADAPT_SEEN = 6;
+const SEEN = new Map();
+function seen(g, kind) {
+  const key = `${g.dna.seed}|${g.dna.ad || 0}|${kind}|${partsSig(g.dna.parts || [])}|${g.dna.bodyPlan}`;
+  if (SEEN.has(key)) return SEEN.get(key);
+  const a = drawCreature(g.dna, 0).pixels, b = drawCreature(adaptGenome(g, kind).dna, 0).pixels;
+  let n = 0; for (let y = 0; y < a.length; y++) for (let x = 0; x < a[y].length; x++) if (a[y][x] !== (b[y]?.[x] ?? 0)) n++;
+  if (SEEN.size > 2000) SEEN.clear();
+  SEEN.set(key, n >= ADAPT_SEEN);
+  return n >= ADAPT_SEEN;
+}
+const addEye = (P0) => { const P = P0.map((x) => ({ ...x })), e = P.find((x) => x.t === 'eye' && x.at === 'head'); if (e) e.n += 1; else P.push({ t: 'eye', n: 1, s: 0.5, at: 'head', sym: 0 }); return P; };
+export function adaptGenome(g0, kind, T = null) {
+  const g = withGenes(g0), d = { ...g.dna, parts: (g.dna.parts || []).map((x) => ({ ...x })) }, c = { ...g, dna: d };
+  const toward = (by) => { if (T != null) c.tempCenter = Math.round(c.tempCenter + clamp(T - c.tempCenter, -by, by)); }; // 気温の好みも すむ所へ
+  switch (kind) {
+    case 'big': d.bodyW = r2(clamp((d.bodyW ?? 0.5) + 0.25, 0, 1)); d.bodyH = r2(clamp((d.bodyH ?? 0.5) + 0.2, 0, 1)); d.grow = Math.min(3, (d.grow || 0) + 1); toward(COEF.adaptTemp); break; // grow：窓で描く大きさ（critters.js）
+    case 'slim': d.bodyW = r2(clamp((d.bodyW ?? 0.5) - 0.25, 0.08, 1)); d.bodyH = r2(clamp((d.bodyH ?? 0.5) - 0.08, 0.1, 1)); d.grow = Math.max(-2, (d.grow || 0) - 1); toward(COEF.adaptTemp); break;
+    case 'pale': d.light = Math.round(clamp((d.light ?? 50) + 14, 20, 84)); d.sat = Math.round(clamp((d.sat ?? 50) - 16, 8, 95)); toward(COEF.adaptTemp * 0.5); break;
+    case 'bright': d.sat = Math.round(clamp((d.sat ?? 50) + 20, 8, 95)); d.light = Math.round(clamp((d.light ?? 50) + 4, 20, 84)); break;
+    case 'camo': d.sat = Math.round(clamp((d.sat ?? 50) - 20, 8, 95)); d.light = Math.round(clamp((d.light ?? 50) + (50 - (d.light ?? 50)) * 0.5, 20, 84)); break;
+    case 'frill': d.parts = growPart(d.parts, 'frill', 0.4); toward(COEF.adaptTemp * 0.5); break;
+    case 'eyes': { const e = (d.parts || []).filter((x) => x.t === 'eye' && x.at === 'head').reduce((a, x) => a + x.n, 0); d.parts = partSize(d.parts, 'eye') >= 0.6 && e < 3 ? addEye(d.parts) : growPart(d.parts, 'eye', 0.4); break; } // 目：大きく、大きい時は1つふえる
+    default: d.parts = growPart(d.parts, ADAPT_PART[kind], kind === 'spikes' ? 0.35 : 0.45);
+  }
+  c.dna = { ...syncDevs(d), ad: (g.dna.ad || 0) + 1 };
+  return c;
 }

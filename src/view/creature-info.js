@@ -11,6 +11,8 @@ const HOME = { r0: '寒い陸にくらす', r1: '陸にくらす', r2: '暑い�
 const hueGap = (a, b) => { const d = Math.abs(((a ?? 0) - (b ?? 0)) % 360); return Math.min(d, 360 - d); };
 const mainRegion = (pops) => Object.entries(pops || {}).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
 
+// ルール版11（12/10）：さいきん すむ所に合わせて変わった所（AI のことば ADAPT_SAY と同じ所を言う）
+export const ADAPT_INFO = { big: 'ちかごろ からだが 大きく なった', slim: 'ちかごろ からだが ほっそり した', frill: 'ちかごろ くびに えりが できた', pale: 'ちかごろ 色が しろっぽく なった', bright: 'ちかごろ 色が あざやかに なった', camo: 'ちかごろ 色が まわりに まぎれてきた', shell: 'ちかごろ 殻が できた', spikes: 'ちかごろ とげが ふえた', horns: 'ちかごろ 角が のびた', eyes: 'ちかごろ 目が 大きく なった', fins: 'ちかごろ ヒレが のびた', legs: 'ちかごろ あしが ながく なった' };
 export function creatureInfo(l, v) {
   const g = l.genome || {}, t = l.traits || {}, d = l.dna || {}, others = (v.lineages || []).filter((o) => o.id !== l.id);
   const nameOf = (id) => others.find((o) => o.id === id)?.name || null;
@@ -22,6 +24,8 @@ export function creatureInfo(l, v) {
   else if (d.bodyPlan === 'floater') add(t.aquatic >= 0.4 || home === 'r3' || home === 'r7' ? '海をふわふわとただよう' : '空にうかんでただよう');
   else if (home === 'r8' && v.planet?.rare) add(`${RARE[v.planet.rare]}にくらす`);
   else add(HOME[home]);
+  // さいきん すむ所に合わせて変わった所（ルール版11・2時間まで）
+  if (l.adapt && (v.tick ?? 0) - l.adapt.t < 7200 && ADAPT_INFO[l.adapt.kind]) add(ADAPT_INFO[l.adapt.kind]);
   // 食べ方（光・分解・かる・草）
   const here = (o) => Object.keys(o.pops || {}).some((r) => (l.pops?.[r] || 0) > 0 && (o.pops[r] || 0) > 0);
   if ((g.photo ?? 0) >= 0.5) add('光から栄養を作る');

@@ -8,6 +8,7 @@ import { updateCivs, compactRuins } from './civ.js';
 import { addEvent, eventText, markOf, markPower, milestonesFromHistory, milestoneText } from './events.js';
 import { nature, applyStar, seasonMap, planetSeason, seasonKindOf, winterFx, orbitOf, tiltOf, crisisStep, crisisView, arkOf, CRISIS as CRISIS_FNS } from './nature.js';
 import { rootName, childName, lineageName, uniqueNames } from './naming.js';
+import { adaptAll, pulseStep } from './pulse.js';
 
 export { eventText };
 const r3 = (v) => Math.round(v * 1000) / 1000;
@@ -732,6 +733,10 @@ export function step(s, k = 1) {
       else addEvent(s, 'speciation', child.id, { parent: L.id, plan: child.genome.dna.bodyPlan !== L.genome.dna.bodyPlan ? child.genome.dna.bodyPlan : '' }, false);
     }
   }
+  // ルール版11：見た目が環境に合っていく（どの系統にも・世代ごと・pulse.js）。窓の地域は コロニーの場所（view と同じ colonyOf）
+  const col11 = colonyOf(p, d), g11 = col11 && p.regions.find((x) => x.id === col11.region), W11 = g11 ? { id: g11.id, kind: regionKind(g11), band: g11.band || null } : null;
+  const ctx11 = { season: SEA, wet: (g) => regionWet(p, g, d) / 1.6, light: (g) => regionLight(p, g) * (1 - 0.5 * (SEA.r[g.id]?.polar || 0)), hunted: new Map(ids.map((id, i) => [id, eco.hunted[i]])) };
+  if (gens > 0) adaptAll(s, p, living(s), gens, ctx11, W11);
   // ルール版9：生まれ変わりの星が住めるようになったら、前の星を生きのびた命 → コロニーの保管庫 の順にもどる（系統の id・名前・遺伝子はそのまま）
   if (s.ark?.length) releaseArk(s, p, d);
   if (!living(s).length && !s.ark?.length) {
@@ -764,7 +769,8 @@ export function step(s, k = 1) {
   const tr2 = new Map(), tot2 = new Map(), hunted = new Map(); // 12/9 夜：1つずつ入れる（同じ中身・同じ順）。かられた数は Map で（id ごとの物を作らない）
   for (const L of alive2) { tr2.set(L.id, tr.get(L.id) || traits(L.genome)); tot2.set(L.id, total(L)); }
   for (let i = 0; i < nA; i++) hunted.set(ids[i], eco.hunted[i]);
-  updateCivs(s, d, { alive: alive2, traits: tr2, total: tot2, lo: totLo, hi: totHi, hunted, marks: MK, want: s.crisis ? CRISIS_FNS[s.crisis.kind] : null, wantW: 1 + 4 * MK.wisdom }, k);
+  updateCivs(s, d, { alive: alive2, traits: tr2, total: tot2, lo: totLo, hi: totHi, hunted, marks: MK, want: s.crisis ? CRISIS_FNS[s.crisis.kind] : null, wantW: 1 + 4 * MK.wisdom, wet: ctx11.wet }, k);
+  pulseStep(s, p, k, ctx11, W11); // ルール版11：窓の景色が しずかなほど変わりやすく（pulse.js）
   s.phase = s.civs.some((c) => c.state === 'alive') ? 'civ' : alive2.length ? 'life' : 'planet';
   milestones(s, totLo);
 
@@ -1009,7 +1015,7 @@ export function view(s) {
   const po = p && (p.ecc != null && p.tilt != null ? p : { ...p, ...(p.ecc != null ? {} : orbitOf(pk)), tilt: p.tilt ?? tiltOf(pk) }); // 前のセーブの星（まだ ecc・傾きがない）も同じ値で見せる
   const SEA = p ? seasonMap(po, d) : null; // ルール版8：季節の形（12/9）
   const host = s.eco?.host || {};
-  const alive = living(s).map((L) => ({ id: L.id, parentId: L.parentId, gen: L.gen, name: lineageName(L, p?.rare), dna: L.genome.dna, genome: L.genome, pop: Math.round(total(L)), pops: L.pops, why: L.why, traits: { ...traits(L.genome) }, host: host[L.id] || null, mix: L.mix || null })).sort((a, b) => b.pop - a.pop);
+  const alive = living(s).map((L) => ({ id: L.id, parentId: L.parentId, gen: L.gen, name: lineageName(L, p?.rare), dna: L.genome.dna, genome: L.genome, pop: Math.round(total(L)), pops: L.pops, why: L.why, traits: { ...traits(L.genome) }, host: host[L.id] || null, mix: L.mix || null, adapt: L.adapt?.length ? { ...L.adapt[L.adapt.length - 1] } : null })).sort((a, b) => b.pop - a.pop); // adapt：さいきんの見た目の変わり方（ルール版11）
   uniqueNames(alive); // 同じ名前がいっしょに生きている時は、数の少ない方を〇〇モドキに
   // 骨になって景色に残る系統：最近ほろびた、ある程度ふえた系統（見た目の DNA と大きさだけ）
   const fossils = s.lineages.filter((L) => L.extinct && L.peak >= 60 && L.why !== 'merged').slice(-8).map((L) => ({ id: L.id, dna: L.genome.dna, size: traits(L.genome).size, t: L.extinct }));

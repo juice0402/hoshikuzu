@@ -53,6 +53,11 @@ test('生き物をさわる：どの生き物も、体のまん中をさわる�
 
 test('背に乗る子は、相手の背にすわる（浮かない）', () => {
   const sc = SCENES[45], s = grow(sc.seed, sc.opts), v = view(s), b = box();
+  // 12/10 ルール版11：場面の星の様子が変わって 乗る子がいなくなった → いなければ、窓にいる小さい子を大きい子の背に（関係だけ仮に）
+  if (!v.lineages.some((l) => l.host && l.traits.size < 0.45 && v.lineages.some((o) => o.id === l.host && o.traits.size > l.traits.size))) {
+    const big = v.lineages[0], small = v.lineages.find((l) => l !== big && l.traits.size < Math.min(0.45, big.traits.size));
+    if (big && small) small.host = big.id;
+  }
   let list = []; debugThings.onFrame = (l) => { list = l; };
   let found = 0;
   T += 20;

@@ -253,7 +253,7 @@ export function drawCritters(b, list, g, cam, model, v, L, t, info, h, quiet) {
     for (let i = 0; i < Math.max(total, w.fv.length); i++) { // 群れが小さくなった時は、うしろの子から少しずつ消える
       const kid = i >= n && i < total, kk = kid ? ks : 1;
       const zi0 = fly ? zd : Math.min(1, Math.max(0.26, zd + (i ? ((i % 2 ? 1 : -1) * 0.04 * Math.ceil(i / 2)) : 0) + (life.social === 'pair' && i === 1 ? 0.05 : 0)));
-      const zi = fly ? zi0 : Math.max(0.2, zi0 - goP * (swim ? 0.18 : 0.3)), sci = scaleAt(zi), mi = Math.max(4, Math.round(32 * sci * kk)), ground = rowOf(g, zi);
+      const zi = fly ? zi0 : Math.max(0.2, zi0 - goP * (swim ? 0.18 : 0.3)), sci = scaleAt(zi), mi = Math.max(4, Math.round(32 * sci * kk * (1 + 0.1 * (l.dna.grow || 0)))), ground = rowOf(g, zi);
       const y0 = fly ? Math.round(g.HZ - (0.12 + (((j + i * 37) * 0.29) % 0.4)) * g.H * 0.9 * sci) : ground; // 遠い空の物は地平に近く見える
       let x = Math.round(w.x), dir = w.dir;
       if (i) {
@@ -292,7 +292,7 @@ export function drawCritters(b, list, g, cam, model, v, L, t, info, h, quiet) {
       const digF = w.dg[i] != null ? 1 - (t - w.dg[i]) / 2 : 1;
       if (want && digF > 0) count++;
       if (fv <= 0.02 || digF <= 0) continue;
-      const key = `cr:${l.dna.seed}:${f}`, base = memo(key, () => drawCreature(lookDna(l), f)), simg = sized(key, base, mi, [ROLE.EYE, ROLE.GLOW]);
+      const key = `cr:${l.dna.seed}:${l.dna.ad || 0}:${f}`, base = memo(key, () => drawCreature(lookDna(l), f)), simg = sized(key, base, mi, [ROLE.EYE, ROLE.GLOW]);
       // 姿：眠る（体を低く・ゆっくり上下）・食べる（頭を上下）・水を飲む（頭を下げる）・巣づくり・土にもぐる
       let pose = null;
       if (digF < 1) pose = 'dig';
@@ -317,7 +317,7 @@ export function drawCritters(b, list, g, cam, model, v, L, t, info, h, quiet) {
       if (i === 0) { if (rdNow) w.rd = rdNow; const want2 = rdNow ? 1 : 0, rv0 = w.rv ?? (prev ? 0 : want2); w.rv = rv0 + Math.max(-dtz * 2, Math.min(dtz * 2, want2 - rv0)); }
       const rd = i === 0 && w.rv > 0.02 && w.rd;
       if (rd) {
-        const grow = (rd.genome?.parasite ?? 0) >= 0.5, m2 = Math.max(4, Math.round(mi * (grow ? 0.36 : 0.45))), rk = `cr:${rd.dna.seed}:${(f + 1) % FRAMES}`, rimg = memo(rk, () => drawCreature(lookDna(rd), (f + 1) % FRAMES));
+        const grow = (rd.genome?.parasite ?? 0) >= 0.5, m2 = Math.max(4, Math.round(mi * (grow ? 0.36 : 0.45))), rk = `cr:${rd.dna.seed}:${rd.dna.ad || 0}:${(f + 1) % FRAMES}`, rimg = memo(rk, () => drawCreature(lookDna(rd), (f + 1) % FRAMES));
         // すみつく子は体のわき：相手がふりむいた時は、反対のわきへ数こまかけてすべるように（12/9 夜：8ドットとんでいた）
         const off = grow ? (dir ? Math.round(mi * 0.08) : mi - m2 - Math.round(mi * 0.08)) : (mi - m2) >> 1;
         w.ro = w.ro == null || !prev ? off : w.ro + Math.max(-mi * 2 * dtz, Math.min(mi * 2 * dtz, off - w.ro));

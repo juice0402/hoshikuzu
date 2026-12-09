@@ -14,7 +14,7 @@ import { INFO_KANJI } from './creature-info.js';
 
 export const TALK_KANJI = '時季節新育繁探求子';
 export const ACTN = { nurture: '育む', spread: '広げる', wisdom: '知恵', prosper: '繁栄', explore: '探求', warm: '温める', cool: '冷やす', rain: '雨', mutate: 'ゆらぎ' };
-export const TALK_GAP = 90e3, SAME_GAP = 300e3, ERA_GAP = 20e3, ERA_SETTLE = 3000, TALK_MS = 7000; // つながりは90秒に1回まで・同じ話は5分あける・時代は3秒おちついてから
+export const TALK_GAP = 90e3, SAME_GAP = 300e3, ERA_GAP = 20e3, ERA_SETTLE = 3000, TALK_MS = 7000, CHANGE_GAP = 150e3, CHANGE_KEEP = 90e3; // 見える変化の話は2分半に1回まで・言えなかった話は1分半まで待つ // つながりは90秒に1回まで・同じ話は5分あける・時代は3秒おちついてから
 
 // 新しいできごとの見分け（12/9 夕）：しくみの history は 80 件をこえると古い物から消えて、長さが変わらない（町のある星はいつも 80）。
 //   長さではなく「最後に見たできごと」（時刻・種類・相手）を覚えて、そのあとの物を新しいとする（見つからない時は時刻で）
@@ -87,6 +87,32 @@ export function crisisLines(ev) {
   }
 }
 export const DUST_SAY = ['また 星を つくろう'];
+// ルール版11（12/10）：窓で見える変化のことば（しくみの できごとの tags.watch＝窓に出ている系統・町・草木の物だけ）
+//   ことばと窓の絵が合っているか：tests/v11-view.test.mjs（見た目の変わり方ごとに、絵のどこが変わったかを数えて確かめる）
+export const ADAPT_SAY = {
+  big: 'からだが 大きく なってきたね', slim: 'からだが ほっそり してきたね', frill: 'くびの まわりに えりが できてきたね',
+  pale: '色が しろっぽく なってきたね', bright: '色が あざやかに なってきたね', camo: '色が まわりに まぎれてきたね',
+  shell: 'せなかに 殻が できてきたね', spikes: 'とげが ふえてきたね', horns: '角が のびてきたね',
+  eyes: '目が 大きく なってきたね', fins: 'ヒレが のびてきたね', legs: 'あしが ながく なってきたね',
+};
+export const BEHAVE_SAY = { sleep: 'が ふゆごもりを おぼえたみたい', migrate: 'が 季節で わたるように なったみたい', herd: 'が 群れで くらすように なったね', pair: 'が つがいで くらすように なったね', colony: 'が すを つくって くらしはじめたね', solo: 'が ひとりで くらすように なったね' };
+export const PLANT_SAY = { thorn: '草に とげが ふえてきたね', toxin: '草の 色が かわってきたね。毒かも', tall: 'きが たかく のびてきたね' };
+export const RESTYLE_SAY = { hot: '町が 暑さに あわせた いえに たてかえたよ', cold: '町が 寒さに あわせた いえに たてかえたよ', wet: '町が 雨に あわせた いえに たてかえたよ', dry: '町が かわきに あわせた いえに たてかえたよ', mild: '町の いえが おだやかな つくりに もどったよ' };
+export const TOWN_SAY = { dig: '町が 地下に もぐったよ', dormant: '町が ちいさく なって、しずかに くらしてるよ', revive: '町が また にぎやかに なってきたよ', move: '町が となりへ うつったよ', ruin: '町が 遺跡に なったよ', invent: '町に あたらしい ものが できたよ' };
+export function changeLine(ev, v) {
+  const g = ev.tags || {}, nm = (v?.lineages || []).find((l) => l.id === (ev.type === 'inherit' ? g.to : ev.target))?.name;
+  switch (ev.type) {
+    case 'adapt': return ADAPT_SAY[g.kind] ? (nm ? `${nm}の ${ADAPT_SAY[g.kind]}` : `あの子たちの ${ADAPT_SAY[g.kind]}`) : null;
+    case 'arrive': return nm ? `${nm}が となりから やってきたよ` : 'となりから あたらしい 子が やってきたよ';
+    case 'behave': return BEHAVE_SAY[g.how] ? `${nm || 'あの子たち'}${BEHAVE_SAY[g.how]}` : null;
+    case 'plantGrow': return PLANT_SAY[g.kind] || null;
+    case 'restyle': return RESTYLE_SAY[g.to] || null;
+    case 'inherit': return nm ? `${nm}が 町を うけついだよ` : '町を あたらしい 子たちが うけついだよ';
+    case 'migrate': return g.fate === 'move' ? TOWN_SAY.move : null;
+    case 'dig': case 'dormant': case 'revive': case 'ruin': case 'invent': return TOWN_SAY[ev.type];
+    default: return null;
+  }
+}
 // 時代のかわり目
 export function eraLine(prev, next) {
   if (prev === next || !prev) return null;
@@ -161,7 +187,7 @@ const HELLO_WAIT = 60e3;
 export function makeAssistant(holo, clock = () => performance.now()) {
   let seenEv = null; // 歴史に残らない 小さなできごと（枝分かれなど・v.events）の最後に見た物（12/9 夜：ゆらぎ の つながりが言えなかった）
   let era = null, seen = null, lastTalk = -1e12, lastEra = -1e12, cycle = null, wreck = null, later = [], hello = null; // seen：最後に見たできごと（histMark）・hello：生き物を見ている間に待たせた おかえり
-  let toldEra = null, eraAt = -1e12; // 12/10：最後に話した時代（20秒以内の2回めは すてずに待って、そのとき まだ変わっていたら言う）
+  let toldEra = null, eraAt = -1e12, lastChange = -1e12, pendingChange = null; // 見える変化の話（12/10） // 12/10：最後に話した時代（20秒以内の2回めは すてずに待って、そのとき まだ変わっていたら言う）
   const said = new Map();
   const say = (title, lines, now) => { if (holo.busy) return false; holo.talk(title, lines, TALK_MS); lastTalk = now; return true; };
   return {
@@ -181,7 +207,9 @@ export function makeAssistant(holo, clock = () => performance.now()) {
         if (!line) toldEra = era; else if (now - lastTalk > 2500 && say('', [line], now)) { lastEra = now; toldEra = era; }
       }
       const fresh = freshSince(H, seen); seen = histMark(H);
-      const small = freshSince(E, seenEv).filter((ev) => !ev.major && ev.cause); seenEv = histMark(E); // 押した操作がきっかけの 小さなできごと（つながりの話だけに使う）
+      const freshE = freshSince(E, seenEv); seenEv = histMark(E);
+      const small = freshE.filter((ev) => !ev.major && ev.cause); // 押した操作がきっかけの 小さなできごと（つながりの話だけに使う）
+      for (const ev of [...freshE].reverse()) { if (!ev.tags?.watch || !inWindow) continue; const line = changeLine(ev, v); if (line) { pendingChange = { line, at: now, cause: !!ev.cause, type: ev.type }; break; } } // 窓で見える変化（新しい物を1つ）
       if (fresh.length || small.length) {
         let spoke = false;
         for (const ev of fresh) { // 危機の話は かならず（同じ話は1回・もどりと遺跡は窓で見ている時に）
@@ -194,10 +222,12 @@ export function makeAssistant(holo, clock = () => performance.now()) {
         for (const ev of [...small, ...fresh].sort((x, y) => (y.t ?? 0) - (x.t ?? 0))) { // 新しい物から1つだけ（大きなできごとと小さなできごとをまぜて）
           const line = connectLine(ev), key = `${causeOf(ev)?.act}:${ev.type}`;
           if (!line || now - lastTalk < TALK_GAP || now - (said.get(key) ?? -1e12) < SAME_GAP) continue;
-          if (say('', [line], now)) said.set(key, now);
+          if (say('', [line], now)) { said.set(key, now); if (pendingChange?.cause) pendingChange = null; }
           break;
         }
       }
+      if (pendingChange && (now - pendingChange.at > CHANGE_KEEP || (pendingChange.type === 'ruin' && now - lastEra < 30e3))) pendingChange = null; // 遺跡は 時代のことば（町が しずかに なったよ）と重ねない
+      if (pendingChange && inWindow && now - lastChange > CHANGE_GAP && now - lastTalk > TALK_MS + 1500 && say('', [pendingChange.line], now)) { lastChange = now; pendingChange = null; }
     },
     welcome(a, b, awayMs) { // 生き物や年表を見ている時は、閉じてから（12/9 早回しの間にさわった生き物が おかえりで消えていた）
       // b は窓の view（main.js）→ 留守のまえと同じ形（snapOf）にしてくらべる（12/9 夕：view のままだと 命・町の数が読めず、危機の最中は止まっていた）

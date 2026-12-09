@@ -1,7 +1,8 @@
 // 場面のセーブ：見た目の確かめ（tools/shot.mjs）とデバッグの「場面へジャンプ」（src/debug/panel.js）で同じ物を使う
 // 場面はしくみ（src/sim）を進めて作るだけ。ゲームのコードは変えない
 // tap・wait・wait0・card・away は tools/shot.mjs だけが使う（撮る前におす文字・待つ時間・シェア画像も保存・留守の長さ）
-import { createUniverse, act, step, runFor, canAct } from '../sim/world.js';
+import { createUniverse, act, step, runFor, canAct, colonyOf } from '../sim/world.js';
+import { shownLineages, adaptLineage } from '../sim/pulse.js';
 import { COEF } from '../sim/params.js';
 
 // すぐ終わる下ごしらえ（集める・引き寄せる・材料）。のこりの ticks は呼ぶ側が進める（デバッグでは少しずつ）
@@ -21,9 +22,19 @@ export function advanceScene(job, maxTicks = Infinity) {
   let budget = maxTicks;
   const rate = COEF.crisisRate; if (job.calm) COEF.crisisRate = 0; // calm：危機を起こさない（ルール版9 より前に作った場面の見た目を守る）
   try { while (job.left > 0 && budget > 0) { const n = runFor(job.s, Math.min(job.left, budget)); job.left -= n; budget -= n; if (!n) break; } } finally { COEF.crisisRate = rate; }
-  if (job.left <= 0 && job.then) { crisisFlow(job.s, job.then); job.then = null; }
+  if (job.left <= 0 && job.then) { if (String(job.then).startsWith('v11:')) rule11Flow(job.s, job.then); else crisisFlow(job.s, job.then); job.then = null; }
   if (job.left <= 0) job.s.stardust = Math.max(job.s.stardust, 30);
   return job.left;
+}
+// ルール版11（12/10）：見た目の変化（窓にいちばん多い系統を、えらんだ向きに）・気候の家（生きている町ぜんぶ）・しずかな村
+//   then＝'v11:adapt:big,shell'｜'v11:clim:hot'｜'v11:dormant'。しくみの道具（pulse.js の adaptLineage）を使うだけ
+export function rule11Flow(s, then) {
+  const [, what, arg = ''] = then.split(':'), p = s.planet, col = colonyOf(p), g = p.regions.find((x) => x.id === col.region);
+  const W = { id: g.id, kind: g.kind || (g.ocean ? 'sea' : 'land'), band: g.band || null };
+  if (what === 'adapt') { const L = shownLineages(s, W)[0]; if (L) for (const k of arg.split(',')) adaptLineage(s, L, g, k, true, 'scene'); }
+  if (what === 'clim') for (const c of s.civs) if (c.state === 'alive') c.clim = arg;
+  if (what === 'dormant') for (const c of s.civs) if (c.state === 'alive') { c.dormant = s.tick; c.buildings = 1; }
+  return s;
 }
 // ルール版9 の2回め：星の危機 → くだける → 星屑 → 生まれかけ → 生まれかわった星（then＝'shatter'｜'late'｜'dust'｜'forming'｜'reborn'）
 //   危機の山場の終わりにして、しくみをふつうに進めるだけ（しくみは変えない）。ルール版10：生きている町のある星で使う（町がないと危機は止まって待つ）
@@ -180,4 +191,13 @@ export const SCENES = [
   sc('海の底で温める', 'window', 'v6i-1', { gather: 300, form: 'ice', ticks: 16000 }, { time: 0.35, under: '1', wx: 'warm' }),
   sc('海の底で冷やす', 'window', 'v6i-1', { gather: 300, form: 'ice', ticks: 16000 }, { time: 0.35, under: '1', wx: 'cool' }),
   sc('海の底で雨', 'window', 'v6i-1', { gather: 300, form: 'ice', ticks: 16000 }, { time: 0.35, under: '1', wx: 'rain' }),
+  // 124〜（12/10・ルール版11）：見た目が環境に合っていく（まえ・あと）・気候に合わせた家・しずかな村
+  sc('見た目の変化・まえ', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.4, season: 1 }),
+  sc('見た目の変化・大きく・殻・とげ', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000, then: 'v11:adapt:big,big,shell,spikes' }, { time: 0.4, season: 1 }),
+  sc('見た目の変化・しろっぽく・えり', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000, then: 'v11:adapt:pale,frill,big' }, { time: 0.4, season: 1 }),
+  sc('気候の家・暑い', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000, then: 'v11:clim:hot' }, { time: 0.35, season: 1 }),
+  sc('気候の家・寒い', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000, then: 'v11:clim:cold' }, { time: 0.35, season: 1 }),
+  sc('気候の家・雨', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000, then: 'v11:clim:wet' }, { time: 0.35, season: 1 }),
+  sc('気候の家・かわき', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000, then: 'v11:clim:dry' }, { time: 0.35, season: 1 }),
+  sc('しずかな村', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000, then: 'v11:dormant' }, { time: 0.35, season: 1 }),
 ];
