@@ -67,10 +67,10 @@ function hit(s, p, rateOf) {
   }
 }
 
-// ---- 季節（ルール版8）：しくみの季節は「1年の中の動き」ではなく、地域ごとの「季節の強さ」と、それに合わせた生き方の進化 ----
-//   季節の強さ：軸の傾き（度）と緯度（極・温帯・赤道）と場所（陸・岸・浅い海・深い海）から。傾きのない星でも少し
-//   冬のきびしさ W＝季節の強さ×その地域の寒さ（1 tick＝1万年なので、冬の効きは毎 tick の平均として出生と死に入る）
-//   冬のすごし方（genome.js の traits.winter）：stay そのまま・sleep ねむる・migrate 渡る。決めるのは法則だけ（どの系統がどうなるかは決めない）
+// ---- 季節（ルール版8）：しくみでは、地域ごとの「1年の形のまとめ」（seasonStats）と、それに合わせた生き方の進化 ----
+//   季節の形：軸の傾き・軌道のゆがみ（ecc・peri）・地域の緯度と場所から（下の seasonCurve）。傾きもゆがみもない星は季節なし
+//   冬のきびしさ W・乾季のきびしさ D・白夜と極夜（1 tick＝1万年なので、季節の効きは毎 tick の平均として出生と死に入る）
+//   冬のすごし方（genome.js の traits.winter）：stay そのまま・sleep ねむる（冬ごもり・夏眠）・migrate 渡る。決めるのは法則だけ（どの系統がどうなるかは決めない）
 const kindOf = (g) => g.kind || (g.ocean ? 'sea' : 'land');
 const bandOf = (g) => g.band || (g.id === 'r0' ? 'p' : g.id === 'r2' ? 'e' : 't');
 
@@ -86,9 +86,9 @@ export const latOfBand = (g) => LAT0[bandOf(g)] ?? 0.47;
 export function seasonCurve(o, g, y, lat = latOfBand(g)) {
   const tilt = clamp(o.tilt || 0, 0, 90), e = clamp(o.ecc || 0, 0, 0.6), k = COEF.seasonKind[kindOf(g)] ?? 1, L = clamp(lat, 0, 1);
   const s = Math.sin(2 * Math.PI * y), dec = ((tilt * Math.PI) / 180) * s; // 太陽の通り道のずれ（赤緯）
-  const c = -Math.tan(L * Math.PI * 0.49) * Math.tan(dec);
+  const c = -Math.tan((L * Math.PI) / 2) * Math.tan(dec); // 緯度の角度＝lat×90度（地球くらいの傾きなら、白夜と極夜は lat 0.74 より上だけ）
   const day = c <= -1 ? 1 : c >= 1 ? 0 : Math.acos(c) / Math.PI;
-  const tiltT = clamp(tilt / COEF.seasonTilt, 0, 1.5) * (0.12 + 0.88 * L ** 1.3) * s;
+  const tiltT = clamp(tilt / COEF.seasonTilt, 0, 1.5) * (0.1 + 0.9 * L ** 1.2) * s; // 地球くらいの傾きで、温帯にはっきりした四季・極は強く・赤道は弱く
   const u = y - (o.peri || 0), th = 2 * Math.PI * u + 2 * e * Math.sin(2 * Math.PI * u); // 太陽に近い所は速く通りすぎる
   const eccT = clamp(e / COEF.seasonEcc, 0, 1.5) * Math.cos(th);
   const t = clamp((tiltT + eccT) * k, -1.5, 1.5);
@@ -113,39 +113,97 @@ export function seasonStats(o, g, lat = latOfBand(g)) {
 }
 // 地域の季節の強さ（0〜1）：季節の形の強さ。傾きもゆがみもない星は0（季節なし）
 export function seasonAmp(p, g, lat) { return seasonStats(p, g, lat).amp; }
-// 星ぜんたいの季節の強さ（地域の面積でならす）
-export function planetSeason(p, area) {
-  let a = 0, w = 0;
-  for (const g of p.regions) { const x = area?.[g.id] ?? 0; a += seasonAmp(p, g) * x; w += x; }
-  return r3(w > 0 ? a / w : 0);
+// 季節の形のまとめは、同じ 傾き・ゆがみ・近い時期・場所・緯度 なら同じなので、とっておいて使いまわす（緯度は 0.001 にまるめて計算＝とってあってもなくても同じ値）
+const STATS = new Map();
+function statsOf(p, g, lat) {
+  const L = Math.round(clamp(lat, 0, 1) * 1000) / 1000, key = `${p.tilt || 0}|${p.ecc || 0}|${p.peri || 0}|${kindOf(g)}|${L}`;
+  let st = STATS.get(key);
+  if (!st) { if (STATS.size > 4000) STATS.clear(); st = seasonStats(p, g, L); STATS.set(key, st); }
+  return st;
 }
+// 地域の緯度：景色の地図の平均の緯度（無い時は帯から）
+export const regionLat = (g, geo) => geo?.stat?.[g.id]?.lat ?? latOfBand(g);
+
+// 軌道のゆがみ（12/9）：ecc 0〜eccMax（ほとんどは小さく・まれに大きい）・peri 太陽にいちばん近い時期 0〜1。星の key（seed と名前）から決まる
+//   生まれかけのスパイスで変わる（衝突で大きく・彗星で少し・world.js の spice）。前のセーブの星にも同じ値を足す
+export function orbitOf(key) {
+  const r = makeRng('orbit', key);
+  const ecc = r.chance(COEF.eccRare) ? r.range(0.12, COEF.eccMax) : r.next() ** 4 * 0.05;
+  return { ecc: r3(ecc), peri: r3(r.next()) };
+}
+// 自然の軸の傾き（度・12/9）：2割ほどはほぼ0（季節なし）・多くは 10〜35度・まれに大きい。星の key から決まる
+//   生まれかけの「かたむける」は、ここから足す。前のセーブで傾きのない星（null）にも同じ値を足す
+export function tiltOf(key) {
+  const r = makeRng('tilt0', key), u = r.next();
+  return r3(u < COEF.tiltFlat ? r.range(0, 1.5) : u < 1 - COEF.tiltBig ? r.range(10, 35) : r.range(40, 70));
+}
+
 // 冬の寒さ（0〜1）と、冬のいちばん寒い気温のめやす
 export const coldOf = (g) => clamp((COEF.winterWarm - g.temperature) / COEF.winterSpan, 0, 1);
 export const winterTemp = (g, amp) => g.temperature - amp * COEF.winterDrop;
-// 地域ごとの季節の強さ amp と冬のきびしさ W（1歩のはじめに1回）
-export function seasonMap(p) {
-  const amp = {}, W = {};
-  for (const g of p.regions) { amp[g.id] = seasonAmp(p, g); W[g.id] = r3(amp[g.id] * coldOf(g)); }
-  return { amp, W };
+// 地域ごとの季節（1歩のはじめに1回）：r[id]＝{ amp 季節の強さ・W 冬のきびしさ・D 乾季のきびしさ・S＝W＋D・polar 白夜と極夜・wet 雨季と乾季の強さ・lat 緯度・shape 季節の形のまとめ }
+//   冬のきびしさ W＝（季節の強さ・寒い時期の長さ・寒さの深さ）×その地域の冬の寒さ。乾季 D＝かわく時期の長さ×雨の動きの強さ（海の中は0）
+//   amp・S・wet は地域ごとの表でも（ecology.js の relations）
+export function seasonMap(p, d = null) {
+  const geo = d ? d.geo : null, out = { r: {}, amp: {}, S: {}, wet: {} };
+  for (const g of p.regions) {
+    const lat = regionLat(g, geo), st = statsOf(p, g, lat), k = kindOf(g);
+    const cold = clamp((COEF.winterWarm - (g.temperature - st.harsh * COEF.winterDrop)) / COEF.winterSpan, 0, 1);
+    const W = r3(clamp(COEF.winterAmp * st.amp + COEF.winterLen * st.winter + COEF.winterHarsh * st.harsh, 0, 1) * cold);
+    const D = k === 'sea' || k === 'deep' ? 0 : r3(clamp(st.dry * st.wet * COEF.dryK, 0, 1));
+    out.r[g.id] = { amp: st.amp, W, D, S: r3(Math.min(1, W + D)), polar: st.polar, wet: st.wet, lat: r3(lat), shape: st };
+    out.amp[g.id] = st.amp; out.S[g.id] = out.r[g.id].S; out.wet[g.id] = st.wet;
+  }
+  return out;
+}
+// 星ぜんたいの季節の強さ（地域の面積でならす）。sea は seasonMap の結果（なければ帯の緯度で）
+export function planetSeason(p, area, sea = null) {
+  let a = 0, w = 0;
+  for (const g of p.regions) { const x = area?.[g.id] ?? 0; a += (sea ? sea.r[g.id].amp : statsOf(p, g, latOfBand(g)).amp) * x; w += x; }
+  return r3(w > 0 ? a / w : 0);
+}
+// 星の季節のかたち（シェアの特徴・星ぜんたいで1つ。季節が目に見える陸・岸を面積でならす。陸のない星は海で）
+//   'none' 季節なし｜'orbit' ゆがみで星ぜんたいが同時に暑い・寒い｜'polar' 白夜と極夜が広い｜'wetdry' 冬より乾季がきびしい（雨季と乾季が主）｜'four' はっきりした四季｜'mild' おだやか
+export function seasonKindOf(p, area, sea) {
+  const sum = (land) => {
+    const o = { A: 0, Wt: 0, W: 0, D: 0, P: 0, w: 0 };
+    for (const g of p.regions) {
+      const k = kindOf(g), x = (land ? k === 'land' || k === 'coast' || k === 'rare' : k === 'sea') ? area?.[g.id] ?? 0 : 0, r = sea.r[g.id];
+      if (x <= 0) continue;
+      o.A += r.amp * x; o.Wt += r.wet * x; o.W += r.W * x; o.D += r.D * x; o.P += r.polar * x; o.w += x;
+    }
+    for (const k of ['A', 'Wt', 'W', 'D', 'P']) o[k] = o.w > 0 ? o[k] / o.w : 0;
+    return o;
+  };
+  let o = sum(true);
+  if (o.w < 0.02) o = sum(false);
+  const E = (p.ecc || 0) / COEF.seasonEcc, T = (p.tilt || 0) / COEF.seasonTilt;
+  if (o.A < 0.06 && o.Wt < 0.08) return 'none';
+  if (E >= T && (E >= 0.5 || o.A >= 0.15)) return 'orbit'; // 季節のもとが傾きよりゆがみ
+  if (o.P >= 0.18) return 'polar'; // 白夜と極夜が極だけでなく広い所に（地球くらいの傾きでは極だけなので、ここには入らない）
+  if (o.D > 1.5 * o.W && o.Wt >= 0.15) return 'wetdry'; // あたたかい星：冬より乾季がずっときびしい
+  return o.A >= 0.18 ? 'four' : 'mild';
 }
 
-// 系統×地域の冬の効き方（1 tick あたり）
+// 系統×地域の季節の効き方（1 tick あたり）。sea＝seasonMap の r[id]
 //   die：死ぬ割合に足す・birth：出生にかける・out：となりへ流れる割合・to：流れる先
-//   refuge：となりのうち、住めて冬のいちばんおだやかな地域 { id, W }（なければ null）
-export function winterFx(g, t, reg, amp, W, refuge) {
+//   refuge：となりのうち、住めて季節のいちばんおだやかな地域 { id, S }（なければ null）
+//   季節のない所では、ねむる・渡るはコストだけ（進化しにくい）
+export function winterFx(g, t, reg, sea, refuge) {
   const fx = { die: 0, birth: 1, out: 0, to: null };
-  const way = t.winter;
-  if (way === 'sleep') fx.birth = 1 - COEF.sleepBirth * (W + COEF.wayIdle) * (0.4 + 0.6 * t.hibernate); // 動ける季節が短い（冬がなくても少し重い）
-  if (W <= 0) { if (way === 'migrate') fx.die = COEF.migrateCost * COEF.wayIdle; return fx; }
-  // そのまま冬をこす：寒さに強くないほど減る（大きな体は少しまし）・草を食べる命は冬の食べ物不足でさらに少し
-  const weak = clamp((g.tempCenter - 0.5 * g.tempWidth * (0.85 + 0.3 * t.size) - winterTemp(reg, amp)) / 20, 0, 1);
-  let die = COEF.winterDeath * W * (0.35 + 0.65 * weak) + COEF.winterFood * W * (1 - t.meat) * (1 - 0.5 * t.photo);
-  if (way === 'sleep') die *= 1 - COEF.sleepSave * (0.4 + 0.6 * t.hibernate);
-  else if (way === 'migrate') {
+  const way = t.winter, W = sea.W || 0, D = sea.D || 0, S = W + D, pol = sea.polar || 0;
+  if (pol > 0) { fx.die = COEF.polarPhoto * pol * t.photo; fx.birth = 1 + COEF.polarEye * pol * t.detect; } // 白夜と極夜：光合成する命は極夜に弱い・目の大きい命は少し強い
+  if (way === 'sleep') fx.birth *= 1 - COEF.sleepBirth * (S + COEF.wayIdle) * (0.4 + 0.6 * t.hibernate); // 動ける季節が短い（季節がなくても少し重い）
+  if (S <= 0) { if (way === 'migrate') fx.die += COEF.migrateCost * COEF.wayIdle; return fx; }
+  // そのまま冬をこす：寒さに強くないほど減る（大きな体は少しまし）・草を食べる命は冬と乾季の食べ物不足でさらに
+  const weak = clamp((g.tempCenter - 0.5 * g.tempWidth * (0.85 + 0.3 * t.size) - winterTemp(reg, sea.amp || 0)) / 20, 0, 1);
+  let die = (W > 0 ? COEF.winterDeath * W * (0.35 + 0.65 * weak) + COEF.winterFood * W * (1 - t.meat) * (1 - 0.5 * t.photo) : 0) + COEF.dryFood * D * (1 - t.meat) * (1 - 0.5 * t.photo);
+  if (way === 'sleep') die *= 1 - COEF.sleepSave * (0.4 + 0.6 * t.hibernate); // 冬ごもり・夏眠
+  else if (way === 'migrate') { // 渡る：あたたかい所・雨のある所を追う
     const k = (0.4 + 0.6 * t.roam) * t.move;
-    if (refuge && refuge.W < W) { const saved = ((W - refuge.W) / W) * k; die *= 1 - COEF.migrateSave * saved; fx.out = COEF.migrateFlow * W * k; fx.to = refuge.id; }
-    die += COEF.migrateCost * (W + COEF.wayIdle) * (1 - 0.4 * t.move); // 旅のコスト（よく動ける体ほど軽い）
+    if (refuge && refuge.S < S) { const saved = ((S - refuge.S) / S) * k; die *= 1 - COEF.migrateSave * saved; fx.out = COEF.migrateFlow * S * k; fx.to = refuge.id; }
+    die += COEF.migrateCost * (S + COEF.wayIdle) * (1 - 0.4 * t.move); // 旅のコスト（よく動ける体ほど軽い）
   }
-  fx.die = die;
+  fx.die += die;
   return fx;
 }

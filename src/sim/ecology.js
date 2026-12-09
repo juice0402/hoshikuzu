@@ -30,7 +30,7 @@ const looksLike = (da, db) => clamp(1 - hueDist(da.hue, db.hue) * 3, 0, 1) * (da
 
 // alive：生きている系統・tr：traits・regions：地域の id。もどり値は系統ごと・地域ごとの項
 // pairs：体どうしの相性（押し合う・かれる）は数によらないので、同じ歩のなかで数だけ変えて計算しなおす時は前の物を使う（ルール版7）
-// sea：地域ごとの季節の強さ amp と冬のきびしさ W（ルール版8・nature.js の seasonMap）。冬のすごし方がちがうと押し合いが弱い（時間のすみ分け）・ねむる命は冬に隠れてかられにくい
+// sea：地域ごとの季節の強さ amp・雨季と乾季の強さ wet・冬と乾季のきびしさ S（ルール版8・nature.js の seasonMap）。冬のすごし方がちがうと押し合いが弱い（時間のすみ分け）・ねむる命は冬と乾季に隠れてかられにくい
 export function relations(alive, tr, regions, prevHost = {}, pairs = null, sea = null) {
   const n = alive.length, ids = alive.map((L) => L.id), T = ids.map((id) => tr.get(id)), G = alive.map((L) => L.genome);
   let ov = pairs?.ov, vul = pairs?.vul;
@@ -64,8 +64,8 @@ export function relations(alive, tr, regions, prevHost = {}, pairs = null, sea =
       if (P[j] > 0) out.mimic[ids[j]] = Math.max(out.mimic[ids[j]], m * (1 - T[j].toxin));
     }
     const kills = new Float32Array(n), hurt = new Float32Array(n);
-    // ルール版8：ねむる命は冬に隠れる（冬のきびしさの分だけ見つかりにくい）・冬のすごし方がちがうと押し合いが弱い
-    const amp = sea?.amp?.[r] || 0, W = sea?.W?.[r] || 0, niche = 1 - COEF.wayNiche * amp;
+    // ルール版8：ねむる命は冬と乾季に隠れる（そのきびしさ S の分だけ見つかりにくい）・冬のすごし方がちがうと押し合いが弱い（気温か雨の季節の大きい方）
+    const amp = Math.max(sea?.amp?.[r] || 0, sea?.wet?.[r] || 0), W = sea?.S?.[r] || 0, niche = 1 - COEF.wayNiche * amp;
     if (W > 0) for (let j = 0; j < n; j++) if (T[j].winter === 'sleep') avoid[j] = 1 - (1 - avoid[j]) * (1 - COEF.sleepHide * W * (0.4 + 0.6 * T[j].hibernate));
     for (let i = 0; i < n; i++) {
       let crowd = 0;

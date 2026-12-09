@@ -1,9 +1,9 @@
 // ルール版8：季節・渡り・群れ（地域ごとの季節の強さ・冬のすごし方・群れ方）と、地上に降りたあとの星屑
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createUniverse, act, step, runFor, view, replay, checkInvariants } from '../src/sim/world.js';
+import { createUniverse, act, step, runFor, view, replay, checkInvariants, derive } from '../src/sim/world.js';
 import { traits, firstGenome, mutateGenome } from '../src/sim/genome.js';
-import { winterFx, seasonAmp } from '../src/sim/nature.js';
+import { winterFx, seasonCurve, seasonStats, seasonMap, orbitOf, tiltOf } from '../src/sim/nature.js';
 import { COEF, RULE_VERSION } from '../src/sim/params.js';
 
 function born(seed, choice = 'rock', tilt = null, ticks = 0) {
@@ -18,8 +18,10 @@ const alive = (s) => s.lineages.filter((L) => !L.extinct);
 
 test('ルール版は8', () => assert.equal(RULE_VERSION, 8));
 
-test('季節の強さ：極がいちばん強く・温帯は中くらい・赤道は弱い。海は弱め・深い海はほぼ0。傾きのない星でも少し', () => {
-  const s = born('v8-amp', 'ice', 45), R = Object.fromEntries(view(s).planet.regions.map((g) => [g.id, g.season]));
+test('季節の強さ（傾き）：極がいちばん強く・温帯は中くらい・赤道は弱い。海は弱め・深い海はほぼ0。傾きもゆがみもない星は季節なし', () => {
+  const s = born('v8-amp', 'ice', 45);
+  s.planet.ecc = 0; // 傾きだけの季節を見る（この星はたまたま大きくゆがんでいて、極では傾きの季節とゆがみの季節が打ち消しあう）
+  const R = Object.fromEntries(view(s).planet.regions.map((g) => [g.id, g.season]));
   assert.ok(R.r0 > R.r1 && R.r1 > R.r2, `極 ${R.r0}・温帯 ${R.r1}・赤道 ${R.r2}`);
   assert.ok(R.r5 < R.r1 && R.r3 < R.r5 && R.r7 < 0.05, `岸 ${R.r5}・浅い海 ${R.r3}・深い海 ${R.r7}`);
   const v = view(s).planet;
@@ -55,16 +57,66 @@ test('traits の約束：winter・social・group の名前と値', () => {
 
 test('冬の効き方：ねむると冬に減りにくい（出生は少し少ない）・渡るのはおだやかなとなりがある時だけ効く', () => {
   const g = { ...firstGenome('v8-fx', { temperature: 10, o2ratio: 0.2 }), tempCenter: 15, tempWidth: 20 };
-  const reg = { id: 'r1', temperature: -5 }, base = traits(g);
-  const stay = winterFx(g, { ...base, winter: 'stay' }, reg, 0.8, 0.7, null);
-  const sleep = winterFx(g, { ...base, winter: 'sleep', hibernate: 0.8 }, reg, 0.8, 0.7, null);
+  const reg = { id: 'r1', temperature: -5 }, base = { ...traits(g), photo: 0 }, cold = { amp: 0.8, W: 0.7, D: 0, polar: 0 };
+  const stay = winterFx(g, { ...base, winter: 'stay' }, reg, cold, null);
+  const sleep = winterFx(g, { ...base, winter: 'sleep', hibernate: 0.8 }, reg, cold, null);
   assert.ok(stay.die > 0 && sleep.die < stay.die * 0.5 && sleep.birth < 1);
   const mt = { ...base, winter: 'migrate', roam: 0.9, move: 0.9 };
-  const none = winterFx(g, mt, reg, 0.8, 0.7, null), go = winterFx(g, mt, reg, 0.8, 0.7, { id: 'r2', W: 0.05 });
+  const none = winterFx(g, mt, reg, cold, null), go = winterFx(g, mt, reg, cold, { id: 'r2', S: 0.05 });
   assert.ok(none.die >= stay.die, '行き先がなければ効かない（旅のコストだけ）');
   assert.ok(go.die < stay.die && go.to === 'r2' && go.out > 0, '行き先があれば減りにくく、数の一部が流れる');
-  const warm = winterFx(g, { ...base, winter: 'stay' }, { id: 'r2', temperature: 30 }, 0.2, 0, null);
-  assert.equal(warm.die, 0, '冬のない所では、そのままの命は減らない');
+  const flat = { amp: 0, W: 0, D: 0, polar: 0 }, warm = { id: 'r2', temperature: 30 };
+  assert.equal(winterFx(g, { ...base, winter: 'stay' }, warm, flat, null).die, 0, '季節のない所では、そのままの命は減らない');
+  assert.ok(winterFx(g, { ...base, winter: 'sleep', hibernate: 0.8 }, warm, flat, null).birth < 1 && winterFx(g, mt, warm, flat, null).die > 0, '季節のない所では、ねむる・渡るはコストだけ');
+  // 乾季：草を食べる命は食べ物が足りない → ねむる（夏眠）と渡る（雨を追う）が効く
+  const dry = { amp: 0.1, W: 0, D: 0.5, polar: 0 }, plant = { ...base, meat: 0 };
+  const dStay = winterFx(g, { ...plant, winter: 'stay' }, warm, dry, null), dSleep = winterFx(g, { ...plant, winter: 'sleep', hibernate: 0.8 }, warm, dry, null);
+  const dGo = winterFx(g, { ...plant, winter: 'migrate', roam: 0.9, move: 0.9 }, warm, dry, { id: 'r1', S: 0 });
+  assert.ok(dStay.die > 0 && dSleep.die < dStay.die && dGo.die < dStay.die && dGo.to === 'r1');
+  // 白夜と極夜：光合成する命は弱い・目の大きい命は少しふえやすい
+  const pol = { amp: 0, W: 0, D: 0, polar: 0.5 };
+  assert.ok(winterFx(g, { ...base, winter: 'stay', photo: 0.8 }, warm, pol, null).die > 0);
+  assert.ok(winterFx(g, { ...base, winter: 'stay', detect: 0.9 }, warm, pol, null).birth > 1);
+});
+
+test('季節の形：傾き0・ゆがみ0は季節なし・ゆがみだけの星はどの緯度も同じ向き・傾いた星の極は白夜と極夜', () => {
+  const g = { id: 'r1', kind: 'land', band: 't' };
+  for (const lat of [0.05, 0.4, 0.85]) { const st = seasonStats({ tilt: 0, ecc: 0, peri: 0 }, g, lat); for (const k of Object.keys(st)) assert.equal(st[k], 0, `${lat} ${k}`); }
+  const o = { tilt: 0, ecc: 0.2, peri: 0.3 };
+  for (let i = 0; i < 24; i++) {
+    const y = i / 24, a = seasonCurve(o, g, y, 0.05).t, b = seasonCurve(o, g, y, 0.85).t;
+    assert.ok(Math.sign(a) === Math.sign(b) || Math.abs(a) < 1e-9, `${y}: ${a} / ${b}`);
+  }
+  assert.ok(seasonStats(o, g, 0.05).amp > 0.3 && seasonStats(o, g, 0.85).amp > 0.3, 'ゆがみだけでも赤道に季節');
+  const big = { tilt: 60, ecc: 0, peri: 0 };
+  assert.ok(seasonStats(big, { id: 'r0', kind: 'land', band: 'p' }, 0.85).polar > 0, '極は白夜と極夜');
+  assert.equal(seasonStats(big, { id: 'r2', kind: 'land', band: 'e' }, 0.1).polar, 0, '赤道にはない');
+});
+
+test('軌道のゆがみ：星ごとに seed から（ほとんど小さい）・衝突で大きくゆがむ・view に ecc・peri・lat・seasonShape・seasonKind', () => {
+  const E = Array.from({ length: 200 }, (_, i) => orbitOf(`v8-orb-${i}`));
+  for (const o of E) assert.ok(o.ecc >= 0 && o.ecc <= COEF.eccMax && o.peri >= 0 && o.peri <= 1);
+  assert.deepEqual(orbitOf('v8-orb-3'), E[3], '同じ星なら同じ');
+  const small = E.filter((o) => o.ecc < 0.05).length;
+  assert.ok(small > 150 && small < 200, `小さいゆがみ ${small}/200`);
+  const s = createUniverse('v8-orb');
+  for (let i = 0; i < 300; i++) act(s, 'gather');
+  step(s); act(s, 'pick', 'rock'); step(s); act(s, 'pick', 'ice'); step(s);
+  const e0 = s.planet.ecc;
+  act(s, 'impact'); step(s);
+  assert.ok(s.planet.ecc >= e0 + 0.04, `${e0} → ${s.planet.ecc}`);
+  runFor(s, 80);
+  const v = view(s).planet;
+  assert.equal(v.ecc, s.planet.ecc); assert.equal(v.peri, s.planet.peri);
+  assert.ok(['none', 'mild', 'four', 'polar', 'orbit', 'wetdry'].includes(v.seasonKind), v.seasonKind);
+  for (const g of v.regions) { assert.ok(g.lat >= 0 && g.lat <= 1); for (const k of ['amp', 'winter', 'harsh', 'wet', 'dry', 'polar']) assert.ok(g.seasonShape[k] >= 0 && g.seasonShape[k] <= 1, k); assert.equal(g.season, g.seasonShape.amp); }
+  const f = born('v8-orb-f');
+  assert.deepEqual({ ecc: f.planet.ecc, peri: f.planet.peri }, orbitOf(f.planet.key), 'form で作る星も同じ決め方');
+  // 自然の軸の傾き：2割ほどはほぼ0・多くは 10〜35度・まれに大きい。form で作る星も
+  const T = Array.from({ length: 400 }, (_, i) => tiltOf(`v8-tilt-${i}`));
+  const flatN = T.filter((x) => x < 2).length, mid = T.filter((x) => x >= 10 && x <= 35).length, big = T.filter((x) => x >= 40).length;
+  assert.ok(flatN > 50 && flatN < 120 && mid > 230 && big > 10 && big < 60, `ほぼ0 ${flatN}・10〜35度 ${mid}・40度より上 ${big}`);
+  assert.equal(f.planet.tilt, tiltOf(f.planet.key));
 });
 
 test('同じ seed・同じ操作なら同じ結果（傾けた星・replay も同じ）', () => {
@@ -88,9 +140,14 @@ test('前のセーブ（ルール版7）：系統に決まった値の遺伝子�
   const old = born('v8-old', 'rock', 20, 1500);
   old.ruleVersion = 7;
   for (const L of old.lineages) { delete L.genome.winter; delete L.genome.roam; delete L.genome.herd; }
+  delete old.planet.ecc; delete old.planet.peri; delete old.planet.tilt;
   const A = structuredClone(old), B = structuredClone(old);
+  const v0 = view(A).planet; // まだ ecc のない星も、同じ値で見せる
   step(A); step(B);
   assert.equal(A.ruleVersion, 8);
+  assert.deepEqual({ ecc: A.planet.ecc, peri: A.planet.peri }, orbitOf(A.planet.key), '軌道のゆがみは seed から');
+  assert.deepEqual({ ecc: v0.ecc, peri: v0.peri }, orbitOf(A.planet.key));
+  assert.ok(A.planet.tilt === tiltOf(A.planet.key) && v0.tilt === A.planet.tilt, '傾きのない星にも seed から自然の傾き');
   for (const L of A.lineages) for (const k of ['winter', 'roam', 'herd']) assert.ok(L.genome[k] >= 0 && L.genome[k] <= 0.3, `${k} ${L.genome[k]}`);
   assert.equal(JSON.stringify(A.lineages), JSON.stringify(B.lineages), '系統ごとに決まった値');
   for (let i = 0; i < 100; i++) step(A, 12);
@@ -128,6 +185,36 @@ test('傾けた星では、季節の強い地域の方が、赤道よりねむ�
   }
   assert.ok(strong[1] > 50 && eq[1] > 50, '両方に命がいる');
   assert.ok(strong[0] / strong[1] > eq[0] / eq[1], `季節の強い地域 ${(strong[0] / strong[1]).toFixed(2)}・赤道 ${(eq[0] / eq[1]).toFixed(2)}`);
+});
+
+// ねむる命のふたご：生きている系統ごとに「ねむる」だけがちがうふたごを作り（数は半分ずつ・枝分かれは止める）、どちらがふえるかを見る
+function twinShare(seed, ch, tilt) {
+  const s = born(seed, ch, tilt);
+  if (!tilt) s.planet.ecc = 0;
+  for (let j = 0; j < 150; j++) step(s, 12);
+  const sc = COEF.speciationChance; COEF.speciationChance = 0;
+  try {
+    const tw = new Set();
+    for (const L of alive(s)) {
+      const T = structuredClone(L); T.id = `L${s.nextLineage++}`; tw.add(T.id); T.genome = { ...T.genome, winter: 0.9, roam: 0 };
+      for (const r of Object.keys(L.pops)) { L.pops[r] /= 2; T.pops[r] /= 2; }
+      s.lineages.push(T);
+    }
+    for (let j = 0; j < 125; j++) step(s, 12);
+    const v = view(s).planet, S = seasonMap(s.planet, derive(s.planet)).S, acc = { hi: [0, 0], all: [0, 0], flat: v.regions.every((g) => g.season === 0 && g.seasonShape.dry === 0) };
+    for (const L of alive(s)) for (const [r, n] of Object.entries(L.pops)) {
+      const t = tw.has(L.id) ? n : 0; acc.all[0] += t; acc.all[1] += n; if (S[r] >= 0.25) { acc.hi[0] += t; acc.hi[1] += n; }
+    }
+    return acc;
+  } finally { COEF.speciationChance = sc; }
+}
+test('季節のない星（傾き0・ゆがみ0）では、ねむる命はふえない（コストだけ）。傾いた星の冬や乾季のきびしい地域ではふえる（ふたごで・いくつもの星で）', () => {
+  const sum = (tilt) => { const t = { hi: [0, 0], all: [0, 0], flat: true }; for (let i = 0; i < 3; i++) { const a = twinShare(`v8-twin-${i}`, ['rock', 'ice', 'mystic'][i % 3], tilt); for (const k of ['hi', 'all']) { t[k][0] += a[k][0]; t[k][1] += a[k][1]; } t.flat &&= a.flat; } return t; };
+  const flat = sum(0), tilted = sum(45);
+  assert.ok(flat.flat, '傾き0・ゆがみ0の星はどの地域も季節0');
+  const f = flat.all[0] / flat.all[1], h = tilted.hi[0] / tilted.hi[1];
+  assert.ok(f < 0.35, `季節のない星のねむるふたご ${f.toFixed(2)}`);
+  assert.ok(tilted.hi[1] > 100 && h > 0.5 && h > f, `傾いた星のきびしい地域のねむるふたご ${h.toFixed(2)}`);
 });
 
 test('星屑：地上に降りたあとは、引力がなくても自然にたまる（生まれかけの間はたまらない）', () => {

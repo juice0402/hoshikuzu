@@ -6,7 +6,7 @@ import { firstGenome, mutateGenome, fuseGenome, takeoverGenome, traits, withGene
 import { regionGeo, rollRare, lookMaps, rareBandOf, LAND, COAST, TW, TH, lowElev } from './geo.js';
 import { updateCivs, compactRuins } from './civ.js';
 import { addEvent, eventText } from './events.js';
-import { nature, applyStar, seasonMap, seasonAmp, planetSeason, winterFx } from './nature.js';
+import { nature, applyStar, seasonMap, planetSeason, seasonKindOf, winterFx, orbitOf, tiltOf } from './nature.js';
 import { rootName, childName, lineageName, uniqueNames } from './naming.js';
 
 export { eventText };
@@ -110,9 +110,11 @@ export function formPlanet(s, choice, accent = null, forming = false) {
     regions: REGIONS.filter((g) => g.kind !== 'rare').map(newRegion),
     key: `${s.seed}:${name}`, // 景色の地図の key（ルール版5：地域の面積・気温のくせは地図から）
   };
-  if (forming) { // ルール版3：生まれかけ（formTicks のあいだ）。軸の傾きは星ごとに少しちがう（ここで引くので、上の値は前と同じ）
-    Object.assign(p, { formStart: s.tick, formedAt: s.tick + COEF.formTicks, cooled: false, tilt: r3(v(0, 24)), rugged: 0, steam: 0, moons: [], spices: [] });
+  if (forming) { // ルール版3：生まれかけ（formTicks のあいだ）。軸の傾きは下の自然の傾き（12/9 から・前は 0〜24度をここで引いていた）
+    Object.assign(p, { formStart: s.tick, formedAt: s.tick + COEF.formTicks, cooled: false, rugged: 0, steam: 0, moons: [], spices: [] });
   } else setRare(p);
+  p.tilt = tiltOf(p.key); // 自然の軸の傾き（12/9・生まれかけの「かたむける」はここから足す）
+  Object.assign(p, orbitOf(p.key)); // 軌道のゆがみ（12/9・別の乱数の系列なので、上の値は前と同じ）
   s.planet = p;
   s.phase = forming ? 'forming' : 'planet';
   const d = derive(p);
@@ -132,6 +134,7 @@ function spice(s, p, type) {
     p.water = r3(clamp(p.water + COEF.spiceWater * r.range(0.85, 1.15), 0, 2));
     p.nitrogen = r3(p.nitrogen + 0.04);
     if (had('volcano')) { const sea = p.regions.find((g) => g.ocean); sea.nutrient = r3(clamp(sea.nutrient + 0.12, 0, 1)); }
+    p.ecc = r3(clamp((p.ecc || 0) + r.range(0.005, 0.02), 0, COEF.eccMax)); // 軌道が少しゆがむ
   } else if (type === 'impact') { // 月が1つ・山が高くけわしく・熱くなる・軸がゆれる
     const icy = had('comet') && p.water > 0.5;
     if (had('comet')) p.water = r3(p.water * 0.8);
@@ -140,6 +143,7 @@ function spice(s, p, type) {
     p.rugged = r3(clamp((p.rugged || 0) + 0.25, 0, 1));
     p.internalHeat = r3(clamp(p.internalHeat + 0.1, 0, 1));
     p.tilt = r3(clamp((p.tilt || 0) + r.range(-8, 14), 0, 80));
+    p.ecc = r3(clamp((p.ecc || 0) + r.range(0.04, 0.12), 0, COEF.eccMax)); // 軌道が大きくゆがむ（長い冬と短い夏）
   } else if (type === 'tilt') { // 季節（気候のうねり）が強く・極が夏に照らされる
     p.tilt = r3(clamp((p.tilt || 0) + (had('impact') ? 18 : 12), 0, 80));
   } else if (type === 'volcano') { // 空気がこく・あたたかく・陸がゆたか・山がふえる
@@ -344,6 +348,8 @@ export function step(s, k = 1) {
   s.stardust = r3(s.stardust + (landed ? Math.max(s.collectors, 1) : s.collectors) * 0.4 * k);
   const p = s.planet;
   if (!p) return s;
+  if (p.ecc == null) Object.assign(p, orbitOf(p.key || `${s.seed}:${p.name}`));
+  if (p.tilt == null) p.tilt = tiltOf(p.key || `${s.seed}:${p.name}`); // 前のセーブで傾きのない星：自然の傾きを seed から（12/9） // 前のセーブの星：軌道のゆがみを seed から（12/9）
   if ((s.ruleVersion || 0) < RULE_VERSION) { // 前のセーブ：系統に新しい遺伝子を・星にルール版5の地域を足して、新しいルールでそのまま続く
     s.lineages.forEach((L) => { L.genome = withGenes(L.genome); });
     if ((s.ruleVersion || 0) < 5) migrate5(s, p);
@@ -397,7 +403,7 @@ export function step(s, k = 1) {
   const prevRegT = Object.fromEntries(p.regions.map((g) => [g.id, g.temperature]));
   p.regions.forEach((g) => { g.temperature = regionTemp(p, g, s.tick); });
   d = derive(p);
-  const SEA = seasonMap(p); // ルール版8：地域ごとの季節の強さと冬のきびしさ（nature.js）
+  const SEA = seasonMap(p, d); // ルール版8：地域ごとの季節の形（緯度は景色の地図から）・冬と乾季のきびしさ（nature.js）
   if (Math.abs(p.temperature - s.tempMark) >= 12) { addEvent(s, 'climate', 'p0', { dir: Math.sign(p.temperature - s.tempMark), temp: Math.round(p.temperature) }, true); s.tempMark = p.temperature; }
   if (hadO2 < 0.12 && d.o2ratio >= 0.12) addEvent(s, 'oxygen', 'p0', {}, true);
 
@@ -463,10 +469,10 @@ export function step(s, k = 1) {
     FX.forEach((x, i) => {
       const { L, g, t, fit, cost, P0 } = x, Pn = cur[i];
       const roomOf = (reg) => { const c = capOf(reg), sc = tot0[reg.id] > 0 ? regTot[reg.id] / tot0[reg.id] : 1; return Math.max(0, 1 - ((ec.crowd[L.id][reg.id] || 0) * sc) / c) * Math.max(0, 1 - regTot[reg.id] / (c * COEF.nicheRoom)); };
-      // ルール版8：渡る先＝となりのうち、住めて（合いかたが足りて）冬のいちばんおだやかな地域・冬の効き方（nature.js）は地域ごとに先に
-      const refugeOf = (id) => { let b = null; for (const nb of nbrs(p, id)) if (fit[nb] && d.area[nb] > 0.002 && fit[nb].v > 0.3 && (!b || SEA.W[nb] < b.W)) b = { id: nb, W: SEA.W[nb] }; return b; };
-      const WF = {}, wfOf = (id) => WF[id] || (WF[id] = winterFx(g, t, RG[id], SEA.amp[id], SEA.W[id], t.winter === 'migrate' ? refugeOf(id) : null)); // 要る地域だけ
-      const score = (id) => fit[id].v * (0.35 + 0.65 * roomOf(RG[id])) * (1 - clamp(wfOf(id).die * COEF.winterAvoid, 0, 0.9)); // 冬にきびしい所へは移りにくい
+      // ルール版8：渡る先＝となりのうち、住めて（合いかたが足りて）冬と乾季のいちばんおだやかな地域・季節の効き方（nature.js）は要る地域だけ
+      const refugeOf = (id) => { let b = null; for (const nb of nbrs(p, id)) if (fit[nb] && d.area[nb] > 0.002 && fit[nb].v > 0.3 && (!b || SEA.S[nb] < b.S)) b = { id: nb, S: SEA.S[nb] }; return b; };
+      const WF = {}, wfOf = (id) => WF[id] || (WF[id] = winterFx(g, t, RG[id], SEA.r[id], t.winter === 'migrate' ? refugeOf(id) : null));
+      const score = (id) => fit[id].v * (0.35 + 0.65 * roomOf(RG[id])) * (1 - clamp(wfOf(id).die * COEF.winterAvoid, 0, 0.9)); // 冬と乾季にきびしい所へは移りにくい
       for (const reg of p.regions) {
         const P = Pn[reg.id] || 0;
         if (P <= 0) continue;
@@ -755,6 +761,9 @@ function sanitize(s) {
 export function view(s) {
   const p = s.planet;
   const d = p ? derive(p) : null;
+  const pk = p && (p.key || `${s.seed}:${p.name}`);
+  const po = p && (p.ecc != null && p.tilt != null ? p : { ...p, ...(p.ecc != null ? {} : orbitOf(pk)), tilt: p.tilt ?? tiltOf(pk) }); // 前のセーブの星（まだ ecc・傾きがない）も同じ値で見せる
+  const SEA = p ? seasonMap(po, d) : null; // ルール版8：季節の形（12/9）
   const host = s.eco?.host || {};
   const alive = living(s).map((L) => ({ id: L.id, parentId: L.parentId, gen: L.gen, name: lineageName(L, p?.rare), dna: L.genome.dna, genome: L.genome, pop: Math.round(total(L)), pops: L.pops, why: L.why, traits: traits(L.genome), host: host[L.id] || null, mix: L.mix || null })).sort((a, b) => b.pop - a.pop);
   uniqueNames(alive); // 同じ名前がいっしょに生きている時は、数の少ない方を〇〇モドキに
@@ -768,11 +777,12 @@ export function view(s) {
       o2ratio: d.o2ratio, pressure: d.pressure, co2: p.co2, liquidCover: d.liquidCover, iceCover: d.iceCover, humidity: d.humidity,
       pollution: p.pollution, floatMineral: p.floatMineral, heatBias: p.heatBias, accent: p.accent || null, hue: p.hue || 0, mutagen: p.mutagen || 0,
       // ルール版3：生まれかけ（forming＝0..1・できあがったら null）・できあがった星か（cooled）・スパイスの結果
-      forming: formProgress(p, s.tick), born3: p.formStart != null, tilt: p.tilt ?? null, rugged: p.rugged || 0, steam: p.steam || 0, moons: p.moons || [], spices: p.spices || [],
+      forming: formProgress(p, s.tick), born3: p.formStart != null, tilt: po.tilt ?? null, rugged: p.rugged || 0, steam: p.steam || 0, moons: p.moons || [], spices: p.spices || [],
       plant: p.regions.reduce((a, g) => a + g.plantBiomass * d.area[g.id], 0),
-      regions: p.regions.map((g) => ({ id: g.id, name: g.name, ocean: g.ocean, kind: regionKind(g), band: g.band || null, temperature: g.temperature, plant: g.plantBiomass, nutrient: g.nutrient, area: d.area[g.id] ?? 0, thorn: g.thorn || 0, toxin: g.toxin || 0, tall: g.tall || 0, detritus: g.detritus || 0, scar: g.scar || 0, season: seasonAmp(p, g) })),
+      regions: p.regions.map((g) => ({ id: g.id, name: g.name, ocean: g.ocean, kind: regionKind(g), band: g.band || null, temperature: g.temperature, plant: g.plantBiomass, nutrient: g.nutrient, area: d.area[g.id] ?? 0, thorn: g.thorn || 0, toxin: g.toxin || 0, tall: g.tall || 0, detritus: g.detritus || 0, scar: g.scar || 0, season: SEA.r[g.id].amp, lat: SEA.r[g.id].lat, seasonShape: { ...SEA.r[g.id].shape } })),
       oceanFrac: d.oceanFrac, rare: p.rare ?? null, // ルール版5：地域を決めた水の高さ・めったに出ない地形（しくみの値）
-      seasonAmp: planetSeason(p, d.area), // ルール版8：季節の強さ（0〜1）。regions[].season は地域ごと（窓の担当との約束）
+      seasonAmp: planetSeason(po, d.area, SEA), // ルール版8：季節の強さ（0〜1）。regions[].season は地域ごと・lat 緯度・seasonShape 季節の形のまとめ（窓の担当との約束）
+      ecc: po.ecc, peri: po.peri, seasonKind: seasonKindOf(po, d.area, SEA), // 12/9：軌道のゆがみ・太陽にいちばん近い時期・星の季節のかたち（none｜mild｜four｜polar｜orbit｜wetdry）
       terra: p.terra ? { v: p.terra.v, d: p.terra.d } : null, // ルール版6：地形の変わった分（見た目も同じ地図を使う）
     },
     lineages: alive, fossils, strata: strataLayers(s),

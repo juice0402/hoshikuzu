@@ -127,12 +127,19 @@ export function childName(parent, g, pops, mate = null, rare = null, how = '') {
 // 見せる名前（名前のない前のセーブの系統は、体から）
 export const lineageName = (L, rare = null) => nameText(L.name || rootName(L.genome, L.pops, rare));
 // 同じ名前の系統がいっしょに生きている時は、あとの方を〇〇モドキ・ニセ〇〇に（見せる時だけ）
+//   12/9：長くなりすぎる時（スマホの1行＝16字まで）は、くらし方（ワタリ・ネムリ・ムレ＝ルール版8）や ほかの頭の言葉で（前に決まっていた名前は変わらない）
+const LONG = 16;
+const habitWords = (t) => [t?.winter === 'migrate' ? 'ワタリ' : t?.winter === 'sleep' ? 'ネムリ' : '', t?.social === 'herd' || t?.social === 'colony' ? 'ムレ' : ''].filter(Boolean);
 export function uniqueNames(list) {
   const used = new Set();
   for (const l of list) {
     let n = l.name;
-    if (used.has(n)) n = n.endsWith('モドキ') ? `${n.slice(0, -3)}ダマシ` : `${n}モドキ`;
-    for (const p of ['ニセ', 'コ', 'ヒメ']) if (used.has(n)) n = `${p}${n}`;
+    if (used.has(n)) {
+      const alt = n.endsWith('モドキ') ? `${n.slice(0, -3)}ダマシ` : `${n}モドキ`, chain = [alt];
+      for (const p of ['ニセ', 'コ', 'ヒメ']) chain.push(`${p}${chain[chain.length - 1]}`);
+      const more = [...habitWords(l.traits).filter((h) => !n.startsWith(h)).flatMap((h) => [`${h}${n}`, `${h}${alt}`]), ...['コ', 'ヒメ', 'オオ', 'ニセ', 'マメ'].flatMap((p) => [`${p}${n}`, `${p}${alt}`])];
+      n = chain.find((x) => x.length <= LONG && !used.has(x)) ?? more.find((x) => x.length <= LONG && !used.has(x)) ?? chain.find((x) => !used.has(x)) ?? chain[chain.length - 1];
+    }
     used.add(n); l.name = n;
   }
   return list;

@@ -95,14 +95,24 @@ export const COEF = {
   terraEvery: 600, terraVolcano: 0.004, terraUplift: 0.0015, terraCycle: 40000, terraErode: 0.02, terraReef: 0.004,
   maxTechs: 40, ruinTechs: 12, // 1つの町が持つ発明の数（処理の上限。古い物は記録へ）・遺跡に残す発明の数（再発見のたね）
   // ---- ルール版8：季節・渡り・群れ（src/sim/nature.js）----
-  // 季節の形（nature.js の seasonCurve）：傾き seasonTilt 度で極がいちばん強く・軌道のゆがみ seasonEcc で星ぜんたいが強く（傾きもゆがみもない星は季節なし）。緯度の強さ（極・温帯・赤道）と場所の強さ（陸・岸・浅い海・深い海）
-  seasonEcc: 0.2, seasonTilt: 40, seasonLat: { p: 1, t: 0.55, e: 0.18 }, seasonKind: { land: 1, rare: 1, coast: 0.8, sea: 0.45, deep: 0.04 },
+  // 季節の形（nature.js の seasonCurve）：傾き seasonTilt 度で極がいちばん強く・軌道のゆがみ seasonEcc で星ぜんたいが強く（傾きもゆがみもない星は季節なし）。緯度の重みは seasonCurve の中（0.1＋0.9×緯度^1.2）・場所の強さ seasonKind（陸・岸・浅い海・深い海）
+  seasonEcc: 0.2, seasonTilt: 23, // 12/9：地球くらいの傾き（23度）で温帯にはっきりした四季
+  tiltFlat: 0.2, tiltBig: 0.08, // 自然の軸の傾き（nature.js の tiltOf）：ほぼ0（季節なし）の星の割合・40〜70度の大きく傾いた星の割合（ほかは 10〜35度）
+  seasonKind: { land: 1, rare: 1, coast: 0.8, sea: 0.45, deep: 0.04 },
   // 冬の寒さ：その地域の気温が winterWarm 度より低いほど寒い（winterSpan 度でいちばん）・冬は季節の強さ×winterDrop 度ぶん冷える
   winterWarm: 28, winterSpan: 40, winterDrop: 30,
+  // 軌道のゆがみ（nature.js の orbitOf）：大きくゆがむ星の割合・いちばん大きいゆがみ（ほかの星は 0〜0.05 の小さいゆがみ・半分は 0.003 より小さい）
+  eccRare: 0.08, eccMax: 0.35,
+  // 冬のきびしさの形：季節の強さ・寒い時期の長さ・寒さの深さ の重み（そのあと地域の冬の寒さをかける）
+  winterAmp: 0.4, winterLen: 0.8, winterHarsh: 1,
+  // 乾季のきびしさ＝かわく時期の長さ×雨の動きの強さ×dryK・乾季に草を食べる命が減る（乾季のきびしさ1あたり・1 tick）
+  dryK: 1.5, dryFood: 0.025,
+  // 白夜と極夜（その長さ1あたり）：光合成する命が減る・目の大きい命は少しふえやすい
+  polarPhoto: 0.02, polarEye: 0.08,
   // 冬に減る（冬のきびしさ1あたり・1 tick）：冬にそのまま（stay）の命・草を食べる命の食べ物不足
   winterDeath: 0.08, winterFood: 0.02,
-  winterAvoid: 8, // 移る先をえらぶ時、冬に減る割合1あたり、その地域を避ける強さ
-  // ねむる：冬に減りにくい割合・出生が少ない（動ける季節が短い）・冬は隠れてかられにくい
+  winterAvoid: 3, // 移る先をえらぶ時、冬と乾季に減る割合1あたり、その地域を避ける強さ（強すぎると海の命が陸へ上がりにくい）
+  // ねむる：冬と乾季に減りにくい割合・出生が少ない（動ける季節が短い）・その間は隠れてかられにくい
   sleepSave: 0.8, sleepBirth: 0.15, sleepHide: 0.5,
   // 渡る：おだやかなとなりがあれば冬に減りにくい割合・旅のコスト・となりへ流れる速さ
   migrateSave: 0.8, migrateCost: 0.006, migrateFlow: 0.03,
@@ -112,7 +122,7 @@ export const COEF = {
   wayMin: 0.4, wayMove: 0.35,
   // 群れ：かられにくい強さ・自分どうしで混みやすい強さ（巣を作る体は少しまし）・協力と合わさった町の芽
   herdGuard: 0.45, herdCrowd: 0.6, herdCiv: 0.2,
-  // 時間のすみ分け：冬のすごし方がちがうと、季節の強さ1あたり押し合いがこれだけ弱い
+  // 時間のすみ分け：冬のすごし方がちがうと、季節の強さ（気温か雨の動きの大きい方）1あたり押し合いがこれだけ弱い
   wayNiche: 0.35,
 };
 

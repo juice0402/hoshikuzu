@@ -48,7 +48,7 @@ function metrics(s, seen, fresh, ms) {
   return {
     tick: s.tick, lineagesEver: s.nextLineage - 1, alive: alive.length, plans: new Set(alive.map((L) => L.genome.dna.bodyPlan)).size,
     bodies: new Set(alive.map((L) => bodySig(L.genome.dna))).size, roles: new Set(alive.map((L, i) => roleSig(L.genome, T[i]))).size,
-    sleep: cnt((L, t) => t.winter === 'sleep'), migrate: cnt((L, t) => t.winter === 'migrate'), herd: cnt((L, t) => t.social === 'herd' || t.social === 'colony'), season: v.planet.seasonAmp ?? 0, // ルール版8
+    sleep: cnt((L, t) => t.winter === 'sleep'), migrate: cnt((L, t) => t.winter === 'migrate'), herd: cnt((L, t) => t.social === 'herd' || t.social === 'colony'), season: v.planet.seasonAmp ?? 0, seasonKind: v.planet.seasonKind ?? null, // ルール版8（季節のかたちは 12/9）
     hunters: cnt((L, t) => t.meat > 0.55), photo: cnt((L, t) => t.photo > 0.4), decomp: cnt((L, t) => (t.decomp ?? 0) > 0.5), parasites: cnt((L) => L.genome.parasite >= 0.5 && s.eco?.host?.[L.id]), mutual: cnt((L) => L.genome.parasite < 0.5 && s.eco?.host?.[L.id]),
     landPop: Math.round(alive.reduce((a, L) => a + ['r0', 'r1', 'r2', 'r4', 'r5', 'r6', 'r8'].reduce((b, r) => b + (L.pops[r] || 0), 0), 0)), seaPop: Math.round(alive.reduce((a, L) => a + (L.pops.r3 || 0) + (L.pops.r7 || 0), 0)),
     civsEver: s.nextCiv - 1, civsAlive: s.civs.filter((c) => c.state === 'alive').length, techs: s.civs.reduce((a, c) => a + (c.techs?.length || 0), 0), maxTech: Math.max(0, ...s.civs.map((c) => c.techLevel || 0)),
@@ -93,7 +93,7 @@ for (let i = FROM; i < N && !stopped; i++) {
       const row = { seed, mode, hours: h, ...m };
       rows.push(row); mine.push(row);
       acc.save?.();
-      console.log(`${seed} ${mode} ${h}h 系統${m.lineagesEver}/生${m.alive} 体${m.bodies}(新${m.newBody}) 生き方${m.roles}(新${m.newRole}) 眠${m.sleep} 渡${m.migrate} 群${m.herd} かる${m.hunters} 光${m.photo} 分解${m.decomp} 寄${m.parasites} 共${m.mutual} 陸${m.landPop}/海${m.seaPop} 町${m.civsEver}/生${m.civsAlive} 技${m.techs}(新${m.newTech}) ${m.temp}度 O2${m.o2} 地層${m.strata} ${m.saveKB}KB ${m.msPerHour}ms/時`);
+      console.log(`${seed} ${mode} ${h}h 系統${m.lineagesEver}/生${m.alive} 体${m.bodies}(新${m.newBody}) 生き方${m.roles}(新${m.newRole}) ${m.seasonKind} 眠${m.sleep} 渡${m.migrate} 群${m.herd} かる${m.hunters} 光${m.photo} 分解${m.decomp} 寄${m.parasites} 共${m.mutual} 陸${m.landPop}/海${m.seaPop} 町${m.civsEver}/生${m.civsAlive} 技${m.techs}(新${m.newTech}) ${m.temp}度 O2${m.o2} 地層${m.strata} ${m.saveKB}KB ${m.msPerHour}ms/時`);
       if (Date.now() > STOP_AT) { stopped = true; break; }
     }
     if (stopped) break;
