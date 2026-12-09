@@ -68,6 +68,7 @@ function needs(s, c, L, ctx) {
   if (p.floatMineral > 0.25) w.fly += 1;
   if ((s.civs || []).some((o) => o !== c && o.state === 'alive')) { w.talk += 0.6; w.move += 0.6; w.carry += 0.6; }
   if ((s.civs || []).some((o) => o.state === 'ruin')) w.sense += 0.8;
+  if (ctx.want) for (const f of ctx.want) w[f] = (w[f] || 0) + (ctx.wantW || 1); // ルール版9：星の危機の時は、効く発明に向きやすい（知恵でもっと）
   return w;
 }
 const pickW = (r, w) => { const ks = Object.keys(w).filter((k) => w[k] > 0); let x = r.next() * ks.reduce((a, k) => a + w[k], 0); for (const k of ks) { x -= w[k]; if (x <= 0) return k; } return ks[0]; };

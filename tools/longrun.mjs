@@ -3,7 +3,7 @@
 //   exact：1 tick ずつ（通常の進み方）・coarse：遊ぶ人が毎日もどってくるように、24時間ずつ「留守のまとめ」で進める
 //   both：同じ星を両方で進め、星ぜんぶの平均をくらべて、かたより（2倍・半分より大きい差）に印をつける
 //   新しさ：体のかたち（体型＋器官の段）・生き方（食べ方・光合成・分解・共生・毒の段）・町の技術の組み合わせが、前の区切りから新しく出た数
-import { createUniverse, act, step, runFor, beginCatchUp, advance, view } from '../src/sim/world.js';
+import { createUniverse, act, step, runFor, beginCatchUp, advance, view, canAct, CHOICES } from '../src/sim/world.js';
 import { traits } from '../src/sim/genome.js';
 import { makeRng } from '../src/core/rng.js';
 import { writeFile } from 'node:fs/promises';
@@ -66,11 +66,45 @@ function runTo(s, hours, mode, seen, acc) {
   while (s.tick - acc.base < target) {
     if (acc.save && s.tick - acc.base >= nextCk) { acc.save(); nextCk += 360000; if (Date.now() > STOP_AT) { stopped = true; break; } }
     const n = Math.min(chunk, target - (s.tick - acc.base));
-    const add = () => { const f = sample(s, seen).fresh; acc.fresh.body += f.body; acc.fresh.role += f.role; acc.fresh.tech += f.tech; };
+    const add = () => { autoReborn(s); if (!s.planet) return; const f = sample(s, seen).fresh; acc.fresh.body += f.body; acc.fresh.role += f.role; acc.fresh.tech += f.tech; };
     if (mode === 'exact') { for (let left = n; left > 0;) left -= runFor(s, left); add(); }
     else { const job = beginCatchUp(s, n * 1000, 1000); while (!advance(s, job, 300)) add(); add(); } // 新しさは、どちらもおよそ1時間ごとに数える
   }
   return ((performance.now() - t0) / Math.max(1, (s.tick - start) / 3600));
+}
+
+// ルール版9：星がくだけたら、遊ぶ人のかわりに星屑を集めて材料を2つえらぶ（seed と回で決まる）
+function autoReborn(s) {
+  if (s.planet || s.phase !== 'dust') return;
+  while (!canAct(s, 'pick')) { act(s, 'gather'); step(s); }
+  const r = makeRng('lr-reborn', s.seed, s.cycle);
+  act(s, 'pick', r.pick(CHOICES)); step(s); act(s, 'pick', r.pick(CHOICES)); step(s);
+}
+// --crisis H：いくつもの星を放置のまとめで H 時間まで進め、町ができてから最初の危機まで・防げたか崩壊か・回の数を数える
+if (process.argv.includes('--crisis')) {
+  const H = Number(arg('crisis', 300)), out = [];
+  for (let i = FROM; i < N; i++) {
+    const seed = `${TAG}-${i}`, s = born(seed, i), o = { seed, civ: null, crisis: null, kind: null, end: null, how: null };
+    for (let left = H * 3600; left > 0;) { // 留守のまとめは1日まで：1日ずつ
+      const n = Math.min(86400, left), job = beginCatchUp(s, n * 1000, 1000);
+      left -= n;
+      let done = false;
+      while (!done) {
+        done = advance(s, job, 100);
+        autoReborn(s);
+        if (o.civ == null && s.cycleCiv != null) o.civ = s.cycleCiv;
+        if (o.crisis == null && s.crisis) { o.crisis = s.crisis.start; o.kind = s.crisis.kind; }
+        if (o.how == null && (s.averted || s.cycle)) { o.how = s.averted ? 'avert' : 'collapse'; o.end = s.tick; }
+      }
+    }
+    o.cycles = s.cycle || 0; o.averted = s.averted || 0; out.push(o);
+    console.log(`${seed} 町 ${o.civ == null ? '-' : (o.civ / 3600).toFixed(1)}h 危機 ${o.crisis == null ? '-' : ((o.crisis - o.civ) / 3600).toFixed(1)}h（町から） ${o.kind || ''} ${o.how || ''} 回 ${o.cycles} 防いだ ${o.averted}`);
+  }
+  const d = out.filter((o) => o.crisis != null).map((o) => (o.crisis - o.civ) / 3600).sort((a, b) => a - b), q = (f) => (d.length ? d[Math.floor(f * (d.length - 1))].toFixed(0) : '-');
+  console.log(`\n町ができてから最初の危機まで（${out.length}星・${H}時間まで）：中央値 ${q(0.5)}時間・はやい方（25%） ${q(0.25)}時間・いちばんはやい ${q(0)}時間（危機の来た星 ${d.length}／町のできた星 ${out.filter((o) => o.civ != null).length}）`);
+  console.log(`最初の危機：防げた ${out.filter((o) => o.how === 'avert').length}・崩壊 ${out.filter((o) => o.how === 'collapse').length}（種類 ${[...new Set(out.map((o) => o.kind).filter(Boolean))].join('・')}）`);
+  console.log(`回：${H}時間で 平均 ${(out.reduce((a, o) => a + o.cycles, 0) / out.length).toFixed(1)} 回・いちばん多い ${Math.max(...out.map((o) => o.cycles))} 回（防いだ危機 平均 ${(out.reduce((a, o) => a + o.averted, 0) / out.length).toFixed(1)}）`);
+  process.exit(0);
 }
 
 const rows = [];
@@ -87,6 +121,7 @@ for (let i = FROM; i < N && !stopped; i++) {
       if (h <= acc.done) continue;
       if (acc.h !== h) { acc.fresh = { body: 0, role: 0, tech: 0 }; acc.h = h; }
       const ms = runTo(s, h, mode, seen, acc);
+      autoReborn(s);
       if (stopped) { console.log(`${seed} ${mode}：${Math.round((s.tick - acc.base) / 3600)}時間まで進めて止めた（つづきは同じコマンドで）`); break; }
       const m = metrics(s, seen, acc.fresh, ms);
       acc.done = h;
