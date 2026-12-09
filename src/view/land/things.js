@@ -24,8 +24,8 @@ import { causeColor } from './touch.js';
 const cache = new Map();
 // 開いたあと、はじめて描く絵（植物・生き物・建物・跡・季節の形）は1こま ms までにして、こえたら ART_WAIT を投げてそのこまは あきらめる（scene.js が窓をうすく暗いままにして次のこまで続きから・12/9 夜）
 export const ART_WAIT = Symbol('art-wait');
-export const artGate = { on: false, t0: 0, ms: 7 };
-const gateCheck = () => { if (artGate.on && performance.now() - artGate.t0 > artGate.ms) throw ART_WAIT; };
+export const artGate = { on: false, t0: 0, ms: 7, inside: false }; // inside：scene.js の thingsGated の中だけ止める（12/9：地形の作りなおし〈warmThings〉の中で投げて、こまがエラーで止まっていた）
+const gateCheck = () => { if (artGate.on && artGate.inside && performance.now() - artGate.t0 > artGate.ms) throw ART_WAIT; };
 const memo = (k, f) => { if (!cache.has(k)) { gateCheck(); if (cache.size > 1400) { cache.clear(); memoClears++; } cache.set(k, f()); } return cache.get(k); };
 let memoClears = 0;
 export const debugMemo = () => ({ size: cache.size, clears: memoClears });
@@ -101,6 +101,21 @@ function enter(w, id, g, rs, need, edge, lo, hi, t, open) {
 }
 let lastSeen = -1e9;
 const seen = new Map();
+// 絵のある所の四角（{ t, b, l, r }・左右反転もそろえる）：テントや低い家は四角の下のほうだけに描いてあるので、光や町の場所はここから
+const inkMemo = new WeakMap();
+function inkBox(img, flip) {
+  let k = inkMemo.get(img);
+  if (!k) {
+    const px = img.pixels, n = px.length;
+    let t = n, b = -1, l = n, r = -1;
+    for (let y = 0; y < n; y++) { const row = px[y]; for (let x = 0; x < row.length; x++) if (row[x]) { if (t === n) t = y; b = y; if (x < l) l = x; if (x > r) r = x; } }
+    k = b < 0 ? { t: 0, b: n - 1, l: 0, r: n - 1 } : { t, b, l, r };
+    inkMemo.set(img, k);
+  }
+  if (!flip) return k;
+  const n = img.pixels.length;
+  return { t: k.t, b: k.b, l: n - 1 - k.r, r: n - 1 - k.l };
+}
 // しばらく見えなかった物が、また見えた時：消えかけていた明るさから少しずつもどる（f は前に見えた時の明るさ）
 const reborn = (o, t) => { if (o && t - o.t > 0.3) o.born = t - 1.2 * Math.max(0, Math.min(1, o.f ?? 1) - (t - o.t)); }; // 動かない物の出入り（pid → あらわれた時刻・最後に見えた時刻と絵）
 export const debugThings = { onFrame: null }; // 確かめ用：毎こまの描く物の一覧（sx は画面の x） // 前に生き物を描いた時刻（ひらいた時・長く見ていなかった時は、いる物をすぐ見せる）
@@ -288,12 +303,14 @@ function blit(b, img, pal, x, y, flip, L, rim, waterY = Infinity, wcol = null, f
 // えらんだ1体には、窓の中で水色のかぎ（ホログラムと同じ色）。focus は main.js が入れる（lid＝系統・wid＝その1体）
 const hits = [];
 export const focus = { lid: null, wid: null };
-export function pickCreature(x, y) {
+export function pickCreature(x, y, ok = null) { // ok(lid)：えらんでよい系統（いない系統＝ほろびた最後の1体・消えかけを とばす）
   let best = null, bd = Infinity;
   for (const s of hits) {
-    const n = s.img.pixels.length, pad = Math.max(4, n * 0.35), cx = s.sx + n / 2, cy = s.top + n / 2;
-    if (x < s.sx - pad || x > s.sx + n + pad || y < s.top - pad || y > s.top + n + pad) continue;
-    const dd = Math.hypot(x - cx, y - cy) / (n + 8); // 小さい物も えらびやすく
+    if (ok && !ok(s.lid)) continue;
+    const k = inkBox(s.img, s.flip), x0 = s.sx + k.l, x1 = s.sx + k.r + 1, y0 = s.top + k.t, y1 = s.top + k.b + 1; // 絵のある所（四角の上は4〜6割が空・12/9）
+    const sz = Math.max(x1 - x0, y1 - y0), pad = Math.max(4, sz * 0.35), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    if (x < x0 - pad || x > x1 + pad || y < y0 - pad || y > y1 + pad) continue;
+    const dd = Math.hypot(x - cx, y - cy) / (sz + 8); // 小さい物も えらびやすく
     if (dd < bd) { bd = dd; best = s; }
   }
   return best && { lid: best.lid, wid: best.wid };
@@ -304,7 +321,7 @@ function markFocus(b, t) {
   if (!s) return;
   focus.wid = s.wid;
   if ((t * 2.2) % 1 > 0.78) return; // ゆっくり点めつ
-  const n = s.img.pixels.length, x0 = s.sx - 2, y0 = s.top - 2, x1 = s.sx + n + 1, y1 = s.top + n + 1, k = Math.max(2, Math.round(n / 5));
+  const q = inkBox(s.img, s.flip), x0 = s.sx + q.l - 2, y0 = s.top + q.t - 2, x1 = s.sx + q.r + 2, y1 = s.top + q.b + 2, k = Math.max(2, Math.round(Math.max(x1 - x0, y1 - y0) / 5)); // 絵のある所のまわりに（12/9 まえは四角のまわりで、上のかぎが空に浮いていた）
   const dot = (X, Y) => { if (X < 0 || Y < 0 || X >= b.W || Y >= b.H) return; const o = (Y * b.W + X) * 4; b.d[o] = 150; b.d[o + 1] = 244; b.d[o + 2] = 255; };
   for (let i = 0; i < k; i++) { dot(x0 + i, y0); dot(x0, y0 + i); dot(x1 - i, y0); dot(x1, y0 + i); dot(x0 + i, y1); dot(x0, y1 - i); dot(x1 - i, y1); dot(x1, y1 - i); }
 }
@@ -320,7 +337,7 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
   const list = [], haze = model.sky.haze, SE = info.season;
   const hz = (z) => Math.min(0.8, haze * (1 - z) ** 1.7 * 0.45 * (0.55 + 0.45 * L.day));
   // できごと（events.js）：開いた時・場面へジャンプ・早回しの こまは演出しない（quiet）。町の発明をおぼえる
-  const quiet = frameQuiet(v, t - lastSeen > 5, model.fixed.terrainSeed);
+  const quiet = frameQuiet(v, t - lastSeen > 5, model.fixed.terrainSeed) || !!info.fast; // 早回しは1こまの進みが小さい時もある（12/9 ほろびた種の最後の1体で窓がうまり、生き物をさわれなかった）
   civWatch(v, t, quiet);
   // 季節の形（season.js）：草木の色・落葉・雪のかさ。季節の見た目が変わった時だけ作る（とっておく）
   // 季節の形は、もとの絵（とっておいた物）にくっつけておく（毎こま 文字の鍵を作らない）
@@ -388,6 +405,7 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
   }
   lastSeen = t;
   for (const [k, w] of walkers) if (Math.abs(t - w.t) > 10) walkers.delete(k); // しばらく見えない1体はわすれる
+  { let j = 0; for (const it of list) if ((it.fade ?? 1) >= 0.04) list[j++] = it; list.length = j; } // ほとんど消えた物は描かない（12/9：早回しの間、消えかけの生き物が100体近く積もって重かった）
   list.sort((a, c) => a.y - c.y); // 奥から順に
   hits.length = 0;
   const wcol = model.water.col.map((c, j) => c * (L.amb[j] + L.key[j] * 0.6));
@@ -400,9 +418,10 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
     if (s.fx) townFx(b, s, x, t, L, info); // 胞子・泡（town.js）
     if (s.scaf != null) drawScaffold(b, s, x, L); // 新しい発明の足場（events.js）
     if (s.kind === 'bd' && !s.ruin) {
-      if (info.wantTowns) (info.towns ||= []).push({ x, top: s.top, w: s.img.pixels.length, cid: s.cid }); // 窓の町（押した手ごたえ・しるし＝touch.js・ある時だけ）
+      const k = inkBox(s.img, s.flip), kw = k.r - k.l + 1, kh = k.b - k.t + 1; // 絵のある所（テントは 64 の四角の下のほうだけ・12/9 光が上の空に浮いていた）
+      if (info.wantTowns) (info.towns ||= []).push({ x: x + k.l, top: s.top + k.t, w: kw, h: kh, n: s.img.pixels.length, cid: s.cid }); // n＝四角の大きさ（光の大きさは まえのまま） // 窓の町（押した手ごたえ・しるし＝touch.js・ある時だけ）
       const col = s.scaf != null ? causeColor(v, 'tech', s.cid) : s.key && s.key.startsWith('tent:') ? causeColor(v, 'civ', s.cid) : null; // きっかけの光（あの時の操作の色）
-      if (col && info.lights.length < 60) info.lights.push([x + (s.img.pixels.length >> 1), s.top + 2, `${col[0]},${col[1]},${col[2]}`, Math.max(4, s.img.pixels.length * 0.35), 0.45 + 0.15 * Math.sin(t * 3)]);
+      if (col && info.lights.length < 76) info.lights.push([x + k.l + (kw >> 1), s.top + k.t + Math.round(kh * 0.25), `${col[0]},${col[1]},${col[2]}`, Math.max(4, s.img.pixels.length * 0.35), 0.45 + 0.15 * Math.sin(t * 3), 1]);
     }
     s.sx = x;
     if (s.lid && (s.fade ?? 1) > 0.5) hits.push(s);

@@ -78,7 +78,7 @@ export function drawWindow(b, v, t, seed, opts = {}) {
   const orb = orbitOf(v, model.where), fix = { season: opts.season, year: opts.year }, SE0 = seasonNow(now, model, orb, fix);
   // 海の底：季節は弱め（雪も落ち葉もなし）・寒い冬は水面が氷でふさがる
   // 星の危機（ルール版9・land/crisis.js）とくだける途中
-  const CR = crisisOf(v), SH = shatterOf(v), sp = shatterSmooth(SH ? SH.progress : null, t), quiet = t - lastT > 5; lastT = t;
+  const CR = crisisOf(v), SH = shatterOf(v), sp = shatterSmooth(SH ? SH.progress : null, t), quiet = t - lastT > 5 || !!opts.fast; lastT = t; // fast＝留守の早回しの こま（演出しない）
   const under = model.under, seaIce = under ? Math.max(Math.max(0, Math.min(1, (-SE0.t - 0.4) * 2)) * Math.max(0, Math.min(1, (20 - model.tT) / 20)), CR ? CR.signs.cold : 0) : 0;
   const SE1 = under ? { ...SE0, snow: 0, ice: 0, falling: 0, flowers: 0, spring: SE0.spring * 0.4, summer: SE0.summer * 0.4, autumn: SE0.autumn * 0.4, winter: SE0.winter * 0.4, tone: '0,0,0,0,0', key: `sea|${Math.round(seaIce * 8)}` } : SE0;
   const SE = CR && !under ? crisisSeason(SE1, CR) : SE1;
@@ -94,7 +94,7 @@ export function drawWindow(b, v, t, seed, opts = {}) {
   const k = `${gk}|${Math.floor(phase * 240)}|${Math.round(wx.over * 8)}|${Math.round(wx.heat * 4)}`;
   cur.L = L; cur.v = v; cur.k = k;
   if (first || litKey === '') { lightLand(geo, model, L, lit); litKey = k; debugScene.light++; }
-  if (job && job.kind === 'geo' && job.key !== gk) job = null; // 作っている間に設計図がまた変わった（もどった）
+  if (job && job.kind === 'geo' && job.key !== gk && gk === geo.key) job = null; // 作っている間に設計図が もとにもどった時だけ やめる（12/9：変わり続ける間〈早回し〉も、作りかけを仕上げてから次へ）
   if (!job && geo.key !== gk) {
     const key = gk;
     job = { kind: 'geo', key, it: geoJob(model, GW, b.H, SE, (g, l2, isl) => { if (g.W === GW && g.H === b.H) { geo = g; lit = l2; islands = isl; litKey = cur.k.startsWith(key) ? cur.k : ''; debugScene.geo++; } }) };
@@ -107,7 +107,7 @@ export function drawWindow(b, v, t, seed, opts = {}) {
   cam.x = (gx, z) => gx - M + cam.shift(0.35 + 0.65 * z);
   composeLand(geo, lit, b, vm, cam, L);
   const view = { W: b.W, H: b.H, HZ: geo.HZ, mask: vm }; // 空の天体・雲は画面の種類で「空の所」にだけ描く
-  const info = { under, seaIce, W: b.W, H: b.H, HZ: geo.HZ, L, model, sun, phase, t, wx, lights: [], moons: [], mut: Math.max(wx.mutate, (v.planet.mutagen || 0) * 0.7), season: SE, lite: !!opts.lite, aurora: SE.day < 0.06 ? 0.55 * (1 - SE.day / 0.06) : 0 }; // 極夜はオーロラ
+  const info = { under, seaIce, W: b.W, H: b.H, HZ: geo.HZ, L, model, sun, phase, t, wx, lights: [], moons: [], mut: Math.max(wx.mutate, (v.planet.mutagen || 0) * 0.7), season: SE, lite: !!opts.lite, fast: !!opts.fast, aurora: SE.day < 0.06 ? 0.55 * (1 - SE.day / 0.06) : 0 }; // 極夜はオーロラ
   info.crisis = CR; info.shatter = sp || 0; info.descend = opts.descend ?? 1; info.avert = avertGlow(v, t, quiet, avertDebug());
   if (CR && CR.signs.air > 0.05) { info.aurora *= 1 - CR.signs.air; info.mut *= 1 - CR.signs.air; } // 星のなかが弱る：オーロラが消える
   info.quake = Math.max(CR ? CR.signs.quake : 0, sp ? 0.45 + sp * 0.55 : 0);
@@ -151,9 +151,10 @@ function bootWindow(b, v, t, model, GW, gk, SE, opts, now, seasonFx, CR, under, 
   let L = under ? seaLight(lightAt(model, sun, wx), model, seaIce) : lightAt(model, sun, wx);
   if (CR && !under) L = crisisLight(L, CR);
   cur.L = L; cur.v = v; cur.k = `${gk}|${Math.floor(phase * 240)}|${Math.round(wx.over * 8)}|${Math.round(wx.heat * 4)}`;
-  if (!boot || boot.gk !== gk || boot.H !== b.H) {
+  // 作りはじめたら、設計図が変わっても やりなおさない（12/9：留守の早回しの間は毎こま変わり、窓がずっと暗いままだった）。できたあとは下の仕事で今の形へ
+  if (!boot || boot.H !== b.H || boot.GW !== GW) {
     const key = gk, H = b.H;
-    boot = { gk, H, it: geoJob(model, GW, H, SE, (g, l2, isl) => { if (g.W === GW && g.H === H) { geo = g; lit = l2; islands = isl; litKey = cur.k.startsWith(key) ? cur.k : ''; debugScene.geo++; } }) };
+    boot = { gk, H, GW, it: geoJob(model, GW, H, SE, (g, l2, isl) => { if (g.W === GW && g.H === H) { geo = g; lit = l2; islands = isl; litKey = cur.k.startsWith(key) ? cur.k : ''; debugScene.geo++; } }) };
     job = null;
   }
   const t0 = performance.now();
@@ -178,7 +179,8 @@ function drawSeaRest(b, geo, vm, cam, model, v, L, sun, t, info, opts, now, SE) 
 function thingsGated(b, geo, vm, cam, model, v, L, sun, t, info) {
   if (!artGate.on) { drawThings(b, geo, vm, cam, model, v, L, sun, t, info); return false; }
   artGate.t0 = performance.now();
-  try { drawThings(b, geo, vm, cam, model, v, L, sun, t, info); artGate.on = false; return false; } catch (e) { if (e !== ART_WAIT) { artGate.on = false; throw e; } return true; }
+  artGate.inside = true;
+  try { drawThings(b, geo, vm, cam, model, v, L, sun, t, info); artGate.on = false; return false; } catch (e) { if (e !== ART_WAIT) { artGate.on = false; throw e; } return true; } finally { artGate.inside = false; }
 }
 function dimWindow(b, info) {
   const d = b.d, L = info.L, H = b.H, W = b.W;

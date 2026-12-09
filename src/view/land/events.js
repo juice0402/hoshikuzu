@@ -14,6 +14,7 @@ export function frameQuiet(v, fresh, key) {
 }
 
 const cmem = new Map(), bmem = new Map();
+let pruneAt = -1e9; // 古い町・建物の記録を ときどき わすれる（12/9：何日も開いたままだと、前の建物の絵がたまり続けていた）
 // 町ごとの発明の数をおぼえて、ふえたら「足場を出す」しるし
 export function civWatch(v, t, quiet) {
   for (const c of v.civs) {
@@ -25,11 +26,18 @@ export function civWatch(v, t, quiet) {
     m.n = n;
   }
   if (quiet) for (const m of cmem.values()) m.tech = null;
+  if (Math.abs(t - pruneAt) > 30) {
+    pruneAt = t;
+    const live = new Set(v.civs.map((c) => c.id));
+    for (const id of cmem.keys()) if (!live.has(id)) cmem.delete(id);
+    for (const [pid, p] of bmem) if (!(Math.abs(t - (p.t ?? t)) < 60)) bmem.delete(pid);
+  }
 }
 // 建物1つ（things.js の list の1つ）：前の絵を保つ・足場の進み it.scaf（0〜1）。nOf：その町の窓の建物の数
 export function holdBuilding(it, cid, i, nOf, t, quiet, ruin) {
   let p = bmem.get(it.pid);
-  if (!p || quiet || ruin) { bmem.set(it.pid, { img: it.img, key: it.key, hold: null }); return; }
+  if (!p || quiet || ruin) { bmem.set(it.pid, { img: it.img, key: it.key, hold: null, t }); return; }
+  p.t = t;
   const c = cmem.get(cid) || { tech: null, pid: null, until: -1e9 };
   cmem.set(cid, c);
   const free = !c.pid || t >= c.until;

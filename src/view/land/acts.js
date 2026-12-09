@@ -60,7 +60,7 @@ export function sparkleAt(b, info, x, y, m, age, col = null) { // col：きっ�
   for (let k = 0; k < 6; k++) {
     const ph = (age * 0.8 + k / 6) % 1, sx = x + (hash(k, 1) - 0.5) * m * 1.4, sy = y - ph * m * 0.9 - hash(k, 2) * m * 0.3;
     if (Math.sin(age * 9 + k * 2) > 0.2) put(b, sx, sy, col || [255, 250, 210], a * (1 - ph));
-    if (k < 3 && info.lights.length < 50) info.lights.push([Math.round(sx), Math.round(sy), col ? `${col[0]},${col[1]},${col[2]}` : '255,240,190', col ? 2.4 : 1.6, (col ? 0.5 : 0.35) * a * (1 - ph)]);
+    if (k < 3 && info.lights.length < (col ? 76 : 50)) info.lights.push([Math.round(sx), Math.round(sy), col ? `${col[0]},${col[1]},${col[2]}` : '255,240,190', col ? 2.4 : 1.6, (col ? 0.5 : 0.35) * a * (1 - ph), col ? 1 : 0]);
   }
 }
 // 冬ごもりの穴（雪の上の小さな穴）

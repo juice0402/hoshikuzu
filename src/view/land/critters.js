@@ -33,6 +33,7 @@ export function winterPhase(life, se) {
 export const kidScale = (k) => 0.6 + 0.4 * cl(k ?? 1);
 
 const known = new Set(), arrivals = new Map(), drawn = new Map(), ghosts = new Map(), holes = new Map(), prints = [];
+const GHOSTS = 3; // ほろびた種の最後の1体は、一度に3体まで
 export const ghostActive = (lid) => ghosts.has(lid);
 export const debugLife = { arrivals, ghosts, holes, prints };
 
@@ -44,6 +45,31 @@ function steer(w, tx, t) {
 }
 
 // h：things.js の道具（walkers・walk・enter・edgeOf・walkSpan・runs・rowOf・scaleAt・memo・sized・reborn・rnd・lookDna・traceSlots・fresh）
+// 背に乗る子の高さ（12/9：生き物の絵は四角の下のほう〈上は4〜6割が空〉なので、四角のてっぺんからだと背の上に浮いていた）
+//   乗る子：その子の足もとの行を、真下の相手の背（列ごとのいちばん上）にのせる。すみつく子：わきの高さ・相手の背より上には出ない
+const colMemo = new WeakMap();
+function inkCols(img) {
+  let k = colMemo.get(img);
+  if (k) return k;
+  const px = img.pixels, n = px.length, top = new Int16Array(n).fill(-1);
+  let l = n, r = -1, t = n, b = -1;
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (px[y][x]) { if (top[x] < 0) top[x] = y; if (x < l) l = x; if (x > r) r = x; if (t === n) t = y; b = y; }
+  k = { top, l, r, t, b, n };
+  colMemo.set(img, k);
+  return k;
+}
+function riderTop(host, hostFlip, rider, riderFlip, ro, top, grow, mi, m2) {
+  const H = inkCols(host), R = inkCols(rider);
+  if (R.b < 0 || H.b < 0) return grow ? top + Math.round(mi * 0.38) : top - Math.round(m2 * 0.55);
+  if (grow) return Math.max(top + Math.round(mi * 0.38), top + H.t - R.t); // すみつく子は体のわき（相手の背より上に出ない）
+  let back = null;
+  for (let c = R.l; c <= R.r; c++) {
+    const sc = ro + (riderFlip ? R.n - 1 - c : c), hc = hostFlip ? H.n - 1 - sc : sc;
+    if (hc < 0 || hc >= H.n || H.top[hc] < 0) continue;
+    if (back == null || H.top[hc] < back) back = H.top[hc];
+  }
+  return top + (back ?? H.t) - R.b; // 足もとの行が背の行にかさなる（すわっている）
+}
 export function drawCritters(b, list, g, cam, model, v, L, t, info, h, quiet) {
   const { walkers, walk, enter, edgeOf, walkSpan, runs, rowOf, scaleAt, memo, sized, reborn, rnd, lookDna } = h;
   const se = info.season, soil = model.ground.soil, grassC = model.ground.grass;
@@ -63,6 +89,7 @@ export function drawCritters(b, list, g, cam, model, v, L, t, info, h, quiet) {
   const hereAll = v.lineages.filter((l) => local(l) >= 1 && !riders.includes(l)).sort((a, c) => local(c) - local(a) || (a.id < c.id ? -1 : 1));
   // 新しい種：窓の地域にはじめて出た系統（quiet の こまは おぼえるだけ）
   if (quiet) { known.clear(); arrivals.clear(); ghosts.clear(); drawn.clear(); }
+  if (known.size > 400) { const ids = new Set(v.lineages.map((o) => o.id)); for (const id of known) if (!ids.has(id)) known.delete(id); } // ほろびた系統は わすれる（長く開いたまま）
   for (const l of hereAll) if (!known.has(l.id)) { known.add(l.id); if (!quiet) arrivals.set(l.id, t); }
   for (const [lid, t0] of arrivals) if (t - t0 > 60) arrivals.delete(lid);
   // 冬ごもり・渡りの系統は、冬は窓に出ない（冬に強い stay の系統が出る）
@@ -76,7 +103,8 @@ export function drawCritters(b, list, g, cam, model, v, L, t, info, h, quiet) {
   // めったに見えない命（ルール版6）：3分に1度、25秒だけ、星でいちばん少ない系統のどれかが窓にあらわれる
   if (t % 180 < 25) { const rares = v.lineages.filter((l) => !picks.includes(l) && !riders.includes(l) && l.pop >= 1 && lifeAt(l).wp !== 'gone').sort((a, c) => a.pop - c.pop || (a.id < c.id ? -1 : 1)); if (rares.length) picks.push(rares[Math.floor(t / 180) % Math.min(3, rares.length)]); }
   // ほろびた種：前に描いていた系統がいなくなった → 最後の1体が、つづく側のはしから出ていく
-  if (!quiet) for (const [lid, d] of drawn) if (t - d.t < 1.5 && !ghosts.has(lid) && !v.lineages.some((o) => o.id === lid)) ghosts.set(lid, { l: d.l, t0: t });
+  // 一度に3体まで（12/9：たくさん ほろびた時に、いない種で窓がうまって、生き物をさわれなかった）
+  if (!quiet) for (const [lid, d] of drawn) if (ghosts.size < GHOSTS && t - d.t < 1.5 && !ghosts.has(lid) && !v.lineages.some((o) => o.id === lid)) ghosts.set(lid, { l: d.l, t0: t });
   for (const [lid, d] of drawn) if (t - d.t > 3) drawn.delete(lid);
   for (const [lid, gh] of ghosts) if (t - gh.t0 > 25) ghosts.delete(lid);
   const todo = [...[...ghosts.values()].map((gh) => ({ l: gh.l, ghost: gh })), ...picks.map((l) => ({ l }))]; // 最後の1体を先に（10体の上限で消さない）
@@ -293,8 +321,8 @@ export function drawCritters(b, list, g, cam, model, v, L, t, info, h, quiet) {
         // すみつく子は体のわき：相手がふりむいた時は、反対のわきへ数こまかけてすべるように（12/9 夜：8ドットとんでいた）
         const off = grow ? (dir ? Math.round(mi * 0.08) : mi - m2 - Math.round(mi * 0.08)) : (mi - m2) >> 1;
         w.ro = w.ro == null || !prev ? off : w.ro + Math.max(-mi * 2 * dtz, Math.min(mi * 2 * dtz, off - w.ro));
-        const gx = x + Math.round(w.ro), gy = grow ? top + Math.round(mi * 0.38) : top - Math.round(m2 * 0.55);
-        const ri = { wid: `${id}:r`, lid: rd.id, y: ground + 0.1, kind: 'cr', img: sized(rk, rimg, m2, [ROLE.EYE, ROLE.GLOW]), gx, top: gy, z: zi, flip: grow ? dir : !dir, fly: true, swim: false, wy: Infinity, fade: Math.min(fade, fv, w.rv, digF) };
+        const rimgS = sized(rk, rimg, m2, [ROLE.EYE, ROLE.GLOW]), gx = x + Math.round(w.ro), gy = riderTop(img, !dir, rimgS, grow ? dir : !dir, Math.round(w.ro), top, grow, mi, m2);
+        const ri = { wid: `${id}:r`, lid: rd.id, y: ground + 0.1, kind: 'cr', img: rimgS, gx, top: gy, z: zi, flip: grow ? dir : !dir, fly: true, swim: false, wy: Infinity, fade: Math.min(fade, fv, w.rv, digF) };
         list.push(ri); w.last.push(ri);
       }
     }
