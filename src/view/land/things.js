@@ -22,7 +22,11 @@ import { lifeOf } from './life.js';
 import { causeColor } from './touch.js';
 
 const cache = new Map();
-const memo = (k, f) => { if (!cache.has(k)) { if (cache.size > 1400) { cache.clear(); memoClears++; } cache.set(k, f()); } return cache.get(k); };
+// 開いたあと、はじめて描く絵（植物・生き物・建物・跡・季節の形）は1こま ms までにして、こえたら ART_WAIT を投げてそのこまは あきらめる（scene.js が窓をうすく暗いままにして次のこまで続きから・12/9 夜）
+export const ART_WAIT = Symbol('art-wait');
+export const artGate = { on: false, t0: 0, ms: 7 };
+const gateCheck = () => { if (artGate.on && performance.now() - artGate.t0 > artGate.ms) throw ART_WAIT; };
+const memo = (k, f) => { if (!cache.has(k)) { gateCheck(); if (cache.size > 1400) { cache.clear(); memoClears++; } cache.set(k, f()); } return cache.get(k); };
 let memoClears = 0;
 export const debugMemo = () => ({ size: cache.size, clears: memoClears });
 // エネルギーの道ごとの明かりの色（火・電気・命の力・結晶の共鳴・地熱・光）
@@ -324,7 +328,7 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
     const kf = kind + (form || ''); let sk = skOf.get(kf);
     if (sk == null) { sk = spriteSeasonKey(SE, kind, form); skOf.set(kf, sk); }
     if (!sk) return img;
-    if (!img.sv || img.sv.sk !== sk) img.sv = { sk, out: seasonSprite(img, SE, kind, form) };
+    if (!img.sv || img.sv.sk !== sk) { gateCheck(); img.sv = { sk, out: seasonSprite(img, SE, kind, form) }; }
     return img.sv.out;
   };
   for (const p of floraSlots(g, model)) {
