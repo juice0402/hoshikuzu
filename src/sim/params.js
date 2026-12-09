@@ -1,7 +1,8 @@
 // パラメータの辞書（02 の 4 の最小セット）と仮の係数（03 の 4）。係数は試作で直す前提の「おすすめ」
 // 凡例：F 固有値・S 変動状態・G 遺伝・D 派生・T 閾値。scope は保存の単位（planet / region / lineage / civ / universe）
-export const RULE_VERSION = 8; // 2：材料を2つえらぶ・星ごとのちがい・変異をうながす・長い放置の近似・文明のくらす所。7：放置のまとめでも関係と合いかたを刻みごとに・「ずっと〜」の判定を刻みごとに
+export const RULE_VERSION = 9; // 2：材料を2つえらぶ・星ごとのちがい・変異をうながす・長い放置の近似・文明のくらす所。7：放置のまとめでも関係と合いかたを刻みごとに・「ずっと〜」の判定を刻みごとに
 // 8：季節・渡り・群れ（地域ごとの季節の強さ・冬のすごし方 ねむる／渡る・群れと巣・時間のすみ分け）・地上に降りたあとは星屑が自然にたまる
+// 9：時代ごとの操作（育む・広げる・知恵・繁栄・探求）・連打で弱くなる・あとから来る効き目（しるしと cause）・星の一生（町ができてからの危機・食い止める・崩壊・生まれ変わり・保管庫と遺跡）・コロニーの場所
 // 3：材料のあとの「生まれかけ」（約1分）と4つのスパイス（彗星・衝突・かたむける・火山。回数と順番が効く）・軸の傾きと気候のうねり
 // 4：生き物どうしの関係（すみ分け・かる／かられる・毒と警告色・擬態・共生と寄生・光合成する系統・すみか作り・大きな絶滅のあとの枝分かれ）。目・角・しっぽ・色・模様に働き
 // 6：まとめて進める時も1 tick ずつ小さく積む（通常と放置で同じ法則）・枯れた物と分解する命・町の交易と移住・上限で似た系統をまとめる
@@ -62,7 +63,7 @@ export const COEF = {
   maxAway: 86400, exactCatchUp: 3000, coarse: 12,
   // 「変異をうながす」：ふしぎな雨（mutagen 0〜1）が枝分かれと変異を強め、ゆっくり消える
   mutagenBoost: 2, mutagenAdd: 0.5, mutagenDecay: 0.004, mutagenRoom: 8,
-  costs: { warm: 25, cool: 25, rain: 30, enrich: 30, mutate: 35, collector: 20, comet: 10, impact: 15, tilt: 10, volcano: 10 },
+  costs: { warm: 25, cool: 25, rain: 30, enrich: 30, mutate: 35, collector: 20, comet: 10, impact: 15, tilt: 10, volcano: 10, nurture: 30, spread: 25, wisdom: 40, prosper: 35, explore: 35 }, // ルール版9：育む・広げる（命の時代）・知恵・繁栄・探求（文明の時代）
   formAt: 150,
   // 生まれかけ（ルール版3）：材料のあと formTicks（1 tick＝1秒で約1分・12/8 しょーくん）はどろどろで、命はまだ。熱は formHeat から冷えていく
   formTicks: 60, formHeat: 230, spiceWater: 0.14,
@@ -124,6 +125,21 @@ export const COEF = {
   herdGuard: 0.45, herdCrowd: 0.6, herdCiv: 0.2,
   // 時間のすみ分け：冬のすごし方がちがうと、季節の強さ（気温か雨の動きの大きい方）1あたり押し合いがこれだけ弱い
   wayNiche: 0.35,
+  // ---- ルール版9：時代ごとの操作・あとから来る効き目・星の一生（world.js・events.js・nature.js・civ.js）----
+  // 連打：1回押すごとに疲れが fatigueAdd ふえ、1 tick に fatigueRecover の割合でもどる。効き目＝（1−疲れ）^fatigueCurve
+  fatigueAdd: 0.3, fatigueRecover: 0.0015, fatigueCurve: 1.5,
+  // しるし：押した操作が効いている長さ（tick）
+  markTicks: { nurture: 1200, spread: 600, wisdom: 1800, prosper: 1500, explore: 1500, warm: 900, cool: 900, rain: 900, mutate: 900 },
+  // 育む（すぐに土と草・しるしの間は出生・草の育ち・陸へ上がりやすさ）・広げる（すぐに となりへ運ぶ割合・しるしの間は移る速さ）
+  nurtureSoil: 0.06, nurturePlant: 0.03, nurtureBirth: 0.25, nurtureGrow: 0.5, nurtureLand: 0.3, spreadMove: 0.08, spreadRate: 2,
+  // 知恵（発明のこころみ・知識・危機の守り）・繁栄（町の系統の出生・町の芽のしきい・汚れ）・探求（出会い・交易・伝わる・遺跡を見つける・危機の守り）
+  wisdomInvent: 1.5, wisdomKnow: 0.5, wisdomDefend: 1.5, prosperBirth: 0.3, prosperSeed: 0.35, prosperDirt: 0.02, exploreMeet: 2, exploreRuin: 3, exploreDefend: 0.6,
+  // 星の危機（町ができてから）：1 tick あたりの起きやすさ・時間で上がる長さ・予兆と山場の長さ（tick）・守りの速さ・前と同じ方法の効きにくさ
+  crisisRate: 0.000005, crisisRamp: 100000, omenMin: 2400, omenMax: 6000, peakMin: 900, peakMax: 1800, defendRate: 0.000015, crisisMemory: 0.8,
+  // 崩壊：くだける長さ（tick）・前の星のかけら（星屑と集めた数に足す量と1 tick の速さ）・生きのびる系統と保管庫の上限・保管庫がもどるまで（tick）・古い遺跡の数
+  shatterTicks: 40, shardDust: 100, shardRate: 0.5, arkMax: 6, vaultMax: 6, vaultDelay: 600, oldRuinsMax: 4,
+  // コロニーの場所：陸がこれより少ない星は海の底・生まれ変わりで海に降りる割合
+  underLand: 0.12, seaLanding: 0.25,
 };
 
 // 地域（ルール版5）：面積・気温・湿り気は景色の地図から（src/sim/geo.js）。kind：land 陸・coast 岸（水と陸のあいだ）・sea 浅い海・deep 深い海・rare めったに出ない地形

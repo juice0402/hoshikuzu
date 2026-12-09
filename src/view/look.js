@@ -10,7 +10,7 @@ import { hsl, mix } from './pixels.js';
 
 // 景色の地図・めったに出ない地形は、しくみと同じ物（ルール版5で地域も地図から決まる・src/sim/geo.js）
 export { MW, MH, RARE, lookMaps, rollRare } from '../sim/geo.js';
-import { MW, MH, lookMaps, terraMaps, rollRare, latOf } from '../sim/geo.js';
+import { MW, MH, lookMaps, terraMaps, rollRare, latOf, colonySpot } from '../sim/geo.js';
 const cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const wrapH = (h) => ((h % 360) + 360) % 360;
 
@@ -50,10 +50,10 @@ export function tintHue(c, hue, k) {
 // まとめ：惑星（view の planet）と key から、色・地図・めったに出ない地形・窓の場所
 let lookKey = '', lookMemo = null;
 export function planetLook(pv, key) {
-  const mk = `${key}|${pv.choice}|${pv.accent}|${(pv.spices || []).join(',')}|${(pv.moons || []).length}|${pv.hue || 0}|${pv.terra?.v || 0}`;
+  const mk = `${key}|${pv.choice}|${pv.accent}|${(pv.spices || []).join(',')}|${(pv.moons || []).length}|${pv.hue || 0}|${pv.terra?.v || 0}|${pv.under ? 1 : 0}`;
   if (mk === lookKey) return lookMemo;
   const maps = terraMaps(key, pv.terra), rare = rollRare(key, pv); // ルール版6：地形の変わった分も重ねる
-  lookMemo = { key, mk, maps, colors: makeColors(key, pv), rare, spot: rare ? maps.rareSpot : maps.spot };
+  lookMemo = { key, mk, maps, colors: makeColors(key, pv), rare, spot: colonySpot({ key, rare, terra: pv.terra, oceanFrac: pv.oceanFrac, under: pv.under }).i }; // ルール版9：窓の場所はしくみの colonySpot（海の底のコロニーもある）
   lookKey = mk;
   return lookMemo;
 }

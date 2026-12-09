@@ -1,8 +1,35 @@
 // 歴史のできごと（03 の 2 Event）：時刻・種類・対象・原因のタグ。細かい tick は残さず、主なものだけ
 const KEEP = 150, KEEP_MAJOR = 80;
 
+// ルール版9：あとから来る効き目。押した操作は「しるし」s.marks（act・tick・until・power）になり、しばらく効く。
+//   そのあいだに起きた関係のあるできごとには cause（いちばん新しい、関係のある しるし）をつける＝決まった規則で、運ではない
+export const CAUSE_OF = {
+  speciation: ['mutate', 'nurture', 'spread'], fusion: ['mutate', 'nurture'], takeover: ['mutate'], radiation: ['mutate', 'nurture'],
+  land: ['nurture', 'spread'], rescue: ['nurture', 'spread'], return: ['nurture'],
+  civ: ['prosper', 'wisdom', 'nurture'], tech: ['wisdom', 'explore'], invent: ['wisdom'], fuseTech: ['wisdom', 'explore'],
+  rediscover: ['explore', 'wisdom'], contact: ['explore'], trade: ['explore'], migrate: ['explore', 'spread'], float: ['wisdom', 'prosper'],
+  avert: ['wisdom', 'explore'], climate: ['warm', 'cool'], oxygen: ['nurture', 'rain'],
+};
+// しるしの今の強さ（押した時の強さから、終わりへ向けてまっすぐ弱くなる）
+export const markPower = (m, t) => (t < m.tick || t >= m.until ? 0 : (m.power * (m.until - t)) / Math.max(1, m.until - m.tick));
+// 操作ごとの今の効き目（いくつ重なっても 1 まで：1−Π(1−強さ)）
+export function markOf(s, act) {
+  let q = 1;
+  for (const m of s.marks || []) if (m.act === act) q *= 1 - Math.min(1, markPower(m, s.tick));
+  return 1 - q;
+}
+function causeFor(s, type) {
+  const acts = CAUSE_OF[type];
+  if (!acts || !s.marks?.length) return null;
+  let best = null;
+  for (const m of s.marks) if (acts.includes(m.act) && markPower(m, s.tick) > 0 && (!best || m.tick > best.tick)) best = m;
+  return best ? { act: best.act, tick: best.tick } : null;
+}
+
 export function addEvent(s, type, target, tags = {}, major = false) {
   const ev = { t: s.tick, type, target, tags, major };
+  const cause = causeFor(s, type);
+  if (cause) ev.cause = cause;
   s.events.push(ev);
   if (s.events.length > KEEP) s.events.splice(0, s.events.length - KEEP);
   if (major) {
@@ -13,6 +40,7 @@ export function addEvent(s, type, target, tags = {}, major = false) {
 }
 
 const CAUSE = { temp: '気温が合わない', air: '息が苦しい', habitat: '住む場所が合わない', food: '食べ物が足りない', grav: '重力が重い', tox: '汚れ', shock: '急な変化', compete: 'ほかの系統との競争' };
+const CRISIS_N = { sun: '太陽がまぶしくなる危機', asteroid: '大きな小惑星', core: '星の芯が冷えて空気がにげる危機', hot: '星が暑くなりすぎる危機', ice: '星が凍りつく危機' };
 const ENERGYN = { fire: '火', electric: '電気', bio: '命の力', crystal: '結晶の共鳴', geo: '地熱', sun: '光' };
 const MAT = { stone: '石の', shell: '殻の', fungus: '菌の', crystal: '結晶の', machine: '機械の' };
 
@@ -51,12 +79,20 @@ export function eventText(ev) {
     case 'fuseTech': return `町 ${ev.target} が、ふたつの技術をまぜて発明した（${g.fn}・${g.lv} 段）`;
     case 'uplift': return '大地がもりあがり、山がそだった';
     case 'island': return '浅い海に、サンゴの島があらわれた';
-    case 'rediscover': return `町 ${ev.target} が、遺跡から古い技術を見つけた`;
+    case 'rediscover': return g.old != null ? `町 ${ev.target} が、地層の下の前の星の遺跡から、古い知恵を見つけた` : `町 ${ev.target} が、遺跡から古い技術を見つけた`;
     case 'migrate': return `町 ${ev.target} が、すむ場所をうつした`;
     case 'trade': return `町 ${ev.target} と町 ${g.other} が、品物をやりとりしはじめた`;
     case 'thorns': return 'とげのある草が広がった';
     case 'poisonPlant': return '毒のある草が広がった';
     case 'tallTrees': return '背の高い木がのびた';
+    case 'era': return { planet: '命のない時代になった', life: g.from === 'civ' ? '町がなくなり、命の時代にもどった' : '命の時代がはじまった', civ: '文明の時代がはじまった' }[g.to] || '時代がかわった';
+    case 'land': return '命が海から陸へ上がった';
+    case 'rescue': return `系統 ${ev.target} が、絶滅をまぬがれた`;
+    case 'crisis': return g.stage === 'peak' ? `${CRISIS_N[g.kind] || '星の危機'}が、いよいよせまる` : `${CRISIS_N[g.kind] || '星の危機'}の予兆があらわれた`;
+    case 'avert': return `町の知恵で、${CRISIS_N[g.kind] || '星の危機'}を食い止めた`;
+    case 'collapse': return `${CRISIS_N[g.kind] || '星の危機'}で、星がくだけた。コロニーは宇宙へ`;
+    case 'reborn': return `星屑から、もう一度星が生まれた（${g.cycle} 回目の星 ${g.name}）`;
+    case 'return': return g.how === 'vault' ? 'コロニーの保管庫から、命がもどった' : '前の星を生きのびた命が、あらわれた';
     case 'error': return `計算を正した（${g.what}）`;
     default: return ev.type;
   }
