@@ -1,6 +1,6 @@
 // 床の投影機の光の板（index.html の #holo）：3つの見せ方
 //   生き物（12/9 しょーくん「コロニー左下あたりにSFで出そうなホログラム」）：名前と生態の箇条書き（中身は creature-info.js）
-//   話す（12/9 夜・コロニーのAI＝assistant.js）：短いことば1〜3行（見出しは「おかえり」など・なくてもよい）・ms たつと消える
+//   話す（12/9 夜・コロニーのAI＝assistant.js）：短いことば1〜3行（見出しは「おかえり」など・なくてもよい）・ms たつと消える。長い行は字を小さくせず折り返す（12/10）
 //   年表（12/9 夜）：投影機をタップすると、星の歩み（小さな絵＋いつ＋短い文）。スクロールできる・もう一度タップか ほかをタップで閉じる
 //   生き物と年表（さわって出した物）を見せている間は、話すのは待つ（busy）
 import { drawIcon } from './icons.js';
@@ -29,8 +29,7 @@ export function makeHolo(el) {
       clearTimeout(timer); shown = 'talk';
       nameEl.textContent = title || '';
       list.replaceChildren(...lines.map((s) => { const li = document.createElement('li'); li.textContent = s; return li; }));
-      open('talk');
-      for (const li of list.children) fit(li, 15, 10.5);
+      open('talk'); // 字は小さくしない（長い行は空白のところで折り返す・12/10）
       timer = setTimeout(() => { if (mode === 'talk') close(); }, ms);
     },
     // 12/10：留守のあいだを進めている間（くもり）：ことば＋進み具合の光の線（数字なし）。消えるのは talk・hide の時
@@ -41,7 +40,6 @@ export function makeHolo(el) {
         const bar = document.createElement('li'); bar.className = 'bar'; bar.append(document.createElement('i'));
         list.replaceChildren(...lines.map((s) => { const li = document.createElement('li'); li.textContent = s; return li; }), bar);
         open('talk');
-        for (const li of list.children) if (li !== bar) fit(li, 15, 10.5);
       }
       el.style.setProperty('--p', Math.max(0, Math.min(1, p)).toFixed(3));
     },
