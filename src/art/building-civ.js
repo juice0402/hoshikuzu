@@ -35,7 +35,11 @@ export function civLook(c, tick = 0) {
     under: c.habitat === 'burrow', deep: c.home === 'r7' && c.habitat === 'water', water: c.habitat === 'water',
   };
   const fk = Object.keys(fns).sort().map((f) => f + Math.min(3, fns[f])).join('.');
-  look.sig = `${fk}|${lv}|${partMat}|${look.glass ? 'g' : ''}|${look.fung}|${look.stage}|${look.en}|${look.under ? 'u' : ''}${look.deep ? 'd' : ''}`;
+  look.base = `${fk}|${lv}|${partMat}|${look.glass ? 'g' : ''}|${look.fung}|${look.stage}|${look.en}|${look.under ? 'u' : ''}${look.deep ? 'd' : ''}`; // 部品のえらび方（乱数）はこちら
+  // ルール版11：気候に合わせた家（しくみの c.clim：hot・cold・wet・dry・mild）・しずかな村（c.dormant）。地下と深い海の町は気候の家にしない
+  look.clim = c.state === 'alive' && !look.under && !look.deep ? c.clim || 'mild' : 'mild';
+  look.dormant = c.dormant != null;
+  look.sig = `${look.base}|${look.clim}${look.dormant ? 'z' : ''}`;
   return look;
 }
 
@@ -107,12 +111,13 @@ function roofSpot(g, c, w, h, r, used) {
 export function civAdd(look, key) {
   return {
     draw(c, door) {
-      const r = makeRng('civ-look', c.dna.seed, key, look.sig);
+      const r = makeRng('civ-look', c.dna.seed, key, look.base ?? look.sig); // 気候で建てかえても、発明の部品の場所は同じ
       c.fx = { spores: [], bubbles: [] };
       addParts(c, look, r, door);
       if (look.fung > 0.2) fungusGrowth(c, look, r);
+      if (look.clim && look.clim !== 'mild') climateParts(c, look, makeRng('civ-clim', c.dna.seed, key, look.clim), door);
     },
-    done(out, c) { civPalette(out.palette, c.cu, look); out.fx = c.fx; return out; },
+    done(out, c) { civPalette(out.palette, c.cu, look); climatePalette(out.palette, c.cu, look); out.fx = c.fx; return out; },
   };
 }
 
@@ -234,3 +239,40 @@ function fungusGrowth(c, look, r) {
 
 // 町の見た目の確かめ用：同じ町・同じ部品の組み合わせなら同じ数（テスト）
 export const lookKey = (look) => hashString(look.sig);
+
+// ---- ルール版11（12/10）：気候に合わせた家（しくみの c.clim）。見てわかる所：壁の色・日よけ・煙突・石の腰壁・苔の屋根・雨水のたる・土の壁の上のでこぼこ ----
+//   暑い＝白い壁と しまの日よけ／寒い＝あたたかい色の壁・石の腰壁・煙突のけむり／雨＝苔の屋根・雨どい・雨水のたる／かわき＝土の壁・屋根のふちのでこぼこ・水がめ
+export const CLIM_WALL = { hot: (cu) => hsl(cu.hue, 10, 88), cold: (cu) => hsl(22, 38, 40), wet: (cu) => hsl(cu.hue + 40, 26, 42), dry: () => hsl(24, 44, 62) };
+function climatePalette(pal, cu, look) {
+  const f = CLIM_WALL[look.clim];
+  if (!f) return pal;
+  pal[M] = f(cu);
+  if (look.clim === 'hot') { pal[SH] = hsl(cu.hue, 10, 70); pal[LI] = hsl(cu.hue, 8, 96); }
+  if (look.clim === 'cold') { pal[SH] = hsl(20, 36, 28); pal[LI] = hsl(26, 40, 52); }
+  if (look.clim === 'wet') pal[ROOF_D] = hsl(104, 34, 34);
+  if (look.clim === 'dry') { pal[SH] = hsl(20, 42, 46); pal[LI] = hsl(30, 46, 74); }
+  return pal;
+}
+function climateParts(c, look, r, door) {
+  const { g, x0, x1, y0, y1 } = c, onGround = c.dna.foundation === 'ground';
+  if (x1 - x0 < 6) return;
+  if (look.clim === 'hot' && door) { // 戸の上の しまの日よけ
+    const top = Math.max(y0 + 1, door.top - 3), a = Math.max(x0, door.x0 - 3), b = Math.min(x1, door.x1 + 3);
+    for (let x = a; x <= b; x++) { put(g, x, top, (x - a) % 2 ? LI : AC); put(g, x, top + 1, (x - a) % 2 ? AC : LI); if ((x - a) % 2 === 0) put(g, x, top + 2, SH); }
+  }
+  if (look.clim === 'cold') { // 石の腰壁と煙突
+    if (onGround) for (let x = x0; x <= x1; x++) for (let y = y1 - 2; y <= y1; y++) if (get(g, x, y)) put(g, x, y, (x + y) % 3 ? PART_D : PART);
+    const sp = roofSpot(g, c, 3, 10, r, []);
+    if (sp && sp[1] >= y0 - 3) { for (let k = 0; k < 3; k++) for (let y = sp[1] - 1; y < topAt(g, sp[0] + k); y++) put(g, sp[0] + k, y, PART_D); ROOFS.chimney(g, sp[0], sp[1] - 1, { r, en: look.en }); }
+  }
+  if (look.clim === 'wet' && onGround) { // 雨どいと雨水のたる
+    const gy = Math.min(y1 - 3, y0 + 2);
+    for (let x = x0 - 1; x <= x1 + 1; x++) if (x >= 1 && x <= 62 && !get(g, x, gy)) put(g, x, gy, PART_D);
+    const bx = r.chance(0.5) ? x0 - 5 : x1 + 2;
+    if (bx >= 1 && bx + 3 <= 62) { rect(g, bx, y1 - 4, bx + 3, y1, PART); line(g, bx, y1 - 2, bx + 3, y1 - 2, PART_D); line(g, bx + 1, y1 - 5, bx + 2, y1 - 5, PART_D); }
+  }
+  if (look.clim === 'dry') { // 屋根のふちのでこぼこと水がめ
+    for (let x = x0; x <= x1; x += 2) { const t = topAt(g, x); if (t < 64 && t - 2 >= 1) { put(g, x, t - 1, M); put(g, x, t - 2, LI); } }
+    if (onGround) { const jx = r.chance(0.5) ? x0 - 4 : x1 + 2; if (jx >= 1 && jx + 2 <= 62) { ellipse(g, jx + 1, y1 - 1, 1, 2, PART); put(g, jx + 1, y1 - 3, PART_D); } }
+  }
+}

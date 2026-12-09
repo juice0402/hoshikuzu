@@ -42,6 +42,7 @@ export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick
     }
   }
   // 2. 生きている文明の歩み
+  let aliveN = 0; for (const c of s.civs) if (c.state === 'alive') aliveN++; // ルール版11：しずかな村は 町が civMax より多い時はつくらない・多すぎる時は しずかな村から遺跡に
   const LID = lineageIndex(s.lineages); // 系統を id で引く表（12/9：find のかわり・同じ物）
   for (const c of s.civs) {
     if (c.state === 'ruin') { c.ruin = Math.round(clamp(c.ruin + 0.002 * k, 0, 1) * 1000) / 1000; continue; }
@@ -49,9 +50,23 @@ export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick
     const pop = L && !L.extinct ? ctx.total.get(L.id) || 0 : 0, popHi = Math.max(pop, L && !L.extinct ? ctx.hi?.get(L.id) ?? 0 : 0); // 少ない日の判定は、刻みのなかでいちばん多い数で
     const eff = techEffects(c), hs = eff.keep; // 12/9 夜：治す・すみかの数は、はたらきの数と1回で数える（発明はこの先の効きめまで変わらない）
     c.low = popHi < 40 * (1 - 0.4 * Math.min(1, (hs) / 4)) ? (c.low || 0) + k : 0; // 数が少ない日がつづいたら、ほろびる（すぐにはほろびない・治す／すみかの発明で少し強い）
+    if (!L || L.extinct) { // ルール版11：系統がいなくなっても、子や親の系統・その地域で多い手のある命が町を うけつぐ（なければ遺跡に）
+      const heir = heirOf(s, c, ctx);
+      if (heir) { const from = c.lineageId; c.lineageId = heir.id; c.low = 0; c.dormant = null; addEvent(s, 'inherit', c.id, { from, to: heir.id, watch: shownTown(s, c) }, false); continue; }
+    }
+    // ルール版11：しずかな村（数がもどるのを待つ）・消える前に うつる／もぐる／しずかな村になる（どれになるかは町と系統と土地の様子しだい）
+    if (c.dormant != null) {
+      const allPop = L && !L.extinct ? Object.values(L.pops).reduce((a, x) => a + x, 0) : 0;
+      if (!L || L.extinct || allPop < 3 || s.tick - c.dormant > COEF.dormantMax || aliveN > COEF.civMax) { aliveN--; c.state = 'ruin'; c.ended = s.tick; c.dormant = null; addEvent(s, 'ruin', c.id, { lineage: c.lineageId, tech: c.techLevel, watch: shownTown(s, c) }, true); continue; }
+      c.wake = popHi >= COEF.revivePop ? (c.wake || 0) + k : 0;
+      if (c.wake >= COEF.reviveHold) { c.dormant = null; c.wake = 0; c.low = 0; addEvent(s, 'revive', c.id, { watch: shownTown(s, c) }, false); }
+      else { c.buildings = 1; continue; }
+    }
     if (c.low >= COEF.civFade || !L || L.extinct) {
-      c.state = 'ruin'; c.ended = s.tick;
-      addEvent(s, 'ruin', c.id, { lineage: c.lineageId, tech: c.techLevel }, true);
+      const fate = L && !L.extinct ? civFate(s, c, L, ctx, aliveN < COEF.civMax) : null;
+      if (fate) { c.low = 0; continue; }
+      aliveN--; c.state = 'ruin'; c.ended = s.tick;
+      addEvent(s, 'ruin', c.id, { lineage: c.lineageId, tech: c.techLevel, watch: shownTown(s, c) }, true);
       continue;
     }
     // ルール版10：移住は、いちばん多い地域の数が今の町の地域の civMoveGap 倍をこえた時だけ（前はほぼ同じ数の2つの地域を数 tick ごとに行ったり来たりして、遠い時は毎回 知識が1割へっていた）
@@ -63,6 +78,14 @@ export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick
       addEvent(s, 'migrate', c.id, { from: c.home, to: home }, !s.history.some((e) => e.type === 'migrate'));
     }
     c.home = home;
+    // ルール版11：気候に合わせた家（町の地域の気温と湿り気・しばらくつづいたら建てかえ）
+    const hg = p.regions.find((x) => x.id === c.home);
+    if (hg) {
+      const want = climOf(hg, ctx.wet ? ctx.wet(hg) : 0.5, c.clim);
+      if (c.clim == null) c.clim = want;
+      else if (want !== c.clim) { c.climAt = c.climAt ?? s.tick; if (s.tick - c.climAt >= COEF.climHold) { const from = c.clim; c.clim = want; c.climAt = null; addEvent(s, 'restyle', c.id, { from, to: want, watch: shownTown(s, c) }, false); } }
+      else c.climAt = null;
+    }
     // ルール版6：技術は発明の組み合わせ（tech.js）。段に終わりはない。はたらきごとの効きめ（ふえる・考える・きれいにする…）
     if (!c.techs) c.techs = []; if (!c.energies) c.energies = [c.energy];
     c.knowledge += (pop / 1000) * (0.4 + g.brainPotential) * 0.06 * (1 + g.cooperation) * (c.means === 'swarm' ? 1.3 : 1) * (1 + eff.knowledge) * (1 + COEF.wisdomKnow * wi) * k;
@@ -205,4 +228,59 @@ function foundCiv(s, L, t, d) {
   };
   s.civs.push(c);
   addEvent(s, 'civ', c.id, { lineage: L.id, material, means: c.means, energy, nomad: c.nomad }, true);
+}
+
+// ルール版11：町の地域の気候 → 家の作り（hot 暑い・cold 寒い・wet しめった・dry かわいた・mild おだやか）。境い目では前の物を少し長く
+export function climOf(g, wet, prev = null) {
+  const T = g.temperature, gap = COEF.climGap;
+  if (T > COEF.climHot + (prev === 'hot' ? -gap : gap)) return 'hot';
+  if (T < COEF.climCold + (prev === 'cold' ? gap : -gap)) return 'cold';
+  if (wet > COEF.climWet + (prev === 'wet' ? -0.05 : 0.05)) return 'wet';
+  if (!g.ocean && wet < COEF.climDry + (prev === 'dry' ? 0.05 : -0.05)) return 'dry';
+  return 'mild';
+}
+// ルール版11：数が少ない日がつづいた町の行く先（消える前に）。どれもなければ遺跡に
+//   うつる：系統がほかの地域に civMovePop より多い／もぐる：地上の気温が合わない・陸の町・手か脚がある／しずかな村：系統がまだ dormantPop より多い
+function civFate(s, c, L, ctx, room = true) { // room：しずかな村をつくれる（町が多すぎない）
+  const p = s.planet, t = ctx.traits.get(L.id) || {}, pops = L.pops;
+  let best = null; for (const r in pops) if (r !== c.home && (pops[r] || 0) >= COEF.civMovePop && pops[r] > 2 * (pops[c.home] || 0) && (!best || pops[r] > pops[best])) best = r;
+  if (best) {
+    const from = c.home, a = p.regions.find((x) => x.id === from), b = p.regions.find((x) => x.id === best);
+    if (a && b && (a.band !== b.band || a.ocean !== b.ocean)) c.knowledge *= 0.9;
+    c.home = best; c.moves = (c.moves || 0) + 1;
+    addEvent(s, 'migrate', c.id, { from, to: best, fate: 'move', watch: shownTown(s, c) }, !s.history.some((e) => e.type === 'migrate'));
+    return 'move';
+  }
+  const hg = p.regions.find((x) => x.id === c.home), tc = L.genome.tempCenter ?? 15, tw = L.genome.tempWidth ?? 20;
+  if (hg && !hg.ocean && c.habitat !== 'burrow' && c.habitat !== 'water' && c.habitat !== 'sky' && Math.abs(hg.temperature - tc) > tw * 0.45 && Math.max(t.legs || 0, t.manipulation || 0) > 0.3) {
+    const from = c.habitat || 'land'; c.habitat = 'burrow';
+    addEvent(s, 'dig', c.id, { from, hot: hg.temperature > tc, watch: shownTown(s, c) }, false);
+    return 'dig';
+  }
+  const all = Object.values(pops).reduce((a, x) => a + x, 0);
+  if (room && all >= COEF.dormantPop) { const w = shownTown(s, c); c.dormant = s.tick; c.wake = 0; c.buildings = 1; addEvent(s, 'dormant', c.id, { watch: w }, false); return 'dormant'; }
+  return null;
+}
+
+// ルール版11：町を うけつぐ系統（いなくなった系統の子・親・きょうだい → その地域に多い手のある命）。町のある系統はのぞく
+function heirOf(s, c, ctx) {
+  const gone = s.lineages.find((x) => x.id === c.lineageId), kin = new Set([c.lineageId, gone?.parentId, gone?.mergedInto].filter(Boolean));
+  const busy = new Set(s.civs.filter((o) => o !== c && o.state === 'alive').map((o) => o.lineageId));
+  let best = null, bw = 0;
+  for (const L of ctx.alive) {
+    if (L.extinct) continue;
+    const t = ctx.traits.get(L.id); if (!t) continue;
+    const here = L.pops[c.home] || 0, family = L.id === gone?.mergedInto ? 4 : kin.has(L.parentId) || kin.has(L.id) ? 2 : 1;
+    if (here < 10 || (family === 1 && t.manipulation < 0.12 && t.sapience < 0.3)) continue;
+    const w = here * family * (busy.has(L.id) ? 0.5 : 1); // 町のある系統も うけつげる（ひとつの種に町がいくつか）
+    if (w > bw) { best = L; bw = w; }
+  }
+  return best;
+}
+
+// ルール版11：窓に出る町か（src/view/land/town.js と同じ：生きている大きな町3つ＋いちばん新しい遺跡）→ AI が話すか
+export function shownTown(s, c) {
+  if (c.state === 'ruin') return s.civs.filter((o) => o.state === 'ruin').at(-1) === c;
+  const alive = s.civs.filter((o) => o.state === 'alive').sort((a, b) => (b.buildings || 0) - (a.buildings || 0) || (a.id < b.id ? -1 : 1));
+  return alive.slice(0, 3).includes(c);
 }

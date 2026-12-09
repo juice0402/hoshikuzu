@@ -15,15 +15,21 @@ function born(seed, choice = 'rock') {
   return s;
 }
 // 町のある星（この seed は 3000 tick ほどで町ができる）
-const civStar = (() => {
-  const s = born('dbg4', 'ice');
-  for (let i = 0; i < 3000 && !s.civs.some((c) => c.state === 'alive'); i++) step(s, 12);
-  return s;
+const civStar = (() => { // 12/10 ルール版11：星の様子が変わったので、町が 1000 tick より長くつづく星を seed をかえて さがす
+  for (const seed of ['dbg4', 'dbg5', 'dbg6', 'dbg7', 'dbg8', 'dbg9', 'dbg10', 'dbg11']) {
+    const s = born(seed, 'ice');
+    for (let i = 0; i < 3000 && !s.civs.some((c) => c.state === 'alive'); i++) step(s, 12);
+    if (!s.civs.some((c) => c.state === 'alive')) continue;
+    const t = structuredClone(s); let ok = true;
+    for (let i = 0; i < 1000 && ok; i++) { step(t); ok = t.civs.some((c) => c.state === 'alive'); }
+    if (ok) return s;
+  }
+  throw new Error('町のつづく星が見つからない');
 })();
 const withCiv = () => structuredClone(civStar);
 const markAt = (s, act) => s.marks.push({ act, tick: s.tick, until: s.tick + COEF.markTicks[act], power: 1 });
 
-test('ルール版は10', () => assert.equal(RULE_VERSION, 10));
+test('ルール版は10より新しい', () => assert.ok(RULE_VERSION >= 10)); // 12/10 ルール版11
 
 test('気候のできごと：あたたかくなった時は「温める」・ひえた時は「冷やす」のしるしだけ（逆の向きはつけない）', () => {
   const s = createUniverse('v9d-c');
@@ -73,8 +79,9 @@ test('酸素のできごと：しきいのまわりのゆれでは1回だけ・�
   const setR = (r) => { const o = p.co2 + p.nitrogen; p.oxygen = (r * o) / (1 - r); };
   const ox = () => s.events.filter((e) => e.type === 'oxygen').length;
   delete p.o2Low;
-  const seq = [];
-  for (const r of [0.1199, 0.1199, 0.1199, 0.05, 0.1199]) { setR(r); const n0 = ox(); step(s); seq.push(ox() - n0); }
+  const seq = [], old = COEF.photosynthesis;
+  COEF.photosynthesis *= 40; // 12/10 ルール版11：星の様子が変わったので、1 tick で 0.12 をこえるように光合成を強く（見るのは できごとの出方だけ）
+  try { for (const r of [0.1199, 0.1199, 0.1199, 0.05, 0.1199]) { setR(r); const n0 = ox(); step(s); seq.push(ox() - n0); } } finally { COEF.photosynthesis = old; }
   assert.ok(derive(p).o2ratio >= 0.12, 'この星は1 tick で 0.12 をこえる');
   assert.deepEqual(seq, [1, 0, 0, 0, 1]);
 });

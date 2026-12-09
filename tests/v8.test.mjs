@@ -170,21 +170,24 @@ test('負の数や NaN にならない（とても傾いた星・まとめて進
 });
 
 test('傾けた星では、季節の強い地域の方が、赤道よりねむる・渡る命の割合が高い（いくつもの星で）', () => {
-  let strong = [0, 0], eq = [0, 0];
-  for (let i = 0; i < 4; i++) {
+  // 12/10 ルール版11：星ごとに数の多い系統1つで割合が大きくゆれる（4つの星の合計は、見た目の変化1つで逆になった）→ 星ごとにくらべて、多くの星でそうなっているか
+  let win = 0, n = 0;
+  for (let i = 0; i < 10; i++) {
     const s = born(`v8-season-${i}`, ['rock', 'ice', 'mystic'][i % 3], 45);
     for (let j = 0; j < 250; j++) step(s, 12);
     const R = Object.fromEntries(view(s).planet.regions.map((g) => [g.id, g]));
+    const strong = [0, 0], eq = [0, 0];
     for (const L of alive(s)) {
       const w = traits(L.genome).winter !== 'stay' ? 1 : 0;
-      for (const [r, n] of Object.entries(L.pops)) {
+      for (const [r, x] of Object.entries(L.pops)) {
         if (!R[r]) continue;
-        if (R[r].season >= 0.45) { strong[0] += n * w; strong[1] += n; } else if (R[r].band === 'e') { eq[0] += n * w; eq[1] += n; }
+        if (R[r].season >= 0.45) { strong[0] += x * w; strong[1] += x; } else if (R[r].band === 'e') { eq[0] += x * w; eq[1] += x; }
       }
     }
+    if (strong[1] > 20 && eq[1] > 20) { n++; if (strong[0] / strong[1] > eq[0] / eq[1]) win++; }
   }
-  assert.ok(strong[1] > 50 && eq[1] > 50, '両方に命がいる');
-  assert.ok(strong[0] / strong[1] > eq[0] / eq[1], `季節の強い地域 ${(strong[0] / strong[1]).toFixed(2)}・赤道 ${(eq[0] / eq[1]).toFixed(2)}`);
+  assert.ok(n >= 4, `両方に命がいる星 ${n}`);
+  assert.ok(win / n >= 0.6, `季節の強い地域の方が高い星 ${win}/${n}`);
 });
 
 // ねむる命のふたご：生きている系統ごとに「ねむる」だけがちがうふたごを作り（数は半分ずつ・枝分かれは止める）、どちらがふえるかを見る

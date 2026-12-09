@@ -58,6 +58,14 @@ export function partTraits(d, size) {
   const upkeep = 0.85 * P.reduce((a, x) => a + x.n * (x.sym ? 2 : 1) * x.s * UPKEEP[x.t], 0); // 部位が多く大きいほどエネルギーがいる
   return { legs, buoyancy, aquatic, fin: big('fin'), grip: clamp(grip, 0, 1), detect, defense, show, tail, shell, upkeep, count: P.reduce((a, x) => a + x.n * (x.sym ? 2 : 1), 0) };
 }
+// ルール版11：部位を1つ育てる（環境に合っていく向き・genome.js の adaptGenome）。いちばん大きい物を by だけ大きく、なければ小さく生やす
+export const partSize = (parts, t) => biggest(parts, t);
+export function growPart(parts0, t, by) {
+  const P = parts0.map((x) => ({ ...x })), xs = P.filter((x) => x.t === t);
+  if (xs.length) { const x = xs.reduce((a, y) => (y.s > a.s ? y : a)); x.s = r2(clamp(x.s + by, 0.15, 1)); if (x.s >= 1 && x.n < MAXN[t] && t !== 'shell') { x.n++; x.s = 0.85; } }
+  else if (by > 0) P.push({ t, n: 1, s: r2(clamp(0.3 + by * 0.5, 0.15, 1)), at: HOME[t], sym: ['leg', 'arm', 'wing', 'fin'].includes(t) ? 1 : 0 });
+  return P;
+}
 // 変異（向きを決めずランダム）：どの体が残るかは環境と関係が決める
 export function mutateParts(parts0, key, boost = 1) {
   const r = makeRng('body-mutate', key), P = parts0.map((x) => ({ ...x }));

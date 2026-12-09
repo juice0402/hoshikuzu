@@ -74,8 +74,8 @@ function needs(s, c, L, ctx) {
 const pickW = (r, w) => { const ks = Object.keys(w).filter((k) => w[k] > 0); let x = r.next() * ks.reduce((a, k) => a + w[k], 0); for (const k of ks) { x -= w[k]; if (x <= 0) return k; } return ks[0]; };
 
 // 1回の発明のこころみ。できたら発明を返す（なければ null）
-export function tryInvent(s, c, L, ctx) {
-  const r = makeRng('invent', s.seed, s.tick, c.id), p = s.planet;
+export function tryInvent(s, c, L, ctx, salt = null) { // salt：同じ tick にもう一度ためす時（ルール版11 の脈・ふだんは なし＝前と同じ乱数）
+  const r = salt == null ? makeRng('invent', s.seed, s.tick, c.id) : makeRng('invent', s.seed, s.tick, c.id, salt), p = s.planet;
   const fn = pickW(r, needs(s, c, L, ctx)), F = FN[fn];
   if (F.need === 'float' && !(p.floatMineral > 0.25 || ctx.buoyant || p.rare === 'floatRocks')) return null;
   if (F.need === 'water' && !ctx.water) return null;

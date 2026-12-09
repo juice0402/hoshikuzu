@@ -15,10 +15,13 @@ function born(seed, choice = 'rock') {
   return s;
 }
 // 町のある星をひとつ作っておく（ほかのテストはこれを写して使う）
-const civStar = (() => {
-  const s = born('v9a');
-  for (let i = 0; i < 3000 && !s.civs.some((c) => c.state === 'alive'); i++) step(s, 12);
-  return s;
+const civStar = (() => { // ルール版11：町ができるかは運しだいなので、町のできる星が見つかるまで seed をかえる
+  for (const seed of ['v9a', 'v9b', 'v9c', 'v9d', 'v9e', 'v9f']) {
+    const s = born(seed);
+    for (let i = 0; i < 3000 && !s.civs.some((c) => c.state === 'alive'); i++) step(s, 12);
+    if (s.civs.some((c) => c.state === 'alive')) return s;
+  }
+  throw new Error('町のある星が見つからない');
 })();
 const withCiv = () => structuredClone(civStar);
 const alive = (s) => s.lineages.filter((L) => !L.extinct);
@@ -132,15 +135,19 @@ test('食い止める：効く発明と知恵で守りがたまり、防げた�
   const s = rich(withCiv());
   const c = s.civs.find((x) => x.state === 'alive');
   c.techs.push({ fn: 'sense', lv: 4, sig: 'v9-sense', mat: 'glass', en: 'crystal', id: 'v9.1' }, { fn: 'defend', lv: 4, sig: 'v9-def', mat: 'metal', en: 'fire', id: 'v9.2' });
-  const go = () => { s.crisis = { kind: 'asteroid', stage: 'omen', start: s.tick, peakAt: s.tick + 4000, end: s.tick + 5000, defense: 0 }; let n = 0; while (s.crisis && n < 400) { step(s, 12); n++; } return n; };
+  const go = (u) => { u.crisis = { kind: 'asteroid', stage: 'omen', start: u.tick, peakAt: u.tick + 4000, end: u.tick + 5000, defense: 0 }; let n = 0; while (u.crisis && n < 400) { step(u, 12); n++; } return n; };
   act(s, 'wisdom');
-  const n1 = withCoef({ defendRate: 0.0003 }, go);
+  // 12/10 ルール版11：町は危機の間にも発明・知識・数が変わる → 2回めは「1回めの前と同じ星」に、星がおぼえた分（memory）だけを足してくらべる
+  const before = structuredClone(s);
+  const n1 = withCoef({ defendRate: 0.0003 }, () => go(s));
   assert.equal(s.crisis, null);
   assert.ok(s.history.some((e) => e.type === 'avert' && e.tags.kind === 'asteroid'), '防いだ');
   assert.ok(s.memory.asteroid.sense >= 1);
-  const n2 = withCoef({ defendRate: 0.0003 }, go);
+  before.memory = structuredClone(s.memory);
+  const n2 = withCoef({ defendRate: 0.0003 }, () => go(before));
   assert.ok(n2 > n1, `同じ方法は効きにくい ${n1} → ${n2}`);
 });
+
 
 // 防げない危機 → 崩壊 → 星屑 → 材料2つ → 生まれかけ → できあがり → 生きのびた系統がもどる
 function collapseFlow() {
