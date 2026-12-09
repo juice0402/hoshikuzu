@@ -54,13 +54,13 @@ export function dustAt(b, x, y, t, L, soil, n = 3) {
   for (let k = 0; k < n; k++) { const ph = (t * 1.6 + k / n) % 1; put(b, x + (k - (n - 1) / 2) * 2 + Math.sin(k * 3) * ph * 2, y - 1 - ph * 3, c, 0.85 * (1 - ph)); }
 }
 // 新しい種が来た時の、小さな光の粒（ドットのまたたき＋なめらかな光の層 info.lights）
-export function sparkleAt(b, info, x, y, m, age) {
+export function sparkleAt(b, info, x, y, m, age, col = null) { // col：きっかけの操作の色（touch.js の causeColor）
   if (age < 0 || age > 4) return;
   const a = Math.min(1, age * 2) * Math.min(1, (4 - age) / 1.5);
   for (let k = 0; k < 6; k++) {
     const ph = (age * 0.8 + k / 6) % 1, sx = x + (hash(k, 1) - 0.5) * m * 1.4, sy = y - ph * m * 0.9 - hash(k, 2) * m * 0.3;
-    if (Math.sin(age * 9 + k * 2) > 0.2) put(b, sx, sy, [255, 250, 210], a * (1 - ph));
-    if (k < 3 && info.lights.length < 50) info.lights.push([Math.round(sx), Math.round(sy), '255,240,190', 1.6, 0.35 * a * (1 - ph)]);
+    if (Math.sin(age * 9 + k * 2) > 0.2) put(b, sx, sy, col || [255, 250, 210], a * (1 - ph));
+    if (k < 3 && info.lights.length < 50) info.lights.push([Math.round(sx), Math.round(sy), col ? `${col[0]},${col[1]},${col[2]}` : '255,240,190', col ? 2.4 : 1.6, (col ? 0.5 : 0.35) * a * (1 - ph)]);
   }
 }
 // 冬ごもりの穴（雪の上の小さな穴）

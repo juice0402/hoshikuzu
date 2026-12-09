@@ -15,7 +15,9 @@ import { makeShareCard } from '../src/view/share.js';
 import { pickCreature, focus } from '../src/view/land/things.js';
 import { creatureInfo } from '../src/view/creature-info.js';
 import { makeHolo } from '../src/view/holo.js';
-import { setLifeDebug } from '../src/view/land/life.js';
+import { setLifeDebug, setContractDebug, eraOf, costsOf } from '../src/view/land/life.js';
+import { makeAssistant, snapOf } from '../src/view/assistant.js';
+import { windowButtons, makeSky } from '../src/view/buttons.js';
 
 const SAVE_KEY = 'hoshikuzu.v1';
 // 見た目の確かめ用：?time=0.3 で地上の時間帯を止める（0 日の出・0.33 昼・0.66 日の入り・0.83 夜）
@@ -25,6 +27,8 @@ let debugTime = QS.get('time') == null ? undefined : Number(QS.get('time'));
 const qn = (k) => (QS.get(k) == null ? undefined : Number(QS.get(k)));
 let debugSeason = qn('season'), debugYear = qn('year');
 setLifeDebug(QS.get('life'), { tilt: QS.get('tilt'), ecc: QS.get('ecc'), peri: QS.get('peri'), lat: QS.get('lat') });
+// ルール版9 の確かめ用：?era=planet|life|civ（時代）・?under=1|deep（海の底のコロニー）・?marks=nurture,spread（効き目のしるし）・?sky=1（空を開いておく）・?acts=1（まだしくみに無い操作のボタンも仮に）
+setContractDebug({ era: QS.get('era'), under: QS.get('under'), marks: QS.get('marks'), acts: QS.get('acts') });
 // デバッグ（上の壁を5回さわると開く・src/debug/panel.js）。scene：場面へジャンプした（セーブしない）・fps60：いつも60こま
 const dbg = { scene: false, fps60: false, panel: null };
 // ボタンを押した時刻（窓の外がすぐ反応する：雨・雪と霜・強い日ざし）。?wx=rain なども確かめ用
@@ -109,10 +113,18 @@ const ACTIONS = {
   rock2: { label: '岩', icon: 'rock', kind: 'gold', run: () => pick('rock') },
   ice2: { label: '氷', icon: 'ice', kind: 'gold', run: () => pick('ice') },
   mystic2: { label: 'ふしぎな石', icon: 'mystic', kind: 'gold', run: () => pick('mystic') },
-  mutate: { label: 'ゆらぎ', icon: 'mutate', run: () => { if (act(s, 'mutate')) pressed.mutate = Date.now(); } },
-  warm: { label: '温める', icon: 'warm', run: () => { if (act(s, 'warm')) pressed.warm = Date.now(); } },
-  cool: { label: '冷やす', icon: 'cool', run: () => { if (act(s, 'cool')) pressed.cool = Date.now(); } },
-  rain: { label: '雨', icon: 'rain', run: () => { if (act(s, 'rain')) pressed.rain = Date.now(); } },
+  mutate: { label: 'ゆらぎ', icon: 'mutate', run: () => press('mutate') },
+  // 12/9 夜（ルール版9）：天気は「空」1つにまとめて、押すと 温める・冷やす・雨 がその上に開く（もう一度押すか、少したつと閉じる）
+  sky: { label: '空', icon: 'sky', run: () => sky.toggle(performance.now()) },
+  warm: { label: '温める', icon: 'warm', run: () => { press('warm'); sky.touch(performance.now()); } },
+  cool: { label: '冷やす', icon: 'cool', run: () => { press('cool'); sky.touch(performance.now()); } },
+  rain: { label: '雨', icon: 'rain', run: () => { press('rain'); sky.touch(performance.now()); } },
+  // 時代ごとの操作（生命：育む・ゆらぎ・広げる／文明：知恵・繁栄・探求）。押した時刻で窓の中にすぐ手ごたえ（land/touch.js）
+  nurture: { label: '育む', icon: 'nurture', run: () => press('nurture') },
+  spread: { label: '広げる', icon: 'spread', run: () => press('spread') },
+  wisdom: { label: '知恵', icon: 'wisdom', run: () => press('wisdom') },
+  prosper: { label: '繁栄', icon: 'prosper', run: () => press('prosper') },
+  explore: { label: '探求', icon: 'explore', run: () => press('explore') },
   // 生まれかけの星のスパイス（押した時刻で、窓の外に彗星・衝突・火山・かたむく動きを出す）
   comet: { label: '彗星', icon: 'comet', run: () => spiceRun('comet') },
   impact: { label: '衝突', icon: 'impact', run: () => spiceRun('impact') },
@@ -121,18 +133,18 @@ const ACTIONS = {
   // 12/9 しょーくん：地上に降りたら宇宙へは戻らない（「宇宙へ」はなくした）。写すは上の壁の右（前の「宇宙へ」の場所）
   share: { label: '写す', icon: 'camera', kind: 'corner', run: () => shareNow() },
 };
+function press(k) { if (act(s, k)) pressed[k] = Date.now(); }
+const sky = makeSky(7000, QS.get('sky') === '1'); // 空は さわらずに7秒で閉じる（src/view/buttons.js）
 const dock = makeDock($('dock'), ACTIONS, (k) => ACTIONS[k].run());
 addEventListener('resize', () => dock.fit());
 drawIcon($('turn').querySelector('canvas'), 'turn'); // 横持ちのときの「縦にしてね」の絵
 // いまの場面で出すボタン：[key, 下からの行, たまり具合 0〜1]。たまり具合は星屑÷かかる量（数字では見せない）
 // 行は画面のいちばん下（床）から上へつむ（3つより多くてもよい）
 function buttons(v) {
-  const charge = (k) => Math.min(1, v.stardust / (k === 'collector' ? v.collectorCost : v.costs[k]));
+  const costs = costsOf(v), charge = (k) => Math.min(1, v.stardust / (k === 'collector' ? v.collectorCost : costs[k]));
   const want = [];
   if (mode === 'window' && v.planet) {
-    ['rain', 'cool', 'warm'].forEach((k, i) => want.push([k, i, canAct(s, k) ? 1 : charge(k)]));
-    // 命が生まれたら「ゆらぎ」（ふしぎな光の雨：しばらく姿が変わりやすく、枝分かれしやすい）
-    if (v.lineages.length) want.push(['mutate', 3, canAct(s, 'mutate') ? 1 : charge('mutate')]);
+    want.push(...windowButtons(v, { era: eraOf(v), costs, can: (k) => canAct(s, k), charge, sky: sky.isOpen(performance.now()) })); // 時代ごとのボタン＋空（src/view/buttons.js）
   } else if (v.planet && v.planet.forming != null) {
     // 生まれかけ：いちばん下に集める、その上に4つのスパイス（上限まで効いた物は出さない）
     want.push(['gather', 0, 1]);
@@ -175,10 +187,14 @@ let wallTaps = [];
 // 生き物のホログラム（12/9）：窓の生き物をタップ → 左下に名前と生態。ほかの所をタップ・14秒たつ・その系統がいなくなると消える
 const holo = makeHolo($('holo'));
 let holoUntil = 0;
+// コロニーのAI（12/9 夜・src/view/assistant.js）：おかえり・つながり・時代のかわり目・年表（床の投影機 #proj をタップ）
+const ai = makeAssistant(holo);
+let welcomeFrom = null; // 留守の前の様子（早回しが終わったら おかえり）
+$('proj').addEventListener('click', () => { if (holo.mode === 'log') holo.hide(); else { focus.lid = focus.wid = null; ai.timeline(view(s)); } });
 function tapWindow(bx, by) {
   const hit = bx >= 0 && by >= 0 && bx < L.win.w && by < L.win.h ? pickCreature(bx, by) : null;
   const v = hit && view(s), l = v && v.lineages.find((o) => o.id === hit.lid);
-  if (!l) { focus.lid = focus.wid = null; holo.hide(); return; }
+  if (!l) { focus.lid = focus.wid = null; if (holo.mode === 'info') holo.hide(); return; }
   focus.lid = hit.lid; focus.wid = hit.wid; holoUntil = performance.now() + 14000;
   holo.show(creatureInfo(l, v), l.id);
 }
@@ -194,6 +210,7 @@ cv.addEventListener('pointerdown', (e) => {
   const dpr = devicePixelRatio || 1, [CX, CY] = center();
   const px = (e.clientX * dpr - cam.tx) / cam.z, py = (e.clientY * dpr - cam.ty) / cam.z; // カメラをもどして部屋の座標に
   const bx = (px - L.ox) / L.scale - L.win.x0, by = (py - L.oy) / L.scale - L.win.y0;
+  if (holo.mode === 'log') { holo.hide(); return; } // 年表は ほかをさわると閉じる
   if (mode === 'window' && s.planet) { tapWindow(bx, by); return; }
   act(s, 'gather');
   const r = makeRng('tap', s.totalGathered, s.queue.length);
@@ -344,6 +361,7 @@ function frame(now) {
     const t0 = performance.now();
     while (job && performance.now() - t0 < 8) if (advance(s, job, 6)) job = null;
     acc = 0;
+    if (!job && welcomeFrom) { const w = welcomeFrom; welcomeFrom = null; if (mode === 'window' && s.planet && w.away >= 5 * 60e3) ai.welcome(w.snap, view(s), w.away); }
   }
   while (acc >= 1 && n < 50) { step(s); acc -= 1; n++; }
   for (const p of parts) p.t += dt * 1.8;
@@ -384,7 +402,8 @@ function frame(now) {
   mark('glow');
   ctx.globalCompositeOperation = 'source-over'; ctx.drawImage(shade.c, 0, 0, cv.width, cv.height);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  buttons(v); news(v); holoTick(v, now);
+  buttons(v); news(v); holoTick(v, now); ai.tick(v, !!job || mode !== 'window' || !v.planet);
+  $('proj').classList.toggle('on', mode === 'window' && !!v.planet && cam.z === 1);
   mark('ui');
   const w = performance.now() - w0; perf.drawn++; perf.work += w; if (w > perf.max) { perf.max = w; perf.slow = { ...seg.p }; }
 }
@@ -397,7 +416,7 @@ setInterval(save, 5000);
 function resume() {
   if (job) return;
   const away = Date.now() - last;
-  if (away > 1500) { job = beginCatchUp(s, away, 1000); if (!jobTicksLeft(job)) job = null; }
+  if (away > 1500) { const snap = snapOf(view(s)); job = beginCatchUp(s, away, 1000); if (!jobTicksLeft(job)) job = null; if (job || away >= 5 * 60e3) welcomeFrom = { snap, away }; }
   last = Date.now() - jobTicksLeft(job) * 1000; persist(); prev = performance.now();
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) { last = Date.now() - jobTicksLeft(job) * 1000; persist(); } else resume(); });
@@ -417,7 +436,7 @@ const debugApi = {
     dbg.scene = true;
     s = next; mode = sc.mode; revealed = sc.revealed ?? true; revealAt = 0; job = null; formAt = 0; sp = null; tiltShown = null;
     firstPick = s.firstPick || null; seenHistory = s.history.length; parts.length = 0;
-    debugTime = sc.time; debugSeason = sc.season; debugYear = sc.year; setLifeDebug(sc.life, sc); // 場面の tilt・ecc・peri・lat（しくみの値がまだ無い所の確かめ用） for (const k of Object.keys(pressed)) delete pressed[k]; for (const k of Object.keys(hits)) hits[k] = [];
+    debugTime = sc.time; debugSeason = sc.season; debugYear = sc.year; setLifeDebug(sc.life, sc); setContractDebug(sc); sky.set(!!sc.sky, sc.sky ? Infinity : 0); // 場面の tilt・ecc・peri・lat（しくみの値がまだ無い所の確かめ用） for (const k of Object.keys(pressed)) delete pressed[k]; for (const k of Object.keys(hits)) hits[k] = [];
     if (sc.wx) pressed[sc.wx] = Date.now() - 1500;
     last = Date.now() - (sc.away || 0); prev = performance.now();
     if (sc.away) resume();
