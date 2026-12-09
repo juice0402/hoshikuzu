@@ -396,7 +396,7 @@ function frame(now) {
   prepSpace(v, t); // 傾きがそろってから（宇宙の絵の材料は傾きで変わる）
   if (v.planet) firstPick = null;
   const inSpace = !(mode === 'window' && v.planet), st = inSpace ? spaceState(v) : null;
-  const info = inSpace ? drawSpace(v, t, st) : drawWindow(scene, v, t, s.seed, { phase: debugTime, season: debugSeason, year: debugYear, fx: pressed, lite, descend: descendAt ? Math.min(1, (now - descendAt) / DESCEND_MS) : 1 });
+  const info = inSpace ? drawSpace(v, t, st) : drawWindow(scene, v, t, s.seed, { phase: debugTime, season: debugSeason, year: debugYear, fx: pressed, lite, fast: Boolean(job), descend: descendAt ? Math.min(1, (now - descendAt) / DESCEND_MS) : 1 });
   mark('win');
   // 重ねる：部屋のうしろ（外の光の色）→ 窓の外 → 窓わく・つる（同じ色）→ 屋内灯（ドット絵は低い解像度で重ねてから整数倍）→ 光を足す → まわりを暗く
   scene.ctx.putImageData(scene.img, 0, 0);

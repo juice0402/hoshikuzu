@@ -141,8 +141,9 @@ export const fontOK = (s) => { for (const ch of s) if (!KANA_OK.test(ch) && !FON
 
 // 話す役（main.js から毎こま tick）：holo は holo.js の makeHolo（talk・timeline・busy）
 //   inWindow：部屋から窓を見ているか（宇宙では「ここを はなれるよ」「また 星を つくろう」だけ・もどりの話は降りてから）
+const HELLO_WAIT = 60e3;
 export function makeAssistant(holo, clock = () => performance.now()) {
-  let era = null, seen = -1, lastTalk = -1e12, lastEra = -1e12, cycle = null, wreck = null, later = [];
+  let era = null, seen = -1, lastTalk = -1e12, lastEra = -1e12, cycle = null, wreck = null, later = [], hello = null; // hello：生き物を見ている間に待たせた おかえり
   const said = new Map();
   const say = (title, lines, now) => { if (holo.busy) return false; holo.talk(title, lines, TALK_MS); lastTalk = now; return true; };
   return {
@@ -152,6 +153,8 @@ export function makeAssistant(holo, clock = () => performance.now()) {
       if (cy !== cycle || v.planet?.shatter || wr) era = e; // くだける・生まれかわりの間は、時代のかわり目は言わない
       if (wr && !wreck && say('', DUST_SAY, now)) lastTalk = now; // 星屑にもどった
       cycle = cy; wreck = wr;
+      if (hello && now - hello.at > HELLO_WAIT) hello = null; // 長く待ったら言わない
+      if (hello && inWindow && !holo.busy) { holo.talk('おかえり', hello.lines, TALK_MS + 2000); hello = null; lastTalk = now; return; }
       if (inWindow && later.length && !holo.busy && now - lastTalk > TALK_MS + 800) { say('', later.shift(), now); return; } // 待っていた話（前の話が消えてから）
       if (e !== era) { const line = eraLine(era, e); era = e; if (line && now - lastEra > ERA_GAP && say('', [line], now)) lastEra = now; }
       if (H.length > seen) {
@@ -172,7 +175,11 @@ export function makeAssistant(holo, clock = () => performance.now()) {
         }
       } else if (H.length < seen) seen = H.length;
     },
-    welcome(a, b, awayMs) { const now = clock(); era = eraOf(b); seen = (b.history || []).length; holo.talk('おかえり', welcomeLines(a, b, awayMs), TALK_MS + 2000); lastTalk = now; },
+    welcome(a, b, awayMs) { // 生き物や年表を見ている時は、閉じてから（12/9 早回しの間にさわった生き物が おかえりで消えていた）
+      const now = clock(), lines = welcomeLines(a, b, awayMs); era = eraOf(b); seen = (b.history || []).length;
+      if (holo.busy) { hello = { lines, at: now }; return; }
+      holo.talk('おかえり', lines, TALK_MS + 2000); lastTalk = now;
+    },
     timeline(v) { holo.timeline(timeline(v)); },
     get lastTalk() { return lastTalk; },
   };

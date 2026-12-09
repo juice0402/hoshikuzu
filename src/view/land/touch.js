@@ -28,7 +28,7 @@ export function causeColor(v, type, target) {
   return cache.map.get(k);
 }
 
-// 押した時の手ごたえ（ドットと光）。fx＝押した時刻（ms）・now（ms）・towns＝窓の町（things.js が info.towns に入れる・{ x, top, w }）
+// 押した時の手ごたえ（ドットと光）。fx＝押した時刻（ms）・now（ms）・towns＝窓の町（things.js が info.towns に入れる・{ x, top, w, h }＝絵のある所）
 export function drawTouch(b, vm, info, fx, v, now) {
   if (!touchActive(fx, now)) return; // 手ごたえの出ている操作がなければ何もしない
   const { W, H, HZ, L, t } = info, d = b.d, towns = info.towns || [], lite = info.lite;
@@ -59,8 +59,9 @@ export function drawTouch(b, vm, info, fx, v, now) {
         put(x, y, [255, 255, 236], a); put(x - 1, y, c, a * 0.6); put(x + 1, y, c, a * 0.6); put(x, y - 1, c, a * 0.6); put(x, y + 1, c, a * 0.4); light(x, y, c, 5, 0.75 * a); });
     }
     if (act === 'prosper') towns.slice(0, 6).forEach((s, i) => { // 町の灯りと、人の出入り
-      light(s.x + s.w / 2, s.top + s.w * 0.6, c, Math.max(3, s.w * 0.4), 0.4 * k);
-      for (let j = 0; j < 3; j++) { const ph = (age * (0.25 + 0.1 * j) + hash(i, j)) % 1, x = s.x + s.w * (0.1 + 0.8 * (j % 2 ? ph : 1 - ph)), y = s.top + s.w - 1; put(x, y, lit([60, 52, 48]), 0.9 * k); put(x, y - 1, lit(c), 0.7 * k); }
+      const h = s.h ?? s.w; // 絵のある所の高さ（things.js の inkBox）
+      light(s.x + s.w / 2, s.top + h * 0.6, c, Math.max(3, s.w * 0.4), 0.4 * k);
+      for (let j = 0; j < 3; j++) { const ph = (age * (0.25 + 0.1 * j) + hash(i, j)) % 1, x = s.x + s.w * (0.1 + 0.8 * (j % 2 ? ph : 1 - ph)), y = s.top + h - 1; put(x, y, lit([60, 52, 48]), 0.9 * k); put(x, y - 1, lit(c), 0.7 * k); }
     });
     if (act === 'explore') { // 光の線が、町（なければ窓のまんなか）から窓の外の空へ
       const s = towns[0] || { x: W / 2, top: H * 0.7, w: 0 }, x0 = s.x + s.w / 2, y0 = s.top, p = age / dur, dir = hash(Math.floor(t0), 9) > 0.5 ? 1 : -1;

@@ -78,7 +78,7 @@ export function drawWindow(b, v, t, seed, opts = {}) {
   const orb = orbitOf(v, model.where), fix = { season: opts.season, year: opts.year }, SE0 = seasonNow(now, model, orb, fix);
   // 海の底：季節は弱め（雪も落ち葉もなし）・寒い冬は水面が氷でふさがる
   // 星の危機（ルール版9・land/crisis.js）とくだける途中
-  const CR = crisisOf(v), SH = shatterOf(v), sp = shatterSmooth(SH ? SH.progress : null, t), quiet = t - lastT > 5; lastT = t;
+  const CR = crisisOf(v), SH = shatterOf(v), sp = shatterSmooth(SH ? SH.progress : null, t), quiet = t - lastT > 5 || !!opts.fast; lastT = t; // fast＝留守の早回しの こま（演出しない）
   const under = model.under, seaIce = under ? Math.max(Math.max(0, Math.min(1, (-SE0.t - 0.4) * 2)) * Math.max(0, Math.min(1, (20 - model.tT) / 20)), CR ? CR.signs.cold : 0) : 0;
   const SE1 = under ? { ...SE0, snow: 0, ice: 0, falling: 0, flowers: 0, spring: SE0.spring * 0.4, summer: SE0.summer * 0.4, autumn: SE0.autumn * 0.4, winter: SE0.winter * 0.4, tone: '0,0,0,0,0', key: `sea|${Math.round(seaIce * 8)}` } : SE0;
   const SE = CR && !under ? crisisSeason(SE1, CR) : SE1;
@@ -107,7 +107,7 @@ export function drawWindow(b, v, t, seed, opts = {}) {
   cam.x = (gx, z) => gx - M + cam.shift(0.35 + 0.65 * z);
   composeLand(geo, lit, b, vm, cam, L);
   const view = { W: b.W, H: b.H, HZ: geo.HZ, mask: vm }; // 空の天体・雲は画面の種類で「空の所」にだけ描く
-  const info = { under, seaIce, W: b.W, H: b.H, HZ: geo.HZ, L, model, sun, phase, t, wx, lights: [], moons: [], mut: Math.max(wx.mutate, (v.planet.mutagen || 0) * 0.7), season: SE, lite: !!opts.lite, aurora: SE.day < 0.06 ? 0.55 * (1 - SE.day / 0.06) : 0 }; // 極夜はオーロラ
+  const info = { under, seaIce, W: b.W, H: b.H, HZ: geo.HZ, L, model, sun, phase, t, wx, lights: [], moons: [], mut: Math.max(wx.mutate, (v.planet.mutagen || 0) * 0.7), season: SE, lite: !!opts.lite, fast: !!opts.fast, aurora: SE.day < 0.06 ? 0.55 * (1 - SE.day / 0.06) : 0 }; // 極夜はオーロラ
   info.crisis = CR; info.shatter = sp || 0; info.descend = opts.descend ?? 1; info.avert = avertGlow(v, t, quiet, avertDebug());
   if (CR && CR.signs.air > 0.05) { info.aurora *= 1 - CR.signs.air; info.mut *= 1 - CR.signs.air; } // 星のなかが弱る：オーロラが消える
   info.quake = Math.max(CR ? CR.signs.quake : 0, sp ? 0.45 + sp * 0.55 : 0);

@@ -113,3 +113,18 @@ test('海の底の窓：上は水・下は砂と岩の底・そのまま描け�
   assert.equal(g.mask[2 * g.W + 5], K.SKY, '上は水（空と同じ扱い）'); assert.equal(g.mask[(g.H - 3) * g.W + 5], K.GROUND, '下は海の底');
   setContractDebug({});
 });
+
+test('AIのおかえり：生き物や年表を見ている間は待ち、閉じてから言う（長く待ったら言わない）', () => {
+  let now = 0;
+  const said = [], holo = { busy: true, talk: (title) => said.push(title), timeline() {} };
+  const ai = makeAssistant(holo, () => now);
+  const v = { tick: 0, lineages: [{}], civs: [], history: [{ type: 'planet', t: 0 }] }, snap = snapOf(v);
+  ai.tick(v);
+  ai.welcome(snap, v, 3 * 3600e3);
+  assert.deepEqual(said, [], '見ている間は言わない');
+  now += 5000; ai.tick(v); assert.deepEqual(said, []);
+  holo.busy = false; now += 1000; ai.tick(v);
+  assert.deepEqual(said, ['おかえり'], '閉じたら おかえり');
+  holo.busy = true; ai.welcome(snap, v, 3 * 3600e3); now += 61e3; holo.busy = false; ai.tick(v);
+  assert.deepEqual(said, ['おかえり'], '1分より長く待ったら言わない');
+});
