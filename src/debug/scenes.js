@@ -200,4 +200,11 @@ export const SCENES = [
   sc('気候の家・雨', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000, then: 'v11:clim:wet' }, { time: 0.35, season: 1 }),
   sc('気候の家・かわき', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000, then: 'v11:clim:dry' }, { time: 0.35, season: 1 }),
   sc('しずかな村', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000, then: 'v11:dormant' }, { time: 0.35, season: 1 }),
+  // 132〜（12/10・ルール版12）：くもりの水のすじと「まってね」・親の階層（大気・生命・文明）・町の前の文明
+  sc('8時間の留守（水のすじ・まってね）', 'window', 'land-rock-0', { gather: 300, form: 'rock', ticks: 2000 }, { time: 0.3, away: 8 * 3600e3, wait0: 3200 }),
+  sc('親のボタン・文明の時代', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.3 }),
+  sc('生命を開いた所（文明の時代）', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.3, menu: 'life' }),
+  sc('町の前の文明（かしこい命）', 'window', 'a3', { gather: 300, form: 'rock', ticks: 4000 }, { time: 0.3 }),
+  sc('町の前の文明を開いた所', 'window', 'a3', { gather: 300, form: 'rock', ticks: 4000 }, { time: 0.3, menu: 'civ' }),
+  sc('町の前の知恵の手ごたえ', 'window', 'a3', { gather: 300, form: 'rock', ticks: 4000 }, { time: 0.3, menu: 'civ', wx: 'wisdom', wait0: 1800 }),
 ];

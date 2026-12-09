@@ -3,6 +3,7 @@
 //   むだな増え方を止める：材料がまわりにあるか・エネルギーを知っているか・はたらきと材料と作り方が合うか（相性）・知識が足りるか
 //   決めるのは相性の表と法則だけ。どの町がどんな技術の木になるかは、その町の体・場所・まわりの命・歴史しだい
 import { makeRng, clamp } from '../core/rng.js';
+import { COEF } from './params.js';
 
 // はたらき（解く困りごと）と、合う材料・エネルギー・作り方（相性 0〜1・のっていない物は 0.25）
 export const FN = {
@@ -69,6 +70,7 @@ function needs(s, c, L, ctx) {
   if ((s.civs || []).some((o) => o !== c && o.state === 'alive')) { w.talk += 0.6; w.move += 0.6; w.carry += 0.6; }
   if ((s.civs || []).some((o) => o.state === 'ruin')) w.sense += 0.8;
   if (ctx.want) for (const f of ctx.want) w[f] = (w[f] || 0) + (ctx.wantW || 1); // ルール版9：星の危機の時は、効く発明に向きやすい（知恵でもっと）
+  if (c.lore) { const k = COEF.loreNeed * c.lore; w.talk += k; w.compute += k * 0.7; w.sense += k * 0.7; } // ルール版12：町の前の知恵 → 伝える・考える・調べる に向きやすい町
   return w;
 }
 const pickW = (r, w) => { const ks = Object.keys(w).filter((k) => w[k] > 0); let x = r.next() * ks.reduce((a, k) => a + w[k], 0); for (const k of ks) { x -= w[k]; if (x <= 0) return k; } return ks[0]; };

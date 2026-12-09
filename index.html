@@ -226,6 +226,8 @@
   #holo.talk .hn:empty { display: none; }
   #holo.talk .hl li { padding-left: 0; }
   #holo.talk .hl li::before, #holo.log .hl li::before { content: none; }
+  #holo .hl li.bar { height: 3px; margin: 8px 0 2px; background: rgba(198, 249, 255, .16); } /* 12/10：留守を進めている間の 進み具合の光の線（数字なし） */
+  #holo .hl li.bar i { display: block; height: 100%; width: calc(var(--p, 0) * 100%); background: #c6f9ff; box-shadow: 0 0 6px #7fe9ff; transition: width .25s linear; }
   #holo.log { top: calc(var(--win-t, 14vh) + 8px); } /* 年表の板は窓の中だけ（下のボタンにかからない）・多い時は板の中でスクロール */
   #holo.log .screen { flex: 0 1 auto; max-height: calc(var(--win-b, 70vh) - var(--win-t, 14vh) - 16px); display: flex; flex-direction: column; min-height: 0; pointer-events: auto; }
   #holo.log .hl { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none; }

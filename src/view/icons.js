@@ -91,7 +91,16 @@ export const ICONS = {
     '........y.y...', '.........yyy..', '...www..yyoyy.', '..wwwwwwyyyy..', '.wwwwwwwwwy...', 'wwwwwwwwwwww..',
     '.sssssssssss..', '..............', '..b...b...b...', '.b...b...b....',
   ],
-  ret: [ // もどる（空を閉じる）：左へ帰る矢印
+  // 12/10（ルール版12）：親のボタン。大気は sky の絵・生命は芽をのせた小さな命・文明は旗の塔と家
+  life: [
+    '.....n........', '....nNn.......', '.....N........', '...mmmmmm.....', '..mwmmmmmm....', '.mmmmmmkmmm...',
+    '.mmmmmmmmmmm..', '.mmmmmmmmmmm..', '..mmmmmmmmm...', '...m.m..m.m...',
+  ],
+  civ: [
+    '......oo......', '......ooo.....', '......w.......', '.....www......', '.....wyw......', '.....www......',
+    '.ss..wyw..ss..', 'ssss.www.ssss.', 'sysy.wyw.sysy.', 'ssss.www.ssss.', 'gggggggggggggg',
+  ],
+  ret: [ // もどる（親を閉じる）：左へ帰る矢印
     '..w.........', '.ww.........', 'wwwwwwwww...', '.wwwwwwwwww.', '..w......ww.', '.........wws',
     '.........wws', '........wws.', '...wwwwwwws.', '...sssssss..',
   ],

@@ -1,32 +1,39 @@
-// 窓のボタンの出し方（12/9 夜・ルール版9）：時代ごとに3つまで＋「空」。空を開くと その上の行に 温める・冷やす・雨
-//   惑星の時代：空だけ／生命：育む・ゆらぎ・広げる／文明：知恵・繁栄・探求。しくみに無い操作（costs に無い）は出さない
-//   今のしくみの間（育む などが無い）は ゆらぎ＋空（＝前の4つ）。行は下からつむ（[key, 下からの行, たまり具合 0〜1]）
-export const ERA_ACTS = { planet: [], life: ['nurture', 'mutate', 'spread'], civ: ['wisdom', 'prosper', 'explore'] };
-export const SKY_ACTS = ['warm', 'cool', 'rain'];
-// 空の開け閉め：押すと開く・もう一度押すと閉じる・さわらずに ms たつと閉じる（温める・冷やす・雨を押すと、また ms のばす）
-export function makeSky(ms = 7000, open = false) {
+// 窓のボタンの出し方（12/10 しょーくん・ルール版12）：親の階層。下の壁には 親（大気・生命・文明）、押すと その中の3つ＋「もどる」
+//   （前は 時代のボタン3つと「空」が同じ並びで、空も 環境を変えるボタンに見えた）
+//   大気＝温める・冷やす・雨（どの時代でも）／生命＝育む・ゆらぎ・広げる（命がいる時・文明の時代も）／文明＝知恵・繁栄・探求（町がある時）
+//   町の前でも、かしこい命がいれば 文明（知恵だけ・v.wise）。しくみに無い操作（costs に無い）は出さない・中が空の親は出さない
+//   行は下からつむ（[key, 下からの行, たまり具合 0〜1]）。親は 大気・生命・文明 の順に下から（時代が進むと上にふえる）
+//   開いている間は ほかの親はよけて、いちばん下が もどる・その上に中の3つ（多くて4行）
+export const GROUPS = { atmos: ['warm', 'cool', 'rain'], life: ['nurture', 'mutate', 'spread'], civ: ['wisdom', 'prosper', 'explore'] };
+export const GROUP_KEYS = Object.keys(GROUPS);
+export const GROUP_OF = Object.fromEntries(Object.entries(GROUPS).flatMap(([g, ks]) => ks.map((k) => [k, g])));
+// その時代に出す 中のボタン（has：しくみに ある操作か）
+export function groupActs(v, g, era, has) {
+  const alive = (v.lineages || []).length > 0;
+  if (g === 'atmos') return GROUPS.atmos.filter(has);
+  if (g === 'life') return era === 'planet' || !alive ? [] : GROUPS.life.filter(has);
+  if (g === 'civ') return era === 'civ' ? GROUPS.civ.filter(has) : era === 'life' && v.wise ? ['wisdom'].filter(has) : [];
+  return [];
+}
+// 開け閉め：親を押すと開く・同じ親か もどる で閉じる・さわらずに ms たつと閉じる（中のボタンを押すと、また ms のばす）
+export function makeMenu(ms = 7000, open = null) {
   let on = open, at = open ? Infinity : -Infinity;
   return {
-    toggle(now) { on = !on; at = now; },
+    toggle(g, now) { on = on === g ? null : g; at = now; },
     touch(now) { if (on) at = now; },
-    isOpen(now) { if (on && now - at > ms) on = false; return on; },
-    set(v, now) { on = v; at = v ? now : -Infinity; },
+    openNow(now) { if (on && now - at > ms) on = null; return on; },
+    set(g, now) { on = g; at = g ? now : -Infinity; },
   };
 }
-// rows：窓の下に入る行の数（12/10：小さい画面で空を開くと 雨 が窓の枠にかかっていた → 入らない時は、空を開いている間だけ時代のボタンがよける）
-export function windowButtons(v, { era, costs = v.costs || {}, can, charge, sky, rows = Infinity }) {
-  const out = [], has = (k) => costs[k] != null, ok = (k) => (can(k) ? 1 : charge(k));
-  const nSky = SKY_ACTS.filter(has).length;
-  let row = 0;
-  if (sky && nSky) {
-    const nEra = (ERA_ACTS[era] || []).filter((k) => has(k) && (k !== 'mutate' || (v.lineages || []).length)).length || (era !== 'planet' && (v.lineages || []).length && has('mutate') ? 1 : 0);
-    if (nEra + 1 + nSky > rows) { out.push(['skyBack', 0, 1]); SKY_ACTS.forEach((k) => { if (has(k)) out.push([k, ++row, ok(k)]); }); return out; }
+export function windowButtons(v, { era, costs = v.costs || {}, can, charge, open = null }) {
+  const has = (k) => costs[k] != null, ok = (k) => (can(k) ? 1 : charge(k));
+  const groups = GROUP_KEYS.filter((g) => groupActs(v, g, era, has).length);
+  if (open && groups.includes(open)) {
+    const out = [['close', 0, 1]];
+    groupActs(v, open, era, has).forEach((k, i) => out.push([k, i + 1, ok(k)]));
+    return out;
   }
-  for (const k of ERA_ACTS[era] || []) if (has(k) && (k !== 'mutate' || (v.lineages || []).length)) out.push([k, row++, ok(k)]);
-  if (!row && era !== 'planet' && (v.lineages || []).length && has('mutate')) out.push(['mutate', row++, ok('mutate')]); // 今のしくみ：命が生まれたら「ゆらぎ」（ふしぎな光の雨）
-  out.push([sky && nSky ? 'skyBack' : 'sky', row, 1]); // 12/10 しょーくん：空を開いている間は、空の場所が「もどる」（押すと閉じて 時代のボタンにもどる）
-  if (sky) { let r = row; SKY_ACTS.forEach((k) => { if (has(k)) out.push([k, ++r, ok(k)]); }); } // しくみに無い物のあとも つめる
-  return out;
+  return groups.map((g, i) => [g, i, 1]);
 }
 
 // くだける星（ルール版9 の2回め）：景色が下へ流れきったら宇宙へ。星がなくなったら宇宙（開いた時・早回しのあとも同じ・セーブの mode もそろえる）

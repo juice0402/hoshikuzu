@@ -17,7 +17,7 @@ import { creatureInfo } from '../src/view/creature-info.js';
 import { makeHolo } from '../src/view/holo.js';
 import { setLifeDebug, setContractDebug, eraOf, costsOf } from '../src/view/land/life.js';
 import { makeAssistant, snapOf, histMark, freshSince } from '../src/view/assistant.js';
-import { windowButtons, makeSky, syncMode } from '../src/view/buttons.js';
+import { windowButtons, makeMenu, syncMode } from '../src/view/buttons.js';
 
 const SAVE_KEY = 'hoshikuzu.v1';
 // 見た目の確かめ用：?time=0.3 で地上の時間帯を止める（0 日の出・0.33 昼・0.66 日の入り・0.83 夜）
@@ -117,15 +117,17 @@ const ACTIONS = {
   rock2: { label: '岩', icon: 'rock', kind: 'gold', run: () => pick('rock') },
   ice2: { label: '氷', icon: 'ice', kind: 'gold', run: () => pick('ice') },
   mystic2: { label: 'ふしぎな石', icon: 'mystic', kind: 'gold', run: () => pick('mystic') },
-  mutate: { label: 'ゆらぎ', icon: 'mutate', run: () => press('mutate') },
-  // 12/9 夜（ルール版9）：天気は「空」1つにまとめて、押すと 温める・冷やす・雨 がその上に開く（もう一度押すか、少したつと閉じる）
-  sky: { label: '空', icon: 'sky', run: () => sky.toggle(performance.now()) },
-  skyBack: { label: 'もどる', icon: 'ret', run: () => sky.set(false, performance.now()) }, // 12/10：空を開いている間は、空の場所が「もどる」
-  warm: { label: '温める', icon: 'warm', run: () => { press('warm'); sky.touch(performance.now()); } },
-  cool: { label: '冷やす', icon: 'cool', run: () => { press('cool'); sky.touch(performance.now()); } },
-  rain: { label: '雨', icon: 'rain', run: () => { press('rain'); sky.touch(performance.now()); } },
-  // 時代ごとの操作（生命：育む・ゆらぎ・広げる／文明：知恵・繁栄・探求）。押した時刻で窓の中にすぐ手ごたえ（land/touch.js）
+  // 12/10 しょーくん（ルール版12）：親の階層。下の壁に 大気・生命・文明、押すと中の3つ＋もどる（src/view/buttons.js）
+  atmos: { label: '大気', icon: 'sky', run: () => menu.toggle('atmos', performance.now()) },
+  life: { label: '生命', icon: 'life', run: () => menu.toggle('life', performance.now()) },
+  civ: { label: '文明', icon: 'civ', run: () => menu.toggle('civ', performance.now()) },
+  close: { label: 'もどる', icon: 'ret', run: () => menu.set(null, performance.now()) },
+  // 中のボタン：押した時刻で窓の中にすぐ手ごたえ（land/touch.js）・押すと開いている時間をのばす
+  warm: { label: '温める', icon: 'warm', run: () => press('warm') },
+  cool: { label: '冷やす', icon: 'cool', run: () => press('cool') },
+  rain: { label: '雨', icon: 'rain', run: () => press('rain') },
   nurture: { label: '育む', icon: 'nurture', run: () => press('nurture') },
+  mutate: { label: 'ゆらぎ', icon: 'mutate', run: () => press('mutate') },
   spread: { label: '広げる', icon: 'spread', run: () => press('spread') },
   wisdom: { label: '知恵', icon: 'wisdom', run: () => press('wisdom') },
   prosper: { label: '繁栄', icon: 'prosper', run: () => press('prosper') },
@@ -138,8 +140,8 @@ const ACTIONS = {
   // 12/9 しょーくん：地上に降りたら宇宙へは戻らない（「宇宙へ」はなくした）。写すは上の壁の右（前の「宇宙へ」の場所）
   share: { label: '写す', icon: 'camera', kind: 'corner', run: () => shareNow() },
 };
-function press(k) { if (job || settleAt) return; if (act(s, k)) pressed[k] = Date.now(); } // くもっている間（留守のあいだを進めている）は押せない
-const sky = makeSky(7000, QS.get('sky') === '1'); // 空は さわらずに7秒で閉じる（src/view/buttons.js）
+function press(k) { if (job || settleAt) return; menu.touch(performance.now()); if (act(s, k)) pressed[k] = Date.now(); } // くもっている間（留守のあいだを進めている）は押せない
+const menu = makeMenu(7000, QS.get('menu') || (QS.get('sky') === '1' ? 'atmos' : null)); // 親は さわらずに7秒で閉じる（src/view/buttons.js）・?sky=1 は前の場面の名前（大気を開く）
 const dock = makeDock($('dock'), ACTIONS, (k) => ACTIONS[k].run());
 addEventListener('resize', () => dock.fit());
 drawIcon($('turn').querySelector('canvas'), 'turn'); // 横持ちのときの「縦にしてね」の絵
@@ -150,7 +152,7 @@ function buttons(v) {
   const want = [];
   if (v.planet?.shatter) want.push(['gather', 0, 1]); // 星がくだけている間は、集めるだけ（しくみも集めるだけ）
   else if (mode === 'window' && v.planet) {
-    want.push(...windowButtons(v, { era: eraOf(v), costs, can: (k) => canAct(s, k), charge, sky: sky.isOpen(performance.now()), rows: dockRows })); // 時代ごとのボタン＋空（src/view/buttons.js）
+    want.push(...windowButtons(v, { era: eraOf(v), costs, can: (k) => canAct(s, k), charge, open: menu.openNow(performance.now()) })); // 親の階層（src/view/buttons.js）
   } else if (v.planet && v.planet.forming != null) {
     // 生まれかけ：いちばん下に集める、その上に4つのスパイス（上限まで効いた物は出さない）
     want.push(['gather', 0, 1]);
@@ -207,7 +209,29 @@ function fogPattern(ctx, lv) {
   if (!fogPat.has(lv)) { const c = document.createElement('canvas'); c.width = c.height = 4; const g = c.getContext('2d'); g.fillStyle = '#b4c0cc'; BAYER.forEach((b, i) => { if (b < lv) g.fillRect(i % 4, i >> 2, 1, 1); }); fogPat.set(lv, ctx.createPattern(c, 'repeat')); }
   return fogPat.get(lv);
 }
-function drawFog(p) { // 窓の上に くもり（低い解像度の画面に・ドットの網の目＋うすい色・下ほど こい・ガラスに水のつぶ）
+// 12/10 しょーくん「最初バグったのかと思った」→ くもりの間も ガラスが動く：水のすじが ゆっくり流れる（つやの光と かげの2ドット・古い所ほど うすい）。
+//   すじの数は 進み具合で ふえる（少しずつ晴れていく感じ）。うしろの絵はうつさない（開いてすぐは窓がまだ暗く、すじが ひびに見えた）
+function drawRivulets(p, t, prog) {
+  const { x0, y0, w, h } = L.win, R = makeRng('rivulet', w, h), N = 3 + Math.round(w / 26), on = 2 + Math.round(Math.min(1, prog) * (N - 2));
+  for (let i = 0; i < N; i++) {
+    const x = x0 + 2 + Math.floor(R.next() * (w - 5)), sp = 0.07 + R.next() * 0.09, off = R.next() * 3, len = h * (0.35 + R.next() * 0.4), seg = R.int(0, 1e6);
+    if (i >= on) continue;
+    const head = ((t * sp + off) % 1.6) * h; // 0〜1.6 の間で1回り（1をこえたら窓の下・すこし休む）
+    const top = Math.max(0, head - len), bot = Math.min(h - 1, head);
+    let xx = x;
+    for (let y = Math.floor(top / 3) * 3; y <= bot; y += 3) { // 6ドットごとに少し横へ（まっすぐすぎない）
+      const k = ((seg + Math.floor(y / 6) * 7919) >>> 0) % 7, dx = k === 0 ? -1 : k === 1 ? 1 : 0;
+      xx = Math.max(x0 + 1, Math.min(x0 + w - 3, x + dx));
+      const a = Math.max(top, y), b = Math.min(bot + 1, y + 3), f = 0.25 + 0.65 * ((a - top) / Math.max(1, bot - top)); // 先ほど こい
+      if (b <= a) continue;
+      p.globalAlpha = f; p.fillStyle = '#e8f0f8'; p.fillRect(xx, y0 + a, 1, b - a);
+      p.globalAlpha = f * 0.7; p.fillStyle = '#7a8796'; p.fillRect(xx + 1, y0 + a, 1, b - a);
+    }
+    p.globalAlpha = 1;
+    if (head < h - 2) { p.fillStyle = '#6f7c8c'; p.fillRect(xx, y0 + Math.floor(head), 2, 2); p.fillStyle = '#f4f8fc'; p.fillRect(xx, y0 + Math.floor(head), 1, 1); } // 先の しずく
+  }
+}
+function drawFog(p, t = 0, prog = 1) { // 窓の上に くもり（低い解像度の画面に・ドットの網の目＋うすい色・下ほど こい・ガラスに水のつぶ）
   const { x0, y0, w, h } = L.win, lv = Math.round(fog * 10), band = Math.round(h * 0.45);
   p.globalAlpha = fog * 0.45; p.fillStyle = '#8e9aa8'; p.fillRect(x0, y0, w, h); p.globalAlpha = 1;
   if (lv > 0) { p.fillStyle = fogPattern(p, lv); p.fillRect(x0, y0, w, h - band); p.fillStyle = fogPattern(p, Math.min(14, lv + 2)); p.fillRect(x0, y0 + h - band, w, band); }
@@ -221,7 +245,13 @@ function drawFog(p) { // 窓の上に くもり（低い解像度の画面に・
     }
     p.globalAlpha = 1;
   }
+  if (fog > 0.6) drawRivulets(p, t, prog);
 }
+// 進み具合（数字は出さない・AIの光の板の線に）：まとめた歩は1歩の約3.4倍の重さ（12/10 はかった）
+const jobWork = (j) => (j ? Math.max(0, j.coarse) * 3.4 + Math.max(0, j.exact) : 0);
+let jobAt = 0, jobWork0 = 1;
+const jobProg = () => (job ? Math.max(0, Math.min(1, 1 - jobWork(job) / jobWork0)) : 1);
+const WAIT_TALK = 1200, WAIT_SAY = ['るすの あいだの 星を すすめてるよ', 'ちょっと まってね']; // くもってから少したっても進めている時だけ（短い留守では出さない）
 function catchUp(budget) { // 1こまの中で budget ms まで進める。終わったら くもりが晴れるのを待つ
   const t0 = performance.now();
   while (job && performance.now() - t0 < budget) if (advance(s, job, 6)) job = null;
@@ -229,6 +259,7 @@ function catchUp(budget) { // 1こまの中で budget ms まで進める。終�
 }
 function settled(now) { // 窓が今の星になった（地形の作りなおしも）→ おかえり
   settleAt = 0;
+  if (holo.waiting) holo.hide(); // 待っての板は、晴れたら おかえりに入れかわる
   if (!welcomeFrom) return;
   const w = welcomeFrom, vv = view(s); welcomeFrom = null;
   if (w.away >= 5 * 60e3 && ((mode === 'window' && s.planet) || (vv.cycle || 0) > (w.snap.cycle || 0))) ai.welcome(w.snap, vv, w.away);
@@ -426,6 +457,7 @@ function frame(now) {
   const catching = frozen || fastLeft > 0; // 進めおわった直後の こまも 演出しない（ほろびた系統を「最後の1体」にしない・足場を出さない）
   if (!frozen && fastLeft > 0) fastLeft--;
   fog = job || settleAt ? Math.min(1, fog + dt / FOG_IN) : Math.max(0, fog - dt / FOG_OUT);
+  if ((job || settleAt) && fog >= 1 && (holo.waiting || (job && now - jobAt > WAIT_TALK && !holo.busy))) holo.wait(WAIT_SAY, jobProg()); // 12/10：長い留守は「まってね」と進み具合の光の線
   if (settleAt && !job && (performance.now() - settleAt > SETTLE_MAX || (!windowSettling() && fog >= 1 && fastLeft === 0))) settled(now);
   while (acc >= 1 && n < 50) { step(s); acc -= 1; n++; }
   for (const p of parts) p.t += dt * 1.8;
@@ -450,7 +482,7 @@ function frame(now) {
   if (roomStage) roomStage--;
   const p = pix.ctx;
   p.drawImage(back.c, 0, 0); tintRoom(p, L.W, L.H, RL); p.drawImage(scene.c, L.win.x0, L.win.y0);
-  if (fog > 0.01) drawFog(p); // ガラスのくもり（窓わくの下）
+  if (fog > 0.01) drawFog(p, t, job ? jobProg() : 1); // ガラスのくもり（窓わくの下）
   p.drawImage(litFront.c, 0, 0);
   if (RL.lamp > 0.01) { p.globalAlpha = RL.lamp; p.drawImage(lamp.c, 0, 0); p.globalAlpha = 1; }
   winShift = inSpace ? [0, 0] : [info.shake || 0, info.lift || 0];
@@ -495,6 +527,7 @@ function resume() {
   const away = Date.now() - last;
   if (away > 1500) {
     const snap = snapOf(view(s)); job = beginCatchUp(s, away, 1000); if (!jobTicksLeft(job)) job = null;
+    jobAt = performance.now(); jobWork0 = Math.max(1, jobWork(job));
     if (job || away >= 5 * 60e3) welcomeFrom = { snap, away };
     if (job) catchUp(JOB_FIRST);
     if (!job) { settleAt = 0; settled(performance.now()); } // 短い留守は その場で（くもらない）
@@ -518,7 +551,7 @@ const debugApi = {
     dbg.scene = true;
     s = next; mode = sc.mode; revealed = sc.revealed ?? true; revealAt = 0; job = null; settleAt = 0; fog = 0; fastLeft = 0; welcomeFrom = null; formAt = 0; sp = null; tiltShown = null;
     firstPick = s.firstPick || null; seenHistory = histMark(s.history); parts.length = 0;
-    debugTime = sc.time; debugSeason = sc.season; debugYear = sc.year; setLifeDebug(sc.life, sc); setContractDebug(sc); sky.set(!!sc.sky, sc.sky ? Infinity : 0); // 場面の tilt・ecc・peri・lat（しくみの値がまだ無い所の確かめ用）
+    debugTime = sc.time; debugSeason = sc.season; debugYear = sc.year; setLifeDebug(sc.life, sc); setContractDebug(sc); menu.set(sc.menu || (sc.sky ? 'atmos' : null), Infinity); // 場面の tilt・ecc・peri・lat（しくみの値がまだ無い所の確かめ用）
     for (const k of Object.keys(pressed)) delete pressed[k]; for (const k of Object.keys(hits)) hits[k] = []; // 前の場面の手ごたえを消す（12/9 夕：上の行のコメントの中に入っていて動いていなかった）
     if (sc.wx) pressed[sc.wx] = Date.now() - 1500;
     last = Date.now() - (sc.away || 0); prev = performance.now();

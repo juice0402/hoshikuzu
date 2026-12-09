@@ -88,6 +88,7 @@ export function crisisLines(ev) {
   }
 }
 export const DUST_SAY = ['また 星を つくろう'];
+export const WISE_SAY = 'かしこそうな 命が でてきたね'; // ルール版12：町の前の 文明（知恵）が出た時
 // ルール版11（12/10）：窓で見える変化のことば（しくみの できごとの tags.watch＝窓に出ている系統・町・草木の物だけ）
 //   ことばと窓の絵が合っているか：tests/v11-view.test.mjs（見た目の変わり方ごとに、絵のどこが変わったかを数えて確かめる）
 export const ADAPT_SAY = {
@@ -177,7 +178,7 @@ export function timeline(v, max = 16) {
   return out.map(({ cycle, ...x }) => x);
 }
 // 窓の字：フォントにある漢字だけの文か（tools/font_subset.py の KANJI・SHARE ＋ INFO・TALK。テストで同じか確かめる）
-export const FONT_BASE = '集引寄降岩氷石温冷雨宇宙星屑写送彗衝突火山力生強育繁探求' + '万下億冷原命地多寄寒島年待族晶械森機殻水海消湿満溶漠生町砂種空素結草荒菌跡遺酸野浮月雲前大巨谷光湖毒色絶滅広';
+export const FONT_BASE = '集引寄降岩氷石温冷雨宇宙星屑写送彗衝突火山力生強育繁探求大気命文明' + '万下億冷原命地多寄寒島年待族晶械森機殻水海消湿満溶漠生町砂種空素結草荒菌跡遺酸野浮月雲前大巨谷光湖毒色絶滅広';
 const FONT = new Set(FONT_BASE + INFO_KANJI + TALK_KANJI);
 const KANA_OK = /[\u3041-\u3096\u30A1-\u30FAー、。・「」！？ ]/; // tools/font_subset.py の KANA と半角の空白
 export const fontOK = (s) => { for (const ch of s) if (!KANA_OK.test(ch) && !FONT.has(ch)) return false; return true; }; // フォントにある字だけ（数字・全角のかっこ・：も だめ）
@@ -195,7 +196,7 @@ export function makeAssistant(holo, clock = () => performance.now()) {
     tick(v, quiet = false, inWindow = true) {
       const now = clock(), e = eraOf(v), H = v.history || [], cy = v.cycle || 0, wr = !!v.wreck;
       const E = v.events || [];
-      if (!seen || quiet) { seen = histMark(H); seenEv = histMark(E); era = toldEra = e; cycle = cy; wreck = wr; later = []; return; } // 開いた時・早回しの間は話さない（あとで おかえり）
+      if (!seen || quiet) { if (v.wise) said.set(`wise:${cy}`, now); seen = histMark(H); seenEv = histMark(E); era = toldEra = e; cycle = cy; wreck = wr; later = []; return; } // 開いた時・早回しの間は話さない（あとで おかえり）
       if (cy !== cycle || v.planet?.shatter || wr || !inWindow) era = toldEra = e; // くだける・生まれかわり・宇宙にいる間は、時代のかわり目は言わない（12/10：宇宙で「命が うまれたよ」と言っていた）
       if (wr && !wreck && say('', DUST_SAY, now)) lastTalk = now; // 星屑にもどった
       cycle = cy; wreck = wr;
@@ -207,6 +208,8 @@ export function makeAssistant(holo, clock = () => performance.now()) {
         const line = eraLine(toldEra, era);
         if (!line) toldEra = era; else if (now - lastTalk > 2500 && say('', [line], now)) { lastEra = now; toldEra = era; }
       }
+      // ルール版12：町の前に かしこい命が出た（下の壁に 文明＝知恵 が出る時）。1つの星の回に1回・時代のことばと20秒あける
+      if (v.wise && e === 'life' && inWindow && !said.has(`wise:${cy}`) && now - lastEra > ERA_GAP && now - lastTalk > 2500 && say('', [WISE_SAY], now)) { said.set(`wise:${cy}`, now); lastEra = now; }
       const fresh = freshSince(H, seen); seen = histMark(H);
       const freshE = freshSince(E, seenEv); seenEv = histMark(E);
       const small = freshE.filter((ev) => !ev.major && ev.cause); // 押した操作がきっかけの 小さなできごと（つながりの話だけに使う）
