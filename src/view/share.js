@@ -45,7 +45,7 @@ export function shareFacts(v, seed) {
   if (back) out.push('前の星から つづく命'); // 生まれかわった星に、前の星の命がもどってきた（ルール版9）
   else if (v.lineages.length) out.push(`${v.lineages.length}の種族`);
   else out.push(v.extinctCount ? '命が消えた星' : '命を待つ星');
-  if (cy > 0) out.splice(1, 0, REBORN(cy)); // 生まれかわった回は数字なしで
+  if (cy > 0) { const bl = back ? out.pop() : null; return [out[0], REBORN(cy), ...(bl ? [bl] : []), ...out.slice(1)].slice(0, 4); } // 生まれかわった回は数字なしで・前の星からの血すじは消さない
   return out.slice(0, 4);
 }
 // 生まれかわり（12/9 夜・ルール版9 の2回め）：回は数字で言わない・前の星からつづく血すじ（系統の back＝もどった回・なければ この回の return のできごと）

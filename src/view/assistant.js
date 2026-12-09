@@ -9,8 +9,9 @@
 //   漢字はフォントにある物だけ（TALK_KANJI＝tools/font_subset.py の TALK・ほかは KANJI・SHARE・INFO）
 import { eventIcon } from './ui.js';
 import { causeOf, eraOf } from './land/life.js';
+import { INFO_KANJI } from './creature-info.js';
 
-export const TALK_KANJI = '時季節新育繁探求';
+export const TALK_KANJI = '時季節新育繁探求子';
 export const ACTN = { nurture: '育む', spread: '広げる', wisdom: '知恵', prosper: '繁栄', explore: '探求', warm: '温める', cool: '冷やす', rain: '雨', mutate: 'ゆらぎ' };
 export const TALK_GAP = 90e3, SAME_GAP = 300e3, ERA_GAP = 20e3, TALK_MS = 7000; // つながりは90秒に1回まで・同じ話は5分あける
 
@@ -90,6 +91,8 @@ const TL = {
   crisis: (g) => (g.stage === 'peak' ? null : { sun: 'たいようが あれはじめた', asteroid: '空に 星が ちかづいてきた', core: '星の なかの 力が よわった', hot: '星が 暑く なりはじめた', ice: '星が 寒く なりはじめた' }[g.kind] || 'あぶない ときが きた'),
   avert: () => '町の 知恵で ふせいだ', collapse: () => '星が くだけた', reborn: () => 'あたらしい 星が うまれた',
   return: () => '前の星の 子が かえってきた', rediscover: (g) => (g.old != null ? '前の星の 知恵が よみがえった' : null),
+  era: () => null, // 時代のかわり目は、はじめての命・町の行と同じなので出さない
+  cycle: (g) => `むかしの星：${[g.land ? '命が 陸へ' : '', g.civ ? '町が できた' : '', g.avert ? 'あぶない ときを のりこえた' : '', g.collapse ? 'くだけた' : ''].filter(Boolean).join('・') || '命の 星だった'}`, // 古い回のまとめ（しくみの milestones）
 };
 // 物語のように：はじめての○○（種類ごとの最初）と、さいきんのできごと。同じ種類は2回まで（あらそい・いなくなった命などがならばない）
 const TLI = { war: 'impact', contact: 'house', speciation: 'sprout', rebirth: 'planet', reborn: 'planet', land: 'sprout', avert: 'wisdom', collapse: 'crack', return: 'sprout', rediscover: 'ruin' };
@@ -97,21 +100,29 @@ const CRI = { sun: 'warm', hot: 'warm', ice: 'cool', asteroid: 'impact', core: '
 const KEY = new Set(['crisis', 'avert', 'collapse', 'reborn', 'return']); // 星の回の区切りになる大事なできごと（いつも入れる）
 //   星の回（生まれかわり）の間に区切り（{ sep: true }＝線と小さな星の絵・数字なし）。しくみの milestones があればそれを、なければ history を使う
 export function timeline(v, max = 16) {
-  const src = Array.isArray(v.milestones) && v.milestones.length ? v.milestones : v.history || [];
-  const all = src.filter((e) => TL[e.type] && TL[e.type](e.tags || {})), now = v.tick ?? 0, t0 = all.length ? all[0].t : now, span = Math.max(1, now - t0);
-  const firsts = new Map(), recent = new Set(all.slice(-5));
-  let cy = 0; const cyOf = new Map();
-  for (const e of all) { if (e.type === 'reborn') cy++; cyOf.set(e, cy); const k = `${cy}:${e.type}`; if (!firsts.has(k)) firsts.set(k, e); } // 種類ごとの最初は、星の回ごとに
-  const first = new Set(firsts.values()), cnt = {};
-  const H = all.filter((e) => KEY.has(e.type) || ((first.has(e) || recent.has(e)) && (cnt[`${cyOf.get(e)}:${e.type}`] = (cnt[`${cyOf.get(e)}:${e.type}`] || 0) + 1) <= 2));
-  let out = [];
+  const ms = Array.isArray(v.milestones) && v.milestones.length ? v.milestones : null, cur = v.cycle || 0;
+  let src;
+  if (ms) src = ms.map((m) => ({ type: m.type, t: m.tick ?? m.t ?? 0, cycle: m.cycle ?? 0, tags: m.tags || {}, text: m.text }));
+  else { // 前の版：history から（回は「生まれかわった」のできごとで数える）
+    const H = v.history || [], nR = H.filter((e) => e.type === 'reborn').length; let cy = cur - nR;
+    src = H.map((e) => { if (e.type === 'reborn') cy++; return { type: e.type, t: e.t, cycle: cy, tags: e.tags || {} }; });
+  }
+  const lineOf = (e) => { const f = TL[e.type], s = f ? f(e.tags) : e.text && fontOK(e.text) ? e.text : null; return s ? s + (e.tags.more ? '（なんども）' : '') : null; };
+  const all = src.filter((e) => lineOf(e)), now = v.tick ?? 0, here = all.filter((e) => e.cycle === cur), t0 = here.length ? here[0].t : now, span = Math.max(1, now - t0);
+  let H = all;
+  if (!ms) { // history はできごとが多いので、回ごとの種類の最初・さいきん・大事な物だけ
+    const firsts = new Set(), seen = new Set(), recent = new Set(all.slice(-5)), cnt = {};
+    for (const e of all) { const k = `${e.cycle}:${e.type}`; if (!seen.has(k)) { seen.add(k); firsts.add(e); } }
+    H = all.filter((e) => KEY.has(e.type) || ((firsts.has(e) || recent.has(e)) && (cnt[`${e.cycle}:${e.type}`] = (cnt[`${e.cycle}:${e.type}`] || 0) + 1) <= 2));
+  }
+  let out = [], civ = new Set();
   for (const e of H) {
-    const text = TL[e.type](e.tags || {}), age = (now - e.t) / span, when = age > 0.6 ? 'むかし' : age > 0.2 ? 'すこしまえ' : 'さいきん';
-    if (e.type === 'reborn' && out.length) out.push({ sep: true, icon: 'star', text: '', when: '' }); // 星の回の区切り
+    const text = lineOf(e), age = (now - e.t) / span, when = e.cycle < cur ? 'まえの星' : age > 0.6 ? 'むかし' : age > 0.2 ? 'すこしまえ' : 'さいきん';
     const last = out[out.length - 1];
-    if (last && !last.sep && last.text === text) { last.when = when; continue; } // 同じできごとがつづく時は1行に
-    if (e.type === 'civ' && !out.some((x) => x.type === 'civ' && cyOf.get(x.e) === cyOf.get(e))) out.push({ type: 'civ', e, icon: eventIcon(e) || 'house', text: 'はじめての 町が できた', when });
-    else out.push({ type: e.type, e, icon: e.type === 'crisis' ? CRI[e.tags?.kind] || 'impact' : eventIcon(e) || TLI[e.type] || 'planet', text, when });
+    if (last && last.cycle !== e.cycle) out.push({ sep: true, icon: 'star', text: '', when: '' }); // 星の回の区切り（線と小さな星）
+    else if (last && !last.sep && last.text === text) { last.when = when; continue; } // 同じできごとがつづく時は1行に
+    const firstCiv = e.type === 'civ' && !civ.has(e.cycle); if (firstCiv) civ.add(e.cycle);
+    out.push({ type: e.type, cycle: e.cycle, icon: e.type === 'crisis' ? CRI[e.tags.kind] || 'impact' : eventIcon(e) || TLI[e.type] || 'planet', text: firstCiv ? 'はじめての 町が できた' : text, when });
   }
   while (out.length > max) { // 多い時は、いちばん行の多い星の回の、古い ふつうの できごとから はぶく（区切り・大事なできごと・いちばん最初は残す）
     let c = 0; const by = new Map();
@@ -119,9 +130,13 @@ export function timeline(v, max = 16) {
     let best = null; for (const l of by.values()) if (!best || l.length > best.length) best = l;
     if (!best) break; out.splice(best[0], 1);
   }
-  out = out.filter((x, i) => !(x.sep && (i === 0 || out[i - 1]?.sep)));
-  return out.map(({ e, ...x }) => x);
+  out = out.filter((x, i) => !(x.sep && (i === 0 || out[i - 1]?.sep || i === out.length - 1)));
+  return out.map(({ cycle, ...x }) => x);
 }
+// 窓の字：フォントにある漢字だけの文か（tools/font_subset.py の KANJI・SHARE ＋ INFO・TALK。テストで同じか確かめる）
+export const FONT_BASE = '集引寄降岩氷石温冷雨宇宙星屑写送彗衝突火山力生強育繁探求' + '万下億冷原命地多寄寒島年待族晶械森機殻水海消湿満溶漠生町砂種空素結草荒菌跡遺酸野浮月雲前大巨谷光湖毒色絶滅広';
+const FONT = new Set(FONT_BASE + INFO_KANJI + TALK_KANJI);
+export const fontOK = (s) => { for (const ch of s) if (/[一-鿿]/.test(ch) && !FONT.has(ch)) return false; return !/[0-9０-９]/.test(s); };
 
 // 話す役（main.js から毎こま tick）：holo は holo.js の makeHolo（talk・timeline・busy）
 //   inWindow：部屋から窓を見ているか（宇宙では「ここを はなれるよ」「また 星を つくろう」だけ・もどりの話は降りてから）

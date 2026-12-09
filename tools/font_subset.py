@@ -20,7 +20,7 @@ SHARE = '万下億冷原命地多寄寒島年待族晶械森機殻水海消湿�
 INFO = '寒陸暑浅海水深底空飛結晶森巨谷浮岩島光湖栄養作枯物食土生肉草町知恵毒目立色身守似殻角所好気温強群速動'
 
 # コロニーのAI（src/view/assistant.js の TALK_KANJI と同じ・12/9 夜）
-TALK = '時季節新育繁探求'
+TALK = '時季節新育繁探求子'
 
 def main(pkg, out, extra=''):
     need = {ord(c) for c in KANA + KANJI + SHARE + INFO + TALK + extra}
