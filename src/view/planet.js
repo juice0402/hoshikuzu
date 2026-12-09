@@ -227,8 +227,22 @@ export function drawPlanet(buf, pv, art, cx, cy, R, t, L, opts = {}) {
 }
 
 // 小さな球（月・星屑のかたまり）：色の関数 col(u, v) と、L の光で段に塗る
+// 色の関数の色は、関数と大きさ r ごとにとっておく（12/9：月の模様〈なめらかな乱数〉を毎こま全部のドットで計算して重かった。色は同じ）
+const ballCols = new WeakMap();
+function ballColors(col, r) {
+  let m = ballCols.get(col);
+  if (!m) { m = new Map(); ballCols.set(col, m); }
+  let a = m.get(r);
+  if (!a) {
+    const S = 2 * r + 1; a = new Array(S * S);
+    for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) { const nx = x / (r + 0.5), ny = y / (r + 0.5); if (nx * nx + ny * ny <= 1) a[(y + r) * S + x + r] = col(nx, ny); }
+    if (m.size > 24) m.clear();
+    m.set(r, a);
+  }
+  return a;
+}
 export function drawBall(buf, cx, cy, r, L, col, emit = 0) {
-  const d = buf.d, W = buf.W, H = buf.H;
+  const d = buf.d, W = buf.W, H = buf.H, fn = typeof col === "function", cs = fn ? ballColors(col, r) : null, S = 2 * r + 1;
   for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) {
     const nx = x / (r + 0.5), ny = y / (r + 0.5), dd = nx * nx + ny * ny;
     if (dd > 1) continue;
@@ -236,7 +250,7 @@ export function drawBall(buf, cx, cy, r, L, col, emit = 0) {
     if (X < 0 || Y < 0 || X >= W || Y >= H) continue;
     const nz = Math.sqrt(1 - dd), q = nx * L[0] + ny * L[1] + nz * L[2] + dither(X, Y) * 0.22;
     const f = q < -0.05 ? 0.16 : q < 0.25 ? 0.45 : q < 0.6 ? 0.78 : 1.05;
-    const c = typeof col === "function" ? col(nx, ny) : col, e = emit;
+    const c = fn ? cs[(y + r) * S + x + r] : col, e = emit;
     const o = (Y * W + X) * 4;
     d[o] = c[0] * f + e * 255; d[o + 1] = c[1] * f + e * 190; d[o + 2] = c[2] * f * (f < 0.2 ? 1.4 : 1) + e * 120; d[o + 3] = 255;
   }
