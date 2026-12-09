@@ -199,7 +199,7 @@
      名前と生態の箇条書き（数字なし・1行ずつ。長い行は字を小さく）。板の上は窓に少しかかる（手前に出している感じ）・
      はばは長い名前が入るくらい（右のはしまでは行かない・右下のボタンにはかかってよい。さわれるのはボタン）。ぼかし（backdrop-filter）は使わない。--win-b＝窓の下のはし（main.js） */
   #holo { position: fixed; left: 10px; width: min(300px, calc(100vw - 20px)); top: calc(var(--win-b, 70vh) - 46px); bottom: calc(var(--dock-b) - 12px);
-    display: flex; flex-direction: column; align-items: stretch;
+    display: flex; flex-direction: column; align-items: stretch; justify-content: flex-end; /* 12/10：中が高い時は 上（窓の方）へのびる（下のボタンにかからない） */
     pointer-events: none; color: #dcfbff; font: normal 14px/1.6 'Stick Hoshi', 'Hiragino Sans', system-ui, sans-serif; font-synthesis: none; letter-spacing: .05em;
     opacity: 0; transform-origin: 50% 100%; transform: scaleY(.03); transition: opacity .25s linear, transform .3s cubic-bezier(.6, 0, .9, .4); }
   #holo.on { opacity: 1; transform: none; transition: opacity .1s linear, transform .5s cubic-bezier(.16, 1, .3, 1); animation: holoFlick .7s steps(1) both; }
@@ -224,7 +224,7 @@
   #holo .base { flex: none; align-self: center; width: 36px; height: 3px; background: #c6f9ff; box-shadow: 0 0 8px #7fe9ff, 0 0 2px #fff; }
   /* 12/9 夜：コロニーのAI（同じ光の板で短く話す・箇条書きの点なし・見出しがない時は出さない）と年表（投影機をタップ・スクロールできる） */
   #holo.talk .hn:empty { display: none; }
-  #holo.talk .hl li { padding-left: 0; }
+  #holo.talk .hl li { padding-left: 0; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; font-size: 16px; line-height: 1.45; margin-top: 3px; } /* 12/10 しょーくん「この説明文、めっちゃ小さい」：AIのことばは 字を小さくせず 空白のところで折り返す */
   #holo.talk .hl li::before, #holo.log .hl li::before { content: none; }
   #holo .hl li.bar { height: 3px; margin: 8px 0 2px; background: rgba(198, 249, 255, .16); } /* 12/10：留守を進めている間の 進み具合の光の線（数字なし） */
   #holo .hl li.bar i { display: block; height: 100%; width: calc(var(--p, 0) * 100%); background: #c6f9ff; box-shadow: 0 0 6px #7fe9ff; transition: width .25s linear; }
