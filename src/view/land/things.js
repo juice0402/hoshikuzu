@@ -306,9 +306,10 @@ export const focus = { lid: null, wid: null };
 export function pickCreature(x, y) {
   let best = null, bd = Infinity;
   for (const s of hits) {
-    const n = s.img.pixels.length, pad = Math.max(4, n * 0.35), cx = s.sx + n / 2, cy = s.top + n / 2;
-    if (x < s.sx - pad || x > s.sx + n + pad || y < s.top - pad || y > s.top + n + pad) continue;
-    const dd = Math.hypot(x - cx, y - cy) / (n + 8); // 小さい物も えらびやすく
+    const k = inkBox(s.img, s.flip), x0 = s.sx + k.l, x1 = s.sx + k.r + 1, y0 = s.top + k.t, y1 = s.top + k.b + 1; // 絵のある所（四角の上は4〜6割が空・12/9）
+    const sz = Math.max(x1 - x0, y1 - y0), pad = Math.max(4, sz * 0.35), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    if (x < x0 - pad || x > x1 + pad || y < y0 - pad || y > y1 + pad) continue;
+    const dd = Math.hypot(x - cx, y - cy) / (sz + 8); // 小さい物も えらびやすく
     if (dd < bd) { bd = dd; best = s; }
   }
   return best && { lid: best.lid, wid: best.wid };
@@ -319,7 +320,7 @@ function markFocus(b, t) {
   if (!s) return;
   focus.wid = s.wid;
   if ((t * 2.2) % 1 > 0.78) return; // ゆっくり点めつ
-  const n = s.img.pixels.length, x0 = s.sx - 2, y0 = s.top - 2, x1 = s.sx + n + 1, y1 = s.top + n + 1, k = Math.max(2, Math.round(n / 5));
+  const q = inkBox(s.img, s.flip), x0 = s.sx + q.l - 2, y0 = s.top + q.t - 2, x1 = s.sx + q.r + 2, y1 = s.top + q.b + 2, k = Math.max(2, Math.round(Math.max(x1 - x0, y1 - y0) / 5)); // 絵のある所のまわりに（12/9 まえは四角のまわりで、上のかぎが空に浮いていた）
   const dot = (X, Y) => { if (X < 0 || Y < 0 || X >= b.W || Y >= b.H) return; const o = (Y * b.W + X) * 4; b.d[o] = 150; b.d[o + 1] = 244; b.d[o + 2] = 255; };
   for (let i = 0; i < k; i++) { dot(x0 + i, y0); dot(x0, y0 + i); dot(x1 - i, y0); dot(x1, y0 + i); dot(x0 + i, y1); dot(x0, y1 - i); dot(x1 - i, y1); dot(x1, y1 - i); }
 }
@@ -416,9 +417,9 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
     if (s.scaf != null) drawScaffold(b, s, x, L); // 新しい発明の足場（events.js）
     if (s.kind === 'bd' && !s.ruin) {
       const k = inkBox(s.img, s.flip), kw = k.r - k.l + 1, kh = k.b - k.t + 1; // 絵のある所（テントは 64 の四角の下のほうだけ・12/9 光が上の空に浮いていた）
-      if (info.wantTowns) (info.towns ||= []).push({ x: x + k.l, top: s.top + k.t, w: kw, h: kh, cid: s.cid }); // 窓の町（押した手ごたえ・しるし＝touch.js・ある時だけ）
+      if (info.wantTowns) (info.towns ||= []).push({ x: x + k.l, top: s.top + k.t, w: kw, h: kh, n: s.img.pixels.length, cid: s.cid }); // n＝四角の大きさ（光の大きさは まえのまま） // 窓の町（押した手ごたえ・しるし＝touch.js・ある時だけ）
       const col = s.scaf != null ? causeColor(v, 'tech', s.cid) : s.key && s.key.startsWith('tent:') ? causeColor(v, 'civ', s.cid) : null; // きっかけの光（あの時の操作の色）
-      if (col && info.lights.length < 60) info.lights.push([x + k.l + (kw >> 1), s.top + k.t + Math.round(kh * 0.25), `${col[0]},${col[1]},${col[2]}`, Math.max(4, s.img.pixels.length * 0.35), 0.45 + 0.15 * Math.sin(t * 3)]);
+      if (col && info.lights.length < 76) info.lights.push([x + k.l + (kw >> 1), s.top + k.t + Math.round(kh * 0.25), `${col[0]},${col[1]},${col[2]}`, Math.max(4, s.img.pixels.length * 0.35), 0.45 + 0.15 * Math.sin(t * 3), 1]);
     }
     s.sx = x;
     if (s.lid && (s.fade ?? 1) > 0.5) hits.push(s);

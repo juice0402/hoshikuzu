@@ -7,6 +7,7 @@ import { K } from './terrain.js';
 import { makeNoise2 } from './noise.js';
 import { mix } from '../pixels.js';
 import { dither } from '../planet.js';
+import { liteLights } from './glow.js';
 
 const cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const hash = (i, s) => { const h = Math.sin(i * 12.9898 + s * 78.233) * 43758.5453; return h - Math.floor(h); };
@@ -91,7 +92,7 @@ export function drawSeaGlow(ctx, info) {
     ctx.fillStyle = top; ctx.fillRect(0, 0, W, H * 0.12);
     ctx.restore();
   }
-  for (const [x, y, c, r, a] of info.lite ? info.lights.slice(0, 12) : info.lights) {
+  for (const [x, y, c, r, a] of info.lite ? liteLights(info.lights) : info.lights) {
     const gr = ctx.createRadialGradient(x + 0.5, y + 0.5, 0, x + 0.5, y + 0.5, r * 2); gr.addColorStop(0, `rgba(${c},${a})`); gr.addColorStop(1, `rgba(${c},0)`);
     ctx.fillStyle = gr; ctx.fillRect(x - r * 2, y - r * 2, r * 4, r * 4);
   }

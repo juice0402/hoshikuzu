@@ -71,7 +71,7 @@ export function drawCrisisGlow(ctx, info) {
   if (info.avert > 0) { // 防いだ：空がすっと明るく・町の上に知恵の色
     const a = info.avert, c = ACT_COL.wisdom.join(',');
     const gr = ctx.createLinearGradient(0, 0, 0, HZ); gr.addColorStop(0, `rgba(230,240,255,${0.18 * a})`); gr.addColorStop(1, 'rgba(230,240,255,0)'); ctx.fillStyle = gr; ctx.fillRect(0, 0, W, HZ);
-    for (const s of (info.towns || []).slice(0, 6)) g(s.x + s.w / 2, s.top - 4, Math.max(6, s.w * 0.7), c, 0.45 * a);
+    for (const s of (info.towns || []).slice(0, 6)) g(s.x + s.w / 2, s.top - 4, Math.max(6, (s.n ?? s.w) * 0.7), c, 0.45 * a); // 光の大きさは四角から（町の場所は絵のある所・things.js の inkBox）
   }
   if (info.shatter > 0) { const gr = ctx.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, `rgba(255,80,40,${0.22 * info.shatter})`); gr.addColorStop(1, `rgba(255,120,40,${0.1 * info.shatter})`); ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H); }
 }

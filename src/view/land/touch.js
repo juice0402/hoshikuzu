@@ -9,6 +9,8 @@ import { K } from './terrain.js';
 export const ACT_COL = { nurture: [150, 255, 170], spread: [255, 238, 160], wisdom: [196, 214, 255], prosper: [255, 204, 120], explore: [140, 232, 255], warm: [255, 176, 96], cool: [186, 224, 255], rain: [146, 196, 255], mutate: [214, 156, 255] };
 export const TOUCH_SEC = { nurture: 5, spread: 5, wisdom: 5, prosper: 6, explore: 4.5 };
 const TOUCH_ACTS = Object.keys(TOUCH_SEC);
+// 押したことの光（手ごたえ・しるし・きっかけ）は、ほかの光（上限 50〜60）より多く入れられる（12/9：夜の町の多い星で、しるしの光が入らなかった）
+export const LIGHTS = 76;
 // 手ごたえの出ている操作があるか（毎こま 配列を作らない）
 export function touchActive(fx, now) { if (!fx) return false; for (const k of TOUCH_ACTS) if (fx[k] && now - fx[k] < TOUCH_SEC[k] * 1000) return true; return false; }
 const hash = (i, s) => { const h = Math.sin(i * 12.9898 + s * 78.233) * 43758.5453; return h - Math.floor(h); };
@@ -28,13 +30,13 @@ export function causeColor(v, type, target) {
   return cache.map.get(k);
 }
 
-// 押した時の手ごたえ（ドットと光）。fx＝押した時刻（ms）・now（ms）・towns＝窓の町（things.js が info.towns に入れる・{ x, top, w, h }＝絵のある所）
+// 押した時の手ごたえ（ドットと光）。fx＝押した時刻（ms）・now（ms）・towns＝窓の町（things.js が info.towns に入れる・{ x, top, w, h }＝絵のある所・n＝四角の大きさ）
 export function drawTouch(b, vm, info, fx, v, now) {
   if (!touchActive(fx, now)) return; // 手ごたえの出ている操作がなければ何もしない
   const { W, H, HZ, L, t } = info, d = b.d, towns = info.towns || [], lite = info.lite;
   const lit = (c, a = 1) => c.map((q, j) => Math.min(255, q * (0.55 + 0.45 * Math.max(L.day, 0.4)) * a + (1 - a) * 0));
   const put = (x, y, c, a) => { x |= 0; y |= 0; if (x < 0 || y < 0 || x >= W || y >= H) return; const o = (y * W + x) * 4; for (let q = 0; q < 3; q++) d[o + q] += (c[q] - d[o + q]) * a; };
-  const light = (x, y, c, r, a) => { if (info.lights.length < 60) info.lights.push([Math.round(x), Math.round(y), rgb(c), r, a]); };
+  const light = (x, y, c, r, a) => { if (info.lights.length < LIGHTS) info.lights.push([Math.round(x), Math.round(y), rgb(c), r, a, 1]); }; // 6つめの 1＝押したことの光（軽い時も残す・glow.js の liteLights）
   for (const act of TOUCH_ACTS) {
     const t0 = fx?.[act];
     if (!t0) continue;
@@ -60,7 +62,7 @@ export function drawTouch(b, vm, info, fx, v, now) {
     }
     if (act === 'prosper') towns.slice(0, 6).forEach((s, i) => { // 町の灯りと、人の出入り
       const h = s.h ?? s.w; // 絵のある所の高さ（things.js の inkBox）
-      light(s.x + s.w / 2, s.top + h * 0.6, c, Math.max(3, s.w * 0.4), 0.4 * k);
+      light(s.x + s.w / 2, s.top + h * 0.6, c, Math.max(3, (s.n ?? s.w) * 0.4), 0.4 * k);
       for (let j = 0; j < 3; j++) { const ph = (age * (0.25 + 0.1 * j) + hash(i, j)) % 1, x = s.x + s.w * (0.1 + 0.8 * (j % 2 ? ph : 1 - ph)), y = s.top + h - 1; put(x, y, lit([60, 52, 48]), 0.9 * k); put(x, y - 1, lit(c), 0.7 * k); }
     });
     if (act === 'explore') { // 光の線が、町（なければ窓のまんなか）から窓の外の空へ
@@ -75,7 +77,7 @@ export function drawMarks(b, vm, info, v) {
   const marks = marksOf(v);
   if (!marks.length) return;
   const { W, H, HZ, t } = info, towns = info.towns || [];
-  const light = (x, y, c, r, a) => { if (info.lights.length < 60) info.lights.push([Math.round(x), Math.round(y), rgb(c), r, a]); };
+  const light = (x, y, c, r, a) => { if (info.lights.length < LIGHTS) info.lights.push([Math.round(x), Math.round(y), rgb(c), r, a, 1]); }; // 6つめの 1＝押したことの光（軽い時も残す・glow.js の liteLights）
   marks.slice(-4).forEach((m, mi) => {
     const c = ACT_COL[m.act]; if (!c) return;
     const a = 0.16 + 0.14 * cl(m.power ?? 0.6), n = info.lite ? 3 : 6;

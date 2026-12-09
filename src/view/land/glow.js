@@ -1,6 +1,12 @@
 // 地上のなめらかな光（'lighter' で足す・半分の解像度）：
 // 地平のもや（空気の遠近）・太陽のにじみと夕焼けの帯・光の筋・朝の霧・光る物（窓あかり・光る草・溶岩・光る湖・水のきらめき）・月のにじみ
 import { glowAt } from '../room.js';
+// 軽い時（lite）の光は12まで：押したことの光（手ごたえ・しるし・きっかけ＝6つめが 1）を6つまで先に、のこりを ほかの光で（12/9：あとに入る押したことの光が、軽い時は出ていなかった）
+export function liteLights(all) {
+  const fb = [], other = [];
+  for (const l of all) { if (l[5]) { if (fb.length < 6) fb.push(l); } else if (other.length < 12) other.push(l); }
+  return [...other.slice(0, 12 - fb.length), ...fb];
+}
 
 export function drawLandGlow(ctx, info) {
   const { W, H, HZ, L, model, sun, phase } = info, haze = model.sky.haze;
@@ -71,7 +77,7 @@ export function drawLandGlow(ctx, info) {
     }
   }
   // 光る物
-  for (const [x, y, c, r, a] of info.lite ? info.lights.slice(0, 12) : info.lights) glowAt(ctx, x + 0.5, y + 0.5, r, r, c, a);
+  for (const [x, y, c, r, a] of info.lite ? liteLights(info.lights) : info.lights) glowAt(ctx, x + 0.5, y + 0.5, r, r, c, a);
   // ガラス：うっすら斜めのつや。夜は部屋の光の帯が窓にうつる（窓ごしに見ている感じ）
   ctx.save(); ctx.translate(W * 0.3, H * 0.4); ctx.rotate(-0.6);
   const sh = ctx.createLinearGradient(-W * 0.12, 0, W * 0.12, 0);

@@ -194,8 +194,9 @@ let holoUntil = 0;
 const ai = makeAssistant(holo);
 let welcomeFrom = null; // 留守の前の様子（早回しが終わったら おかえり）
 $('proj').addEventListener('click', () => { if (holo.mode === 'log') holo.hide(); else { focus.lid = focus.wid = null; ai.timeline(view(s)); } });
+let winShift = [0, 0]; // 景色のずれ（地ゆれ・降りる途中・scene.js の info.shake と info.lift）
 function tapWindow(bx, by) {
-  const hit = bx >= 0 && by >= 0 && bx < L.win.w && by < L.win.h ? pickCreature(bx, by) : null;
+  const hit = bx >= 0 && by >= 0 && bx < L.win.w && by < L.win.h && !windowBooting() ? pickCreature(bx, by) : null; // 窓がうすく暗い間（絵づくり）は、前のこまの生き物を拾わない
   const v = hit && view(s), l = v && v.lineages.find((o) => o.id === hit.lid);
   if (!l) { focus.lid = focus.wid = null; if (holo.mode === 'info') holo.hide(); return; }
   focus.lid = hit.lid; focus.wid = hit.wid; holoUntil = performance.now() + 14000;
@@ -214,7 +215,7 @@ cv.addEventListener('pointerdown', (e) => {
   const px = (e.clientX * dpr - cam.tx) / cam.z, py = (e.clientY * dpr - cam.ty) / cam.z; // カメラをもどして部屋の座標に
   const bx = (px - L.ox) / L.scale - L.win.x0, by = (py - L.oy) / L.scale - L.win.y0;
   if (holo.mode === 'log') { holo.hide(); return; } // 年表は ほかをさわると閉じる
-  if (mode === 'window' && s.planet) { tapWindow(bx, by); return; }
+  if (mode === 'window' && s.planet) { tapWindow(bx - winShift[0], by - winShift[1]); return; } // ゆれ・降りる途中は、景色のずれをもどして
   act(s, 'gather');
   const r = makeRng('tap', s.totalGathered, s.queue.length);
   const a = Math.atan2(by - CY, bx - CX), d = Math.hypot(bx - CX, by - CY);
@@ -408,6 +409,7 @@ function frame(now) {
   const p = pix.ctx;
   p.drawImage(back.c, 0, 0); tintRoom(p, L.W, L.H, RL); p.drawImage(scene.c, L.win.x0, L.win.y0); p.drawImage(litFront.c, 0, 0);
   if (RL.lamp > 0.01) { p.globalAlpha = RL.lamp; p.drawImage(lamp.c, 0, 0); p.globalAlpha = 1; }
+  winShift = inSpace ? [0, 0] : [info.shake || 0, info.lift || 0];
   info.lamp = RL.lamp;
   mark('room');
   cam = camera(now);
