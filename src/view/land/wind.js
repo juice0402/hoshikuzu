@@ -5,16 +5,31 @@ import { rowOf, scaleAt } from './things.js';
 // 草の葉：根もとの色を少し明るくして、上へのばす。さきは風でゆれる（強い風・雨の日は大きく）
 // se（季節・season.js）：雪の下の葉は出さない・春は葉のさきに小さな花
 const FL = [[250, 246, 236], [255, 214, 80], [246, 150, 190], [190, 150, 240]];
+// 葉のまがり (k/h)^1.5 は、葉の長さ h ごとに表にとっておく（12/9：葉ごとに ** を何回も計算して重かった。値は同じ）
+const BEND = [];
+const bend = (k, h) => { let a = BEND[h]; if (!a) { a = BEND[h] = new Float64Array(h + 1); for (let j = 0; j <= h; j++) a[j] = (j / h) ** 1.5; } return a[k]; };
+// 葉ごとの ゆれの位置の分 sin・cos（gx・y で決まる）は、葉の一覧ごとに1回（12/9：葉ごとに毎こま sin を計算して重かった）
+const phases = new WeakMap();
+function phaseOf(B) {
+  let p = phases.get(B);
+  if (!p || p.n !== B.length) {
+    const m = B.length >> 2, s = new Float64Array(m), c = new Float64Array(m);
+    for (let j = 0; j < m; j++) { const a = B[j * 4] * 0.21 + B[j * 4 + 1] * 0.13; s[j] = Math.sin(a); c[j] = Math.cos(a); }
+    p = { n: B.length, s, c }; phases.set(B, p);
+  }
+  return p;
+}
 export function drawBlades(b, g, vm, cam, wx, t, se = null) {
   const W = b.W, d = b.d, B = g.blades, wind = wx.wind, snowy = g.snowy, fl = se ? se.flowers * 0.3 : 0;
+  const T = t * (1.6 + Math.abs(wind) * 0.8), sT = Math.sin(T), cT = Math.cos(T), ph = phaseOf(B);
   for (let i = 0; i < B.length; i += 4) {
     const gx = B[i], y = B[i + 1], h = B[i + 2], z = B[i + 3] / 100, x = cam.x(gx, z);
     if (x < 1 || x >= W - 1 || vm[y * W + x] !== K.GROUND || (snowy && snowy[y * g.W + gx])) continue;
     const hv = fl > 0 ? (Math.sin(gx * 7.13 + y * 3.71) * 43758.5) % 1 : 1, flower = hv > 0 && hv < fl ? FL[Math.floor(hv * 1000) % 4] : null;
     const o0 = (y * W + x) * 4, r = d[o0] * 1.18 + 6, gg = d[o0 + 1] * 1.2 + 8, bb = d[o0 + 2] * 1.1;
-    const sway = Math.sin(t * (1.6 + Math.abs(wind) * 0.8) + gx * 0.21 + y * 0.13) * Math.min(1.6, Math.abs(wind)) * Math.sign(wind || 1);
+    const sway = (sT * ph.c[i >> 2] + cT * ph.s[i >> 2]) * Math.min(1.6, Math.abs(wind)) * Math.sign(wind || 1); // sin(t の分 + 葉の分)。もとの式とのちがいは 1e-12 ほど
     for (let k = 1; k <= h; k++) {
-      const X = x + Math.round(sway * (k / h) ** 1.5), Y = y - k;
+      const X = x + Math.round(sway * bend(k, h)), Y = y - k;
       if (Y < 0 || X < 0 || X >= W) continue;
       const o = (Y * W + X) * 4, f = k === h ? 1.12 : 1;
       if (flower && k === h) { const s = Math.max(0.22, Math.min(1.05, (d[o0] + d[o0 + 1] + d[o0 + 2]) / 270)); d[o] = flower[0] * s; d[o + 1] = flower[1] * s; d[o + 2] = flower[2] * s; continue; } // 花の明るさは足もとの光に合わせる
