@@ -61,7 +61,9 @@ test('火山の息：干からびた星にも、底の熱で水と窒素が少�
 });
 
 test('自然のできごと：できあがってしばらくしてから、めったに起きる・同じ星なら同じ', () => {
-  const a = born('v7-nat', 'rock', 100), b = structuredClone(a);
+  const a = born('v7-nat', 'rock', 100), b = structuredClone(a), cr = COEF.crisisRate;
+  COEF.crisisRate = 0; // ルール版9：星の危機で星がくだけると数えられないので、ここでは危機を止める
+  try {
   for (let i = 0; i < 300; i++) step(a, 12);
   assert.equal(a.planet.natural, undefined, 'はじめの時間は起きない');
   for (let i = 0; i < 20000; i++) step(a, 12);
@@ -70,4 +72,5 @@ test('自然のできごと：できあがってしばらくしてから、め�
   assert.ok(n >= 3 && n <= 40, `67時間で ${n} 回`);
   assert.deepEqual(a.planet.natural, b.planet.natural);
   assert.ok(Math.abs(a.planet.luminosity / a.planet.lum0 - 1) <= COEF.starSwing + 1e-6, '明るさのうねりは幅のなか');
+  } finally { COEF.crisisRate = cr; }
 });

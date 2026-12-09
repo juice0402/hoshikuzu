@@ -135,7 +135,7 @@ export const COEF = {
   // 知恵（発明のこころみ・知識・危機の守り）・繁栄（町の系統の出生・町の芽のしきい・汚れ）・探求（出会い・交易・伝わる・遺跡を見つける・危機の守り）
   wisdomInvent: 1.5, wisdomKnow: 0.5, wisdomDefend: 1.5, prosperBirth: 0.3, prosperSeed: 0.35, prosperDirt: 0.02, exploreMeet: 2, exploreRuin: 3, exploreDefend: 0.6,
   // 星の危機（町ができてから）：1 tick あたりの起きやすさ・時間で上がる長さ・予兆と山場の長さ（tick）・守りの速さ・前と同じ方法の効きにくさ
-  crisisRate: 0.000005, crisisRamp: 100000, omenMin: 2400, omenMax: 6000, peakMin: 900, peakMax: 1800, defendRate: 0.000015, crisisMemory: 0.8,
+  crisisRate: 0.000005, crisisRamp: 100000, omenMin: 2400, omenMax: 6000, peakMin: 900, peakMax: 1800, defendRate: 0.0000045, crisisMemory: 0.8,
   // 崩壊：くだける長さ（tick）・前の星のかけら（星屑と集めた数に足す量と1 tick の速さ）・生きのびる系統と保管庫の上限・保管庫がもどるまで（tick）・古い遺跡の数
   shatterTicks: 40, shardDust: 100, shardRate: 0.5, arkMax: 6, vaultMax: 6, vaultDelay: 600, oldRuinsMax: 4,
   // コロニーの場所：陸がこれより少ない星は海の底・生まれ変わりで海に降りる割合
