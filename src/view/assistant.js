@@ -14,7 +14,7 @@ import { INFO_KANJI } from './creature-info.js';
 
 export const TALK_KANJI = '時季節新育繁探求子';
 export const ACTN = { nurture: '育む', spread: '広げる', wisdom: '知恵', prosper: '繁栄', explore: '探求', warm: '温める', cool: '冷やす', rain: '雨', mutate: 'ゆらぎ' };
-export const TALK_GAP = 90e3, SAME_GAP = 300e3, ERA_GAP = 20e3, TALK_MS = 7000; // つながりは90秒に1回まで・同じ話は5分あける
+export const TALK_GAP = 90e3, SAME_GAP = 300e3, ERA_GAP = 20e3, ERA_SETTLE = 3000, TALK_MS = 7000; // つながりは90秒に1回まで・同じ話は5分あける・時代は3秒おちついてから
 
 // 新しいできごとの見分け（12/9 夕）：しくみの history は 80 件をこえると古い物から消えて、長さが変わらない（町のある星はいつも 80）。
 //   長さではなく「最後に見たできごと」（時刻・種類・相手）を覚えて、そのあとの物を新しいとする（見つからない時は時刻で）
@@ -30,13 +30,17 @@ export function freshSince(H, m) {
 export function snapOf(v) {
   const H = v.history || [], n = (t) => H.reduce((a, e) => a + (e.type === t), 0);
   return { tick: v.tick, lin: (v.lineages || []).length, civ: (v.civs || []).filter((c) => c.state === 'alive').length, ext: v.extinctCount || 0, tech: Math.max(0, ...(v.civs || []).map((c) => c.techLevel || 0)), hist: H.length,
-    cycle: v.cycle || 0, crisis: v.crisis?.kind || null, avert: n('avert'), back: n('return'), mk: histMark(H) };
+    cycle: v.cycle || 0, crisis: v.crisis?.kind || null, stage: v.crisis?.stage || null, avert: n('avert'), back: n('return'), mk: histMark(H) };
 }
 // おかえり（1〜3行）
 export function welcomeLines(a, b, awayMs, yearMs = 20 * 60e3) {
   const out = [];
   if ((b.cycle || 0) > (a.cycle || 0)) { out.push(b.planet ? '星が くだけて、あたらしい 星に なったよ' : '星が くだけて、星屑に もどったよ'); if ((b.back || 0) > (a.back || 0)) out.push('前の星の 子も 生きのびてたよ'); return out.slice(0, 3); }
   if ((b.avert || 0) > (a.avert || 0)) out.push('あぶない ときを、町の 知恵で のりこえたよ');
+  else if (b.crisis && b.stage === 'peak' && (a.stage !== 'peak' || a.crisis !== b.crisis)) { // 12/10：留守のあいだに山場になった
+    if (a.crisis !== b.crisis && CRISIS_SAY[b.crisis]) out.push(CRISIS_SAY[b.crisis][0]);
+    out.push('いよいよ せまってきたよ');
+  }
   else if (b.crisis && !a.crisis && CRISIS_SAY[b.crisis]) out.push(CRISIS_SAY[b.crisis][0]);
   if (a.lin === 0 && b.lin > 0) out.push('はじめての 命が うまれたよ');
   else if (b.lin > a.lin) out.push('あたらしい 命が ふえたよ');
@@ -157,20 +161,25 @@ const HELLO_WAIT = 60e3;
 export function makeAssistant(holo, clock = () => performance.now()) {
   let seenEv = null; // 歴史に残らない 小さなできごと（枝分かれなど・v.events）の最後に見た物（12/9 夜：ゆらぎ の つながりが言えなかった）
   let era = null, seen = null, lastTalk = -1e12, lastEra = -1e12, cycle = null, wreck = null, later = [], hello = null; // seen：最後に見たできごと（histMark）・hello：生き物を見ている間に待たせた おかえり
+  let toldEra = null, eraAt = -1e12; // 12/10：最後に話した時代（20秒以内の2回めは すてずに待って、そのとき まだ変わっていたら言う）
   const said = new Map();
   const say = (title, lines, now) => { if (holo.busy) return false; holo.talk(title, lines, TALK_MS); lastTalk = now; return true; };
   return {
     tick(v, quiet = false, inWindow = true) {
       const now = clock(), e = eraOf(v), H = v.history || [], cy = v.cycle || 0, wr = !!v.wreck;
       const E = v.events || [];
-      if (!seen || quiet) { seen = histMark(H); seenEv = histMark(E); era = e; cycle = cy; wreck = wr; later = []; return; } // 開いた時・早回しの間は話さない（あとで おかえり）
-      if (cy !== cycle || v.planet?.shatter || wr) era = e; // くだける・生まれかわりの間は、時代のかわり目は言わない
+      if (!seen || quiet) { seen = histMark(H); seenEv = histMark(E); era = toldEra = e; cycle = cy; wreck = wr; later = []; return; } // 開いた時・早回しの間は話さない（あとで おかえり）
+      if (cy !== cycle || v.planet?.shatter || wr || !inWindow) era = toldEra = e; // くだける・生まれかわり・宇宙にいる間は、時代のかわり目は言わない（12/10：宇宙で「命が うまれたよ」と言っていた）
       if (wr && !wreck && say('', DUST_SAY, now)) lastTalk = now; // 星屑にもどった
       cycle = cy; wreck = wr;
       if (hello && now - hello.at > HELLO_WAIT) hello = null; // 長く待ったら言わない
       if (hello && inWindow && !holo.busy) { holo.talk('おかえり', hello.lines, TALK_MS + 2000); hello = null; lastTalk = now; return; }
       if (inWindow && later.length && !holo.busy && now - lastTalk > TALK_MS + 800) { say('', later.shift(), now); return; } // 待っていた話（前の話が消えてから）
-      if (e !== era) { const line = eraLine(era, e); era = e; if (line && now - lastEra > ERA_GAP && say('', [line], now)) lastEra = now; }
+      if (e !== era) { era = e; eraAt = now; }
+      if (toldEra !== era && now - lastEra > ERA_GAP && now - eraAt > ERA_SETTLE) { // 変わったまま少し落ちついたら言う・前の話から20秒あける（行ってもどった時は言わない）
+        const line = eraLine(toldEra, era);
+        if (!line) toldEra = era; else if (now - lastTalk > 2500 && say('', [line], now)) { lastEra = now; toldEra = era; }
+      }
       const fresh = freshSince(H, seen); seen = histMark(H);
       const small = freshSince(E, seenEv).filter((ev) => !ev.major && ev.cause); seenEv = histMark(E); // 押した操作がきっかけの 小さなできごと（つながりの話だけに使う）
       if (fresh.length || small.length) {

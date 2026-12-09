@@ -72,7 +72,12 @@ export function drawSeaFx(b, vm, info, model, wx, se) {
     if (ice > 0.05) { const h = 2 + Math.round(ice * 4 + (Math.sin(x * 0.4) + 1)); for (let y = 0; y < h; y++) put(x, y, (x * 7 + y * 3) % 23 === 0 ? [150, 180, 210] : [214, 230, 246].map((c) => c * (0.5 + 0.5 * L.day + 0.2)), 0.85); }
     else { put(x, 0, top, 0.7); if (wav > 0.6) put(x, 1, top, 0.5 * L.day + 0.15); if (wav > 1.4) put(x, 2, top, 0.35); }
   }
-  if (wx.rain > 0.05 && ice < 0.05) for (let i = 0; i < Math.round(8 * wx.rain); i++) { const ph = (t * 1.3 + hash(i, 1)) % 1, x = hash(i, 2) * W + Math.floor(t * 1.3 + hash(i, 1)) * 13 % W, r = 1 + ph * 4; put(x - r, 1, top, 0.5 * (1 - ph)); put(x + r, 1, top, 0.5 * (1 - ph)); } // 雨は水面の波紋
+  if (wx.rain > 0.05 && ice < 0.05) for (let i = 0; i < Math.round(18 * wx.rain); i++) { // 雨は水面の波紋（12/10：海の底でも見えるように 数と大きさを ふやした）
+    const ph = (t * 1.3 + hash(i, 1)) % 1, x = hash(i, 2) * W + Math.floor(t * 1.3 + hash(i, 1)) * 13 % W, r = 1 + ph * 6, a = 0.75 * (1 - ph);
+    put(x - r, 1, top, a); put(x + r, 1, top, a); put(x - r * 0.6, 2, top, a * 0.6); put(x + r * 0.6, 2, top, a * 0.6);
+    for (let k = 0; k < 4; k++) { const y = 3 + ph * 40 - k * 3; if (y > 2) put(x + Math.sin(ph * 9 + k) , y, top, 0.6 * (1 - ph) * (1 - k / 4)); } // 雨つぶが水に入って しずむ 泡のすじ
+  }
+  if (wx.rain > 0.05) for (let y = 0; y < HZ; y += 2) for (let x = (y >> 1) & 1; x < W; x += 2) put(x, y, [70, 90, 110], 0.1 * wx.rain); // 雨の日は 上の水が くもる
   // 底の光のゆらめき（浅い海の昼ほど強い）
   const ca = (model.sea.deep ? 0.25 : 0.7) * L.day * (1 - ice);
   // 行ごとの角度は行で1回・x の分は表から：sin(a + b) = sin a・cos b + cos a・sin b（12/9：ドットごとに sin を4回で重かった。もとの式とのちがいは 1e-12 ほどで見えない）
@@ -90,13 +95,22 @@ export function drawSeaFx(b, vm, info, model, wx, se) {
   // 泡（底から上へ）とただよう粒
   for (let i = 0; i < (lite ? 6 : 12); i++) { const P = 5 + hash(i, 3) * 6, ph = (t / P + hash(i, 4)) % 1, x = hash(i, 5) * W + Math.sin(t * 2 + i) * 1.5, y = H - 4 - ph * (H - 8); put(x, y, top, 0.55 * (1 - ph * 0.5)); if (hash(i, 6) > 0.6) put(x + 1, y - 1, top, 0.3); }
   for (let i = 0; i < (lite ? 10 : 22); i++) { const x = (hash(i, 7) * W + t * (0.6 + hash(i, 8))) % W, y = (hash(i, 9) * H + t * (0.8 + hash(i, 10) * 0.8)) % H; put(x, y, mix(top, L.hor, 0.4), 0.25); }
-  // 温める：水が少しあたたかい色に・冷やす：上に氷のかけら
-  if (wx.heat > 0.05) for (let y = 0; y < HZ; y += 2) for (let x = (y >> 1) & 1; x < W; x += 2) put(x, y, [120, 200, 170], 0.06 * wx.heat);
+  // 温める：上の水があたたかい色に・ゆらめく光の粒が上る／冷やす：水面に氷が はり、白い粒が しずんでくる（12/10：海の底では見えにくかった）
+  if (wx.heat > 0.05) {
+    for (let y = 0; y < HZ; y++) { const a = 0.16 * wx.heat * (1 - y / HZ); if (a < 0.01) break; for (let x = (y & 1); x < W; x += 2) put(x, y, [150, 215, 160], a); }
+    for (let i = 0; i < Math.round(10 * wx.heat); i++) { const ph = (t / 2.5 + hash(i, 11)) % 1, x = hash(i, 12) * W + Math.sin(t * 3 + i) * 2, y = HZ * (1 - ph); put(x, y, [255, 236, 170], 0.6 * (1 - ph)); }
+  }
+  const cold = Math.max(wx.frost || 0, (wx.snow || 0) * 1.2);
+  if (cold > 0.05 && ice < 0.5) {
+    for (let x = 0; x < W; x++) { const h = Math.round(cold * (2 + (Math.sin(x * 0.5) + Math.sin(x * 0.17 + 1)) * 0.8)); for (let y = 0; y < h; y++) put(x, y, (x * 5 + y) % 11 === 0 ? [170, 200, 230] : [226, 238, 250], 0.75 * cold); }
+    for (let i = 0; i < Math.round(16 * cold); i++) { const P = 6 + hash(i, 13) * 5, ph = (t / P + hash(i, 14)) % 1, x = hash(i, 15) * W + Math.sin(t * 0.8 + i) * 2, y = 3 + ph * (H - 8), a = 0.85 * (1 - ph * 0.6); put(x, y, [235, 244, 255], a); if (hash(i, 16) > 0.5) put(x + 1, y, [235, 244, 255], a * 0.7); }
+    for (let y = 0; y < HZ; y += 2) for (let x = (y >> 1) & 1; x < W; x += 2) put(x, y, [190, 215, 245], 0.07 * cold);
+  }
 }
 
 // なめらかな光（光の層）：水面からさしこむ光の筋・水面のにじみ・光る物
 export function drawSeaGlow(ctx, info) {
-  const { W, H, L, t } = info, ice = info.seaIce || 0, k = L.day * (1 - ice * 0.7) * (info.model?.sea?.deep ? 0.45 : 1);
+  const { W, H, L, t } = info, ice = info.seaIce || 0, k = L.day * (1 - ice * 0.7) * (info.model?.sea?.deep ? 0.45 : 1) * (1 + 1.3 * (info.wx?.heat || 0)) * (1 - 0.4 * (info.wx?.rain || 0)); // 温めると光の筋が強く・雨は弱く
   if (k > 0.03) {
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     for (let j = 0; j < (info.lite ? 3 : 6); j++) {

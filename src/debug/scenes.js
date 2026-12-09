@@ -81,7 +81,7 @@ export const SCENES = [
   sc('空にくらす町', 'window', 'land-mystic-11', { gather: 300, form: 'mystic', ticks: 22000 }, { time: 0.4 }),
   // 29〜：写す（シェア画像）。card はシェア画像そのものを 出す-card.png にも保存
   sc('写す（町）', 'window', 'land-rock-1', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.635, tap: '写す', wait: 4500, card: true }),
-  sc('8時間の留守（早回し）', 'window', 'land-rock-0', { gather: 300, form: 'rock', ticks: 2000 }, { time: 0.3, away: 8 * 3600e3, wait0: 8000 }),
+  sc('8時間の留守（晴れたあと）', 'window', 'land-rock-0', { gather: 300, form: 'rock', ticks: 2000 }, { time: 0.3, away: 8 * 3600e3, wait0: 8000 }), // 12/10：早回しはなし（くもり → 晴れる）
   sc('写す（宇宙から）', 'space', 'mix-2', { gather: 300, pick: ['ice', 'mystic'], ticks: 1500 }, { tap: '写す', wait: 4500, card: true }),
   // 32〜：生まれかけ（ルール版3）と4つのスパイス
   sc('生まれかけ（はじめ）', 'space', 'form-1', { gather: 300, pick: ['rock', 'ice'], ticks: 4 }, { revealed: false }),
@@ -175,4 +175,9 @@ export const SCENES = [
   sc('生まれかわった海の底', 'window', 'v6i-1', { gather: 300, form: 'ice', ticks: 16000, then: 'reborn' }, { time: 0.35, season: 1, under: '1' }),
   sc('星の回の年表', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000, then: 'reborn' }, { time: 0.35, tapSel: '#proj', wait: 1400 }),
   sc('海の底の危機（寒さ・地ゆれ）', 'window', 'v6i-1', { gather: 300, form: 'ice', ticks: 16000 }, { time: 0.35, under: '1', crisis: 'ice', stage: 'peak', cp: 0.5, wait0: 2600 }),
+  // 120〜（12/10）：留守のあいだを進めている間の くもり・海の底で 温める・冷やす・雨
+  sc('8時間の留守（くもっている間）', 'window', 'land-rock-0', { gather: 300, form: 'rock', ticks: 2000 }, { time: 0.3, away: 8 * 3600e3, wait0: 700 }),
+  sc('海の底で温める', 'window', 'v6i-1', { gather: 300, form: 'ice', ticks: 16000 }, { time: 0.35, under: '1', wx: 'warm' }),
+  sc('海の底で冷やす', 'window', 'v6i-1', { gather: 300, form: 'ice', ticks: 16000 }, { time: 0.35, under: '1', wx: 'cool' }),
+  sc('海の底で雨', 'window', 'v6i-1', { gather: 300, form: 'ice', ticks: 16000 }, { time: 0.35, under: '1', wx: 'rain' }),
 ];

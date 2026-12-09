@@ -72,7 +72,11 @@ export function makeDock(root, defs, onPress) {
   // 列のはばを、いちばん長いことばに合わせる（どの行も左のはしがそろう）。フォントを読んだあとと画面の大きさが変わった時に
   function fit() {
     let w = 0;
-    for (const e of Object.values(els)) w = Math.max(w, e.b.querySelector('.txt').offsetWidth);
+    for (const e of Object.values(els)) {
+      const tw = e.b.querySelector('.txt').offsetWidth;
+      if (e.corner) { if (tw) e.b.style.width = `calc(var(--dock-r) + ${Math.ceil(tw + 12)}px)`; } // 上の壁のボタンは自分のことばの はばだけ（12/10：列のはばで上の壁の大半をおおっていた）
+      else w = Math.max(w, tw);
+    }
     if (w) root.style.setProperty('--colw', `${Math.ceil(w + 12)}px`);
   }
   document.fonts?.load('17px "Stick Hoshi"', '集める').then(fit, fit);

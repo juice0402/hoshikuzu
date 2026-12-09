@@ -58,9 +58,11 @@ export const debugJob = () => (job ? job.kind : '');
 const BOOT_MS = 8, SYNC_FIRST = typeof document === 'undefined';
 let boot = null;
 export const windowBooting = () => !!boot || artGate.on;
-function runJob() {
+// 12/10：留守のあと、窓のくもりが晴れる前に 地形の作りなおしまで終わっているか（main.js がくもりを晴らすのを待つ）
+export const windowSettling = () => windowBooting() || (job && job.kind === 'geo');
+function runJob(budget = BUDGET) {
   const t0 = performance.now();
-  while (job && performance.now() - t0 < BUDGET) {
+  while (job && performance.now() - t0 < budget) {
     const a = performance.now(), p0 = ph, done = job.it.next().done, d = performance.now() - a;
     if (d > (debugScene.chunk[p0] || 0)) debugScene.chunk[p0] = Math.round(d * 10) / 10;
     if (done) job = null;
@@ -102,7 +104,7 @@ export function drawWindow(b, v, t, seed, opts = {}) {
     const season = needSeasonLand(geo, SE);
     job = { kind: 'lit', it: litJob(geo, model, season ? SE : null, () => { litKey = k; debugScene.light++; if (season) debugScene.season++; }) };
   }
-  runJob();
+  runJob(opts.rush ? 10 : BUDGET); // rush＝窓がくもっている間（留守のあと）は大きく進める
   const drift = Math.sin((t / DRIFT_SEC) * Math.PI * 2), cam = { M, shift: (kk) => Math.round(DRIFT * kk * drift) };
   cam.x = (gx, z) => gx - M + cam.shift(0.35 + 0.65 * z);
   composeLand(geo, lit, b, vm, cam, L);

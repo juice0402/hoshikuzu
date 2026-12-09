@@ -6,7 +6,7 @@ import { makeRng } from '../src/core/rng.js';
 import { createUniverse, act, step, view, canAct, spiceOpen, beginCatchUp, advance, jobTicksLeft } from '../src/sim/world.js';
 import { makeBuffer, clear, clearT } from '../src/view/pixels.js';
 import { makeSpace, drawSpaceScene, drawSpaceGlow, prepSpaceSteps, spaceReady } from '../src/view/space.js';
-import { drawWindow, drawWindowGlow, windowBooting } from '../src/view/scene.js';
+import { drawWindow, drawWindowGlow, windowBooting, windowSettling } from '../src/view/scene.js';
 import { roomLayout, ROOM, drawRoomBack, drawRoomFront, drawRoomGlow, drawRoomShade } from '../src/view/room.js';
 import { roomLight, tintRoom, drawRoomLamp, drawRoomDay } from '../src/view/room-light.js';
 import { makeDock, makeToast, eventIcon } from '../src/view/ui.js';
@@ -64,6 +64,7 @@ load();
 
 // ---- コロニーの部屋の割りつけ（上の壁・窓・下の壁・つやのある床）と、動かない層 ----
 // ドット絵の層は低い解像度で整数倍（にじませない）。光の層は半分の解像度でなめらか（room.js）
+let dockRows = 6;
 let L, pix, back, front, scene, glow, shade, fx, lamp, litFront, tintKey = null, glowKey = null;
 const canvasOf = (w, h) => { const c = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h }); return { c, ctx: c.getContext('2d'), w, h }; };
 function resize() {
@@ -85,6 +86,8 @@ function resize() {
   for (const [k2, val] of [['--ip', ui.ip], ['--px', ui.px], ['--rowh', ui.rowh], ['--gap', ui.gap], ['--dock-r', ui.dockR], ['--dock-b', ui.dockB], ['--corner-t', ui.cornerT], ['--toast-t', ui.toastT]]) st.setProperty(k2, `${val}px`);
   st.setProperty('--win-t', `${(L.oy + L.win.y0 * L.scale) / dpr}px`); // 窓の上のはし（年表の板）
   st.setProperty('--win-b', `${(L.oy + (L.win.y0 + L.win.h) * L.scale) / dpr}px`); // 窓の下のはし（生き物のホログラムが少しかかる）
+  const winB = (L.oy + (L.win.y0 + L.win.h + 3) * L.scale) / dpr; // 窓わくの下のはしまで
+  dockRows = Math.max(3, Math.floor((innerHeight - winB - ui.dockB + ui.gap) / (ui.rowh + ui.gap))); // 窓の下に入るボタンの行の数（12/10）
 }
 addEventListener('resize', resize); resize();
 
@@ -134,7 +137,7 @@ const ACTIONS = {
   // 12/9 しょーくん：地上に降りたら宇宙へは戻らない（「宇宙へ」はなくした）。写すは上の壁の右（前の「宇宙へ」の場所）
   share: { label: '写す', icon: 'camera', kind: 'corner', run: () => shareNow() },
 };
-function press(k) { if (act(s, k)) pressed[k] = Date.now(); }
+function press(k) { if (job || settleAt) return; if (act(s, k)) pressed[k] = Date.now(); } // くもっている間（留守のあいだを進めている）は押せない
 const sky = makeSky(7000, QS.get('sky') === '1'); // 空は さわらずに7秒で閉じる（src/view/buttons.js）
 const dock = makeDock($('dock'), ACTIONS, (k) => ACTIONS[k].run());
 addEventListener('resize', () => dock.fit());
@@ -146,11 +149,12 @@ function buttons(v) {
   const want = [];
   if (v.planet?.shatter) want.push(['gather', 0, 1]); // 星がくだけている間は、集めるだけ（しくみも集めるだけ）
   else if (mode === 'window' && v.planet) {
-    want.push(...windowButtons(v, { era: eraOf(v), costs, can: (k) => canAct(s, k), charge, sky: sky.isOpen(performance.now()) })); // 時代ごとのボタン＋空（src/view/buttons.js）
+    want.push(...windowButtons(v, { era: eraOf(v), costs, can: (k) => canAct(s, k), charge, sky: sky.isOpen(performance.now()), rows: dockRows })); // 時代ごとのボタン＋空（src/view/buttons.js）
   } else if (v.planet && v.planet.forming != null) {
     // 生まれかけ：いちばん下に集める、その上に4つのスパイス（上限まで効いた物は出さない）
     want.push(['gather', 0, 1]);
-    ['comet', 'impact', 'tilt', 'volcano'].forEach((k, i) => { if (spiceOpen(s, k)) want.push([k, i + 1, canAct(s, k) ? 1 : charge(k)]); });
+    let i = 1; // 12/10：上限まで効いて消えた物のあとに すき間を作らない（下からつめる）
+    for (const k of ['comet', 'impact', 'tilt', 'volcano']) if (spiceOpen(s, k)) want.push([k, i++, canAct(s, k) ? 1 : charge(k)]);
   } else if (!v.planet && v.canForm) {
     (firstPick || v.firstPick ? ['mystic2', 'ice2', 'rock2'] : ['mystic', 'ice', 'rock']).forEach((k, i) => want.push([k, i, 1])); // しくみの1つめ（読みなおした時・2つめを押してから星ができるまで）も見る
   } else {
@@ -161,7 +165,7 @@ function buttons(v) {
     if (s.collectors > 0 || canAct(s, 'collector')) want.push([s.collectors ? 'collector' : 'gravity', i++, canAct(s, 'collector') ? 1 : charge('collector')]);
   }
   // 写す（シェア画像）：惑星があって、部屋が見えている間（上の壁の右）。留守のあいだを進めている間は出さない
-  if (v.planet && v.planet.forming == null && !v.planet.shatter && cam.z === 1 && !job) want.push(['share', 0, 1]);
+  if (v.planet && v.planet.forming == null && !v.planet.shatter && cam.z === 1 && !job && !settleAt) want.push(['share', 0, 1]);
   dock.update(want);
 }
 
@@ -192,12 +196,47 @@ const holo = makeHolo($('holo'));
 let holoUntil = 0;
 // コロニーのAI（12/9 夜・src/view/assistant.js）：おかえり・つながり・時代のかわり目・年表（床の投影機 #proj をタップ）
 const ai = makeAssistant(holo);
-let welcomeFrom = null; // 留守の前の様子（早回しが終わったら おかえり）
+let welcomeFrom = null; // 留守の前の様子（窓のくもりが晴れたら おかえり）
+// 12/10：留守の早回しはなし。留守のあいだを進める間は窓の絵を止めて、ガラスが くもる → 今の星になってから晴れる（結果は前と同じ＝進め方は advance のまま）
+const JOB_MS = 30, JOB_FIRST = 120, FOG_IN = 0.45, FOG_OUT = 0.9, SETTLE_MAX = 4000;
+let fog = 0, settleAt = 0, fastLeft = 0, lastInfo = null, lastInSpace = null;
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+const fogPat = new Map(); // くもりの網の目（4×4 の17段）
+function fogPattern(ctx, lv) {
+  if (!fogPat.has(lv)) { const c = document.createElement('canvas'); c.width = c.height = 4; const g = c.getContext('2d'); g.fillStyle = '#b4c0cc'; BAYER.forEach((b, i) => { if (b < lv) g.fillRect(i % 4, i >> 2, 1, 1); }); fogPat.set(lv, ctx.createPattern(c, 'repeat')); }
+  return fogPat.get(lv);
+}
+function drawFog(p) { // 窓の上に くもり（低い解像度の画面に・ドットの網の目＋うすい色・下ほど こい・ガラスに水のつぶ）
+  const { x0, y0, w, h } = L.win, lv = Math.round(fog * 10), band = Math.round(h * 0.45);
+  p.globalAlpha = fog * 0.45; p.fillStyle = '#8e9aa8'; p.fillRect(x0, y0, w, h); p.globalAlpha = 1;
+  if (lv > 0) { p.fillStyle = fogPattern(p, lv); p.fillRect(x0, y0, w, h - band); p.fillStyle = fogPattern(p, Math.min(14, lv + 2)); p.fillRect(x0, y0 + h - band, w, band); }
+  if (fog > 0.3) { // 水のつぶ（場所は窓の大きさで決まる・こまごとに動かない）
+    const r = makeRng('fog', w, h).next, n = Math.round(w * h / 260);
+    p.globalAlpha = Math.min(1, (fog - 0.3) * 1.6);
+    for (let i = 0; i < n; i++) {
+      const x = x0 + 1 + Math.floor(r() * (w - 3)), y = y0 + 1 + Math.floor(r() * (h - 3)), big = r() < 0.3;
+      p.fillStyle = '#6f7c8c'; p.fillRect(x, y, big ? 2 : 1, big ? 2 : 1);
+      p.fillStyle = '#eef3f8'; p.fillRect(x, y, 1, 1);
+    }
+    p.globalAlpha = 1;
+  }
+}
+function catchUp(budget) { // 1こまの中で budget ms まで進める。終わったら くもりが晴れるのを待つ
+  const t0 = performance.now();
+  while (job && performance.now() - t0 < budget) if (advance(s, job, 6)) job = null;
+  if (!job) { settleAt = performance.now(); fastLeft = 2; }
+}
+function settled(now) { // 窓が今の星になった（地形の作りなおしも）→ おかえり
+  settleAt = 0;
+  if (!welcomeFrom) return;
+  const w = welcomeFrom, vv = view(s); welcomeFrom = null;
+  if (w.away >= 5 * 60e3 && ((mode === 'window' && s.planet) || (vv.cycle || 0) > (w.snap.cycle || 0))) ai.welcome(w.snap, vv, w.away);
+}
 $('proj').addEventListener('click', () => { if (holo.mode === 'log') holo.hide(); else { focus.lid = focus.wid = null; ai.timeline(view(s)); } });
 let winShift = [0, 0]; // 景色のずれ（地ゆれ・降りる途中・scene.js の info.shake と info.lift）
 function tapWindow(bx, by) {
   const vv = view(s), ids = new Set(vv.lineages.map((o) => o.id)); // いない系統（早回しで消えかけ・ほろびた最後の1体）は とばして、近くの いる子を
-  const hit = bx >= 0 && by >= 0 && bx < L.win.w && by < L.win.h && !windowBooting() ? pickCreature(bx, by, (lid) => ids.has(lid)) : null; // 窓がうすく暗い間（絵づくり）は、前のこまの生き物を拾わない
+  const hit = bx >= 0 && by >= 0 && bx < L.win.w && by < L.win.h && !windowBooting() && !job && !settleAt ? pickCreature(bx, by, (lid) => ids.has(lid)) : null; // 窓がうすく暗い間（絵づくり）は、前のこまの生き物を拾わない
   const v = hit && vv, l = v && v.lineages.find((o) => o.id === hit.lid);
   if (!l) { focus.lid = focus.wid = null; if (holo.mode === 'info') holo.hide(); return; }
   focus.lid = hit.lid; focus.wid = hit.wid; holoUntil = performance.now() + 14000;
@@ -368,7 +407,7 @@ function frame(now) {
   perf.raf++;
   if (now - perf.t0 >= 1000) { perf.out = { raf: perf.raf, drawn: perf.drawn, work: perf.drawn ? perf.work / perf.drawn : 0, max: perf.max, slow: perf.slow }; perf.slow = null; Object.assign(perf, { t0: now, raf: 0, drawn: 0, work: 0, max: 0 }); }
   const hidden = $('shot').classList.contains('on') || turnMq.matches;
-  const busy = dbg.fps60 || !!job || windowBooting() || descendAt && now - descendAt < DESCEND_MS + 100 || parts.length || (revealAt && now - revealAt < REVEAL_MS + 200) || (formAt && now - formAt < 2700) || spiceBusy() || (tiltShown != null && s.planet && tiltShown !== s.planet.tilt);
+  const busy = dbg.fps60 || !!job || fog > 0 || windowBooting() || descendAt && now - descendAt < DESCEND_MS + 100 || parts.length || (revealAt && now - revealAt < REVEAL_MS + 200) || (formAt && now - formAt < 2700) || spiceBusy() || (tiltShown != null && s.planet && tiltShown !== s.planet.tilt);
   // 120Hz などの画面でも「動きのある時」は60まで（12/8 Android 120Hz で121こま描いていた）。
   // 次に描く時刻を lastDraw + gap で刻むので、90Hz の画面でも平均60になる
   const gap = hidden ? 500 : busy ? 1000 / 60 : 1000 / 30;
@@ -381,13 +420,12 @@ function frame(now) {
   const young = s.planet && s.planet.cooled !== false && s.tick - s.planet.formedAt < 600; // 生まれたての星は5倍速（最初の5分で命まで）。生まれかけ（約2分）はふつうの速さ
   acc += dt * (young ? 5 : 1);
   let n = 0;
-  const catching = !!job; // このこまは早回し（終わったこまも＝最後のひと進みで ほろびた系統を「最後の1体」にしない）
-  if (job) { // 留守のあいだを、1こま 8ms まで少しずつ（窓の外が早回しで変わっていく）
-    const t0 = performance.now();
-    while (job && performance.now() - t0 < 8) if (advance(s, job, 6)) job = null;
-    acc = 0;
-    if (!job && welcomeFrom) { const w = welcomeFrom; welcomeFrom = null; const vv = view(s); if (w.away >= 5 * 60e3 && ((mode === 'window' && s.planet) || (vv.cycle || 0) > (w.snap.cycle || 0))) ai.welcome(w.snap, vv, w.away); }
-  }
+  const frozen = !!lastInfo && (!!job || (!!settleAt && fog < 1)); // 留守のあいだを進めている こま（と、くもりきるまで）：窓の絵は止めたまま
+  if (job) { catchUp(JOB_MS); acc = 0; } // 1こま 30ms まで（絵を描かないので、前の 8ms より ずっと早く終わる）
+  const catching = frozen || fastLeft > 0; // 進めおわった直後の こまも 演出しない（ほろびた系統を「最後の1体」にしない・足場を出さない）
+  if (!frozen && fastLeft > 0) fastLeft--;
+  fog = job || settleAt ? Math.min(1, fog + dt / FOG_IN) : Math.max(0, fog - dt / FOG_OUT);
+  if (settleAt && !job && (performance.now() - settleAt > SETTLE_MAX || (!windowSettling() && fog >= 1 && fastLeft === 0))) settled(now);
   while (acc >= 1 && n < 50) { step(s); acc -= 1; n++; }
   for (const p of parts) p.t += dt * 1.8;
   while (parts.length && parts[0].t >= 1) parts.shift();
@@ -398,8 +436,9 @@ function frame(now) {
   shownTilt(v, dt);
   prepSpace(v, t); // 傾きがそろってから（宇宙の絵の材料は傾きで変わる）
   if (v.planet) firstPick = null;
-  const inSpace = !(mode === 'window' && v.planet), st = inSpace ? spaceState(v) : null;
-  const info = inSpace ? drawSpace(v, t, st) : drawWindow(scene, v, t, s.seed, { phase: debugTime, season: debugSeason, year: debugYear, fx: pressed, lite, fast: catching, descend: descendAt ? Math.min(1, (now - descendAt) / DESCEND_MS) : 1 });
+  const inSpace = frozen ? lastInSpace : !(mode === 'window' && v.planet), st = inSpace && !frozen ? spaceState(v) : null;
+  const info = frozen ? lastInfo : inSpace ? drawSpace(v, t, st) : drawWindow(scene, v, t, s.seed, { phase: debugTime, season: debugSeason, year: debugYear, fx: pressed, lite, fast: catching, rush: fog > 0.5, descend: descendAt ? Math.min(1, (now - descendAt) / DESCEND_MS) : 1 });
+  lastInfo = info; lastInSpace = inSpace;
   mark('win');
   // 重ねる：部屋のうしろ（外の光の色）→ 窓の外 → 窓わく・つる（同じ色）→ 屋内灯（ドット絵は低い解像度で重ねてから整数倍）→ 光を足す → まわりを暗く
   scene.ctx.putImageData(scene.img, 0, 0);
@@ -409,7 +448,9 @@ function frame(now) {
   if (RL.key !== glowKey && roomStage === 0) { glowKey = RL.key; roomGlow(RL); }
   if (roomStage) roomStage--;
   const p = pix.ctx;
-  p.drawImage(back.c, 0, 0); tintRoom(p, L.W, L.H, RL); p.drawImage(scene.c, L.win.x0, L.win.y0); p.drawImage(litFront.c, 0, 0);
+  p.drawImage(back.c, 0, 0); tintRoom(p, L.W, L.H, RL); p.drawImage(scene.c, L.win.x0, L.win.y0);
+  if (fog > 0.01) drawFog(p); // ガラスのくもり（窓わくの下）
+  p.drawImage(litFront.c, 0, 0);
   if (RL.lamp > 0.01) { p.globalAlpha = RL.lamp; p.drawImage(lamp.c, 0, 0); p.globalAlpha = 1; }
   winShift = inSpace ? [0, 0] : [info.shake || 0, info.lift || 0];
   info.lamp = RL.lamp;
@@ -424,16 +465,19 @@ function frame(now) {
   mark('cv');
   { // 窓の中のなめらかな光（宇宙：太陽のにじみ・光の筋・空気の輪／地上：もや・夕焼け・光の筋・霧・光る物）
     const k = L.scale / 2;
-    fx.ctx.setTransform(1, 0, 0, 1, 0, 0); fx.ctx.clearRect(0, 0, fx.w, fx.h);
-    fx.ctx.setTransform(k, 0, 0, k, 0, 0);
-    info.lite = lite; if (st) st.lite = lite;
-    if (inSpace) drawSpaceGlow(fx.ctx, sp, info, t, st); else drawWindowGlow(fx.ctx, info);
-    ctx.drawImage(fx.c, L.ox + L.win.x0 * L.scale, L.oy + L.win.y0 * L.scale, fx.w * 2, fx.h * 2);
+    if (!frozen) { // 止めている間は前の光をそのまま（くもりで うすく）
+      fx.ctx.setTransform(1, 0, 0, 1, 0, 0); fx.ctx.clearRect(0, 0, fx.w, fx.h);
+      fx.ctx.setTransform(k, 0, 0, k, 0, 0);
+      info.lite = lite; if (st) st.lite = lite;
+      if (inSpace) drawSpaceGlow(fx.ctx, sp, info, t, st); else drawWindowGlow(fx.ctx, info);
+    }
+    if (fog < 0.99) { ctx.globalAlpha = 1 - fog; ctx.drawImage(fx.c, L.ox + L.win.x0 * L.scale, L.oy + L.win.y0 * L.scale, fx.w * 2, fx.h * 2); ctx.globalAlpha = 1; }
   }
   mark('glow');
   ctx.globalCompositeOperation = 'source-over'; ctx.drawImage(shade.c, 0, 0, cv.width, cv.height);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  buttons(v); news(v); holoTick(v, now); ai.tick(v, !!job || (mode !== 'window' && !(v.cycle > 0 || v.planet?.shatter || v.wreck)), mode === 'window' && !!v.planet); // 宇宙では くだけた星と生まれかわりの話だけ
+  const veiled = !!job || !!settleAt; // くもっている間は 知らせ・AIの話を出さない（晴れたら おかえり）
+  if (!veiled) buttons(v); if (veiled) seenHistory = histMark(v.history || []); else news(v); holoTick(v, now); ai.tick(v, veiled || (mode !== 'window' && !(v.cycle > 0 || v.planet?.shatter || v.wreck)), mode === 'window' && !!v.planet); // 宇宙では くだけた星と生まれかわりの話だけ
   $('proj').classList.toggle('on', mode === 'window' && !!v.planet && cam.z === 1);
   mark('ui');
   const w = performance.now() - w0; perf.drawn++; perf.work += w; if (w > perf.max) { perf.max = w; perf.slow = { ...seg.p }; }
@@ -448,7 +492,12 @@ addEventListener('pagehide', () => { if (!document.hidden) save(); });
 function resume() {
   if (job) return;
   const away = Date.now() - last;
-  if (away > 1500) { const snap = snapOf(view(s)); job = beginCatchUp(s, away, 1000); if (!jobTicksLeft(job)) job = null; if (job || away >= 5 * 60e3) welcomeFrom = { snap, away }; }
+  if (away > 1500) {
+    const snap = snapOf(view(s)); job = beginCatchUp(s, away, 1000); if (!jobTicksLeft(job)) job = null;
+    if (job || away >= 5 * 60e3) welcomeFrom = { snap, away };
+    if (job) catchUp(JOB_FIRST);
+    if (!job) { settleAt = 0; settled(performance.now()); } // 短い留守は その場で（くもらない）
+  }
   last = Date.now() - jobTicksLeft(job) * 1000; persist(); prev = performance.now();
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) { last = Date.now() - jobTicksLeft(job) * 1000; persist(); } else resume(); });
@@ -466,7 +515,7 @@ const debugApi = {
   perf: () => ({ ...perf.out, lite, dpr: devicePixelRatio || 1, cv: [cv.width, cv.height], low: [L.W, L.H, L.scale], job: Boolean(job) }),
   jumpTo(next, sc) {
     dbg.scene = true;
-    s = next; mode = sc.mode; revealed = sc.revealed ?? true; revealAt = 0; job = null; formAt = 0; sp = null; tiltShown = null;
+    s = next; mode = sc.mode; revealed = sc.revealed ?? true; revealAt = 0; job = null; settleAt = 0; fog = 0; fastLeft = 0; welcomeFrom = null; formAt = 0; sp = null; tiltShown = null;
     firstPick = s.firstPick || null; seenHistory = histMark(s.history); parts.length = 0;
     debugTime = sc.time; debugSeason = sc.season; debugYear = sc.year; setLifeDebug(sc.life, sc); setContractDebug(sc); sky.set(!!sc.sky, sc.sky ? Infinity : 0); // 場面の tilt・ecc・peri・lat（しくみの値がまだ無い所の確かめ用）
     for (const k of Object.keys(pressed)) delete pressed[k]; for (const k of Object.keys(hits)) hits[k] = []; // 前の場面の手ごたえを消す（12/9 夕：上の行のコメントの中に入っていて動いていなかった）
