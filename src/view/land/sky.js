@@ -1,18 +1,31 @@
-// 時間帯と光（見た目だけ。しくみの時間とは別）：12分で1日。昼が約2/3、夜が約1/3
+// 時間帯と光（見た目だけ。しくみの時間とは別）：5分で1日（12/9 しょーくん「5分くらいで何か進んでほしい」・季節は season.js）。昼が約2/3、夜が約1/3
 // 太陽の高さで 空の色・日ざし（暖色）・まわりの光（寒色の影）を決める。空の天体（太陽・月・輪）と雲もここ
 import { makeRng } from '../../core/rng.js';
 import { mix } from '../pixels.js';
 import { dither, drawBall } from '../planet.js';
 
-export const DAY_SEC = 720;
-const DAYLEN = 0.66;
+export const DAY_SEC = 300;
+export const DAYLEN = 0.66;
 const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 export function dayPhase(nowMs, model) { const p = (nowMs / 1000) / DAY_SEC + model.fixed.dayOffset; return p - Math.floor(p); }
+// 何日め（季節の時計 season.js が使う）
+export function dayCount(nowMs, model) { return Math.floor((nowMs / 1000) / DAY_SEC + model.fixed.dayOffset); }
 // 太陽：elev −1〜1（0 が地平）。x は窓の左（0）から右（1）。夜は月の道すじ mx
-export function sunAt(phase) {
-  const day = phase < DAYLEN, a = day ? (Math.PI * phase) / DAYLEN : Math.PI + (Math.PI * (phase - DAYLEN)) / (1 - DAYLEN);
-  return { phase, elev: Math.sin(a), x: day ? phase / DAYLEN : null, mx: day ? null : (phase - DAYLEN) / (1 - DAYLEN) };
+// day（季節の昼の長さ・season.js → sim/nature.js の seasonCurve）：0 極夜・0.5 ふつう（昼が DAYLEN）・1 白夜
+// 昼の長さ f＝day の0.5 で DAYLEN。白夜に近いほど太陽は沈まずに地平の上を低く回り、極夜に近いほど昇らずに昼だけ地平の下が明るい
+export const dayFrac = (day = 0.5) => (day <= 0.5 ? (DAYLEN * Math.max(0, day)) / 0.5 : DAYLEN + ((1 - DAYLEN) * (Math.min(1, day) - 0.5)) / 0.5);
+export function sunAt(phase, day = 0.5) {
+  const f = Math.min(0.995, Math.max(0.005, dayFrac(day)));
+  const up = phase < f, a = up ? (Math.PI * phase) / f : Math.PI + (Math.PI * (phase - f)) / (1 - f);
+  let elev = Math.sin(a) * (up ? 0.35 + 0.65 * ss(0.1, 0.45, f) : 1); // 短い昼は太陽が低い
+  const d = ((phase - f / 2 + 1.5) % 1) - 0.5; // 南中からのずれ（-0.5〜0.5）
+  const white = ss(0.85, 1, dayFrac(day)), polar = ss(0.15, 0, dayFrac(day)); // 白夜・極夜へ近づく強さ
+  if (white > 0) elev += (0.08 + 0.3 * (1 + Math.cos(2 * Math.PI * d)) / 2 - elev) * white; // 沈まずに低く回る
+  if (polar > 0) elev += (-0.06 - 0.34 * (1 - Math.cos(2 * Math.PI * d)) / 2 - elev) * polar; // 昇らない（昼は地平の下が明るいだけ）
+  const k0 = f <= DAYLEN ? 1 / f : 1 / DAYLEN + (2.2 - 1 / DAYLEN) * ss(DAYLEN, 1, f), k = k0 + (2.2 - k0) * polar; // 左右の動き（白夜と極夜は窓の外を回ってくる）
+  const vis = (up && polar < 0.5) || (white + polar > 0 && elev > -0.12); // ふつうの日は前と同じ（昼だけ）
+  return { phase, elev, x: vis ? 0.5 + d * k : null, mx: vis || up ? null : (phase - f) / (1 - f) };
 }
 
 // 光：key（日ざし）と amb（まわりの光）は色ごとのかけ算（1 で そのまま）。zen・hor は空の色

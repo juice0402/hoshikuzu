@@ -6,6 +6,7 @@ import { makeCulture, randomBuilding, drawBuilding, MATERIALS } from '../../art/
 import { civLook, civAdd, C_ROLE } from '../../art/building-civ.js';
 import { drawUnder, drawDeep, UNDER_KINDS, DEEP_KINDS, DEEP_WL } from '../../art/building-under.js';
 import { B_ROLE } from '../../art/building-materials.js';
+import { drawTent } from '../../art/tent.js';
 import { makeRng, hashString } from '../../core/rng.js';
 import { K } from './terrain.js';
 
@@ -33,9 +34,12 @@ function deepSpot(g, z0, frac, h) {
   return null;
 }
 
+// 新しい町（12/9）：はじめはテント1つから（発明がなく、生まれて TENT_TICKS より若い町の1軒目）。年月で1軒ずつふえる（buildings）
+const TENT_TICKS = 400;
+const youngCiv = (c, tick) => c.state === 'alive' && tick - (c.born ?? -1e9) < TENT_TICKS && !(c.techLevel > 0) && !(c.techs || []).length;
 export function buildingSlots(g, model, v, h) {
   const civs = v.civs, looks = new Map(civs.map((c) => [c.id, civLook(c, v.tick)]));
-  const sig = civs.map((c) => `${c.id}${c.state}${c.buildings}${c.floatTech ? 'f' : ''}${c.material}${Math.round(c.ruin * 5)}${c.habitat}${c.techLevel}${c.energy}${c.blend ? 'b' : ''}${looks.get(c.id).sig}`).join(',');
+  const sig = civs.map((c) => `${c.id}${youngCiv(c, v.tick) ? 'y' : ''}${c.state}${c.buildings}${c.floatTech ? 'f' : ''}${c.material}${Math.round(c.ruin * 5)}${c.habitat}${c.techLevel}${c.energy}${c.blend ? 'b' : ''}${looks.get(c.id).sig}`).join(',');
   return h.memo(`bd:${g.key}:${sig}`, () => {
     // 場所は「町と何軒目か」だけで決める（12/8：どこかの町が大きくなると、ほかの町の家がぜんぶとんでいた）
     const out = [], memo = h.memo;
@@ -78,6 +82,9 @@ export function buildingSlots(g, model, v, h) {
           const kind = i === 0 ? 'gate' : underKind(look, makeRng('civ-under-pick', c.cultureSeed, i));
           key = `ud:${cu.seed}:${i}:${kind}:${look.sig}`;
           bd = memo(key, () => ({ d: { foundation: 'ground' }, img: drawUnder(cu, look, kind, `w${i}`) }));
+        } else if (i === 0 && !other && !look.deep && youngCiv(c, v.tick)) {
+          key = `tent:${c.cultureSeed}`;
+          bd = memo(key, () => ({ d: { foundation: 'ground' }, img: drawTent(cu, c.cultureSeed) }));
         } else {
           key = `bd:${other ? c.blend : c.cultureSeed}:${i}:${cu.material}:${c.floatTech}:${habitat}:${tech}:${look.sig}`;
           bd = memo(key, () => { const d = randomBuilding(cu, `w${i}`); return { d, img: drawBuilding(d, cu, civAdd(look, `w${i}`)) }; });

@@ -1,14 +1,18 @@
 // 水面（毎こま）：空と山がさかさに映る（波でゆれる・遠いほどよく映る）・さざ波の筋・太陽の光の道とまたたき
 // ふしぎな石の星の湖と、めったに出ない「光る湖」は、星ごとの色でうっすら光る（夜ほど目立つ）。凍った湖は terrain.js の氷
 import { dither } from '../planet.js';
+import { K } from './terrain.js';
 
 // g は地形（横に広い）、cam で画面の x へ
 export function drawWater(b, g, cam, L, model, sun, t, info) {
   const W = b.W, GW = g.W, HZ = g.HZ, d = b.d, wc = model.water.col, glow = model.water.glow, gc = model.water.glowCol || [90, 255, 220];
   const base = wc.map((c, j) => c * (L.amb[j] + L.key[j] * 0.62));
   const sx = sun.x == null || sun.elev < -0.05 ? null : sun.x * W, sun2 = L.key[0] > 0.08 && (info.sunVis ?? 1) > 0.05; // 山にかくれた太陽は、水に光の道を作らない
+  const sm = g.smask;
   for (let n = 0; n < g.water.length; n++) {
-    const gi = g.water[n], y = (gi / GW) | 0, z = g.z[gi], x = gi % GW - cam.M + cam.shift(0.35 + 0.65 * z);
+    const gi = g.water[n];
+    if (sm && sm[gi] === K.ICE) continue; // 冬に岸から凍った所（season.js）
+    const y = (gi / GW) | 0, z = g.z[gi], x = gi % GW - cam.M + cam.shift(0.35 + 0.65 * z);
     if (x < 0 || x >= W) continue;
     const i = y * W + x;
     const wob = Math.round(Math.sin(y * 0.9 + t * 1.5 + x * 0.04) * (0.5 + z * 1.6));

@@ -21,20 +21,24 @@ function catchable(a, b, ga) {
   const find = 0.35 + 0.65 * a.detect, hide = b.camo * 0.5 * (1 - a.detect * 0.7);
   const escape = clamp(0.5 + b.speed - a.speed, 0, 1) * 0.6, guard = b.defense * 0.7;
   const medium = b.aquatic > 0.6 && a.aquatic < 0.3 && a.buoyancy < 0.4 ? 0.25 : 1; // 水の中の相手は、泳げない・飛べない側には取りにくい
-  return big * find * (1 - hide) * (1 - escape) * (1 - guard) * medium;
+  const herd = 1 - COEF.herdGuard * (b.herd ?? 0) * (1 - 0.5 * ga.cooperation); // ルール版8：群れは数で守る（群れでかる相手には少し弱い）
+  return big * find * (1 - hide) * (1 - escape) * (1 - guard) * medium * herd;
 }
+// ルール版8：自分どうしの押し合い（群れるほど混みやすい・巣を作る体は少しまし）
+const selfCrowd = (t) => 1 + COEF.herdCrowd * (t.herd ?? 0) * (1 - 0.6 * (t.builder ?? 0));
 const looksLike = (da, db) => clamp(1 - hueDist(da.hue, db.hue) * 3, 0, 1) * (da.pattern === db.pattern ? 1 : 0.6);
 
 // alive：生きている系統・tr：traits・regions：地域の id。もどり値は系統ごと・地域ごとの項
 // pairs：体どうしの相性（押し合う・かれる）は数によらないので、同じ歩のなかで数だけ変えて計算しなおす時は前の物を使う（ルール版7）
-export function relations(alive, tr, regions, prevHost = {}, pairs = null) {
+// sea：地域ごとの季節の強さ amp・雨季と乾季の強さ wet・冬と乾季のきびしさ S（ルール版8・nature.js の seasonMap）。冬のすごし方がちがうと押し合いが弱い（時間のすみ分け）・ねむる命は冬と乾季に隠れてかられにくい
+export function relations(alive, tr, regions, prevHost = {}, pairs = null, sea = null) {
   const n = alive.length, ids = alive.map((L) => L.id), T = ids.map((id) => tr.get(id)), G = alive.map((L) => L.genome);
   let ov = pairs?.ov, vul = pairs?.vul;
   if (!ov) {
     ov = []; vul = [];
     for (let i = 0; i < n; i++) { ov.push(new Float32Array(n)); vul.push(new Float32Array(n)); }
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
-      ov[i][j] = i === j ? 1 : overlap(T[i], T[j], G[i], G[j]);
+      ov[i][j] = i === j ? selfCrowd(T[i]) : overlap(T[i], T[j], G[i], G[j]);
       vul[i][j] = i === j || T[i].meat < 0.3 ? 0 : catchable(T[i], T[j], G[i]);
     }
   }
@@ -60,9 +64,12 @@ export function relations(alive, tr, regions, prevHost = {}, pairs = null) {
       if (P[j] > 0) out.mimic[ids[j]] = Math.max(out.mimic[ids[j]], m * (1 - T[j].toxin));
     }
     const kills = new Float32Array(n), hurt = new Float32Array(n);
+    // ルール版8：ねむる命は冬と乾季に隠れる（そのきびしさ S の分だけ見つかりにくい）・冬のすごし方がちがうと押し合いが弱い（気温か雨の季節の大きい方）
+    const amp = Math.max(sea?.amp?.[r] || 0, sea?.wet?.[r] || 0), W = sea?.S?.[r] || 0, niche = 1 - COEF.wayNiche * amp;
+    if (W > 0) for (let j = 0; j < n; j++) if (T[j].winter === 'sleep') avoid[j] = 1 - (1 - avoid[j]) * (1 - COEF.sleepHide * W * (0.4 + 0.6 * T[j].hibernate));
     for (let i = 0; i < n; i++) {
       let crowd = 0;
-      for (let j = 0; j < n; j++) crowd += P[j] * ov[i][j];
+      for (let j = 0; j < n; j++) crowd += P[j] * ov[i][j] * (amp > 0 && T[j].winter !== T[i].winter ? niche : 1);
       out.crowd[ids[i]][r] = crowd;
       if (!P[i] || T[i].meat < 0.3) { out.prey[ids[i]][r] = 0; continue; }
       // かる：まわりの食べやすい相手の量 → 食べ物の足りぐあい・相手の死

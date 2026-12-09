@@ -4,8 +4,11 @@
 import { makeRng, clamp } from '../core/rng.js';
 import { randomDNA, mutate as mutateDNA } from '../art/creature.js';
 import { partsFromDna, syncDevs, partTraits, mutateParts, mixParts } from './body.js';
+import { COEF } from './params.js';
 
 const r2 = (v) => Math.round(v * 100) / 100;
+// ルール版8：冬にねむる・休む傾き winter／渡る傾き roam／群れる傾き herd（どれも 0〜1）
+const WAYS = ['winter', 'roam', 'herd'];
 // ルール版4で足した遺伝子と、前のセーブのゲノムでのふだんの値
 // meat：食べ方（0 植物だけ … 1 ほかの命をかる）・toxin：毒・photo：光合成・parasite：共生の向き（0 たすけあう … 1 すみつく）・builder：すみか作り
 export function withGenes(g0) {
@@ -13,6 +16,7 @@ export function withGenes(g0) {
   if (g.meat == null) g = { ...g, meat: g.diet === 'omni' ? 0.4 : 0.1, toxin: 0, photo: 0, parasite: 0.2, builder: 0 };
   if (g.decomp == null) g = { ...g, decomp: 0 }; // ルール版6：分解（枯れた物を食べる）
   if (g.dna && !g.dna.parts) g = { ...g, dna: withParts(g.dna) }; // ルール版6：体の部位（前の器官の値から、同じ見た目になるように）
+  if (g.winter == null) { const r = makeRng('genome-genes8', g.dna?.seed ?? ''); g = { ...g, winter: r2(r.range(0, 0.25)), roam: r2(r.range(0, 0.25)), herd: r2(r.range(0, 0.3)) }; } // ルール版8：系統ごとに決まった低めの値
   return g;
 }
 export const withParts = (d) => (d.parts ? d : syncDevs({ ...d, parts: partsFromDna(d) }));
@@ -38,8 +42,11 @@ export function firstGenome(seed, env) {
     mutationRate: r2(r.range(0.04, 0.09)),
     meat, toxin: r2(r.range(0, 0.15)), photo: r2(r.range(0, 0.35)), parasite: r2(r.range(0, 0.6)), builder: r2(r.range(0, 0.2)),
     decomp: r2(makeRng('genome-first6', seed).range(0, 0.3)), // ルール版6（前の値の並びは変えない）
+    ...first8(seed),
   };
 }
+// ルール版8：はじめの命の冬のすごし方・渡り・群れ（低め・前の値の並びは変えない）
+function first8(seed) { const r = makeRng('genome-first8', seed); return { winter: r2(r.range(0, 0.2)), roam: r2(r.range(0, 0.2)), herd: r2(r.range(0, 0.25)) }; }
 
 const GENES = ['tempCenter', 'tempWidth', 'birthRate', 'brainPotential', 'cooperation', 'symbiosis', 'mutationRate', 'respiration', 'meat', 'finDev', 'toxin', 'photo', 'parasite', 'builder', 'decomp'];
 const UNIT = ['brainPotential', 'cooperation', 'symbiosis', 'meat', 'toxin', 'photo', 'parasite', 'builder', 'decomp'];
@@ -74,6 +81,10 @@ export function mutateGenome(g0, key, boost = 1) {
   }
   c.dna = syncDevs(c.dna);
   c.diet = c.meat > 0.3 ? 'omni' : 'plant'; // 前の形の目印（表示用）
+  // ルール版8：冬のすごし方・渡り・群れも小さく変わり、まれに跳ぶ（ほかの乱数の並びを変えないよう、別の系列で）
+  const r8 = makeRng('genome-mutate8', g.dna.seed, key);
+  for (const k of WAYS) if (r8.chance(0.3)) c[k] = r2(clamp((c[k] ?? 0) + r8.range(-0.16, 0.16), 0, 1));
+  if (r8.chance(0.04 * boost)) c[r8.pick(WAYS)] = r2(r8.next());
   return c;
 }
 
@@ -89,7 +100,20 @@ function partBased(g, d) {
   return {
     aquatic: b.aquatic, buoyancy: b.buoyancy, legs: b.legs, mobility, manipulation, organCost: b.upkeep, size, sapience, parts: b.count,
     detect: b.detect, defense, speed, colorful, camo: 1 - colorful, meat: g.meat, toxin: g.toxin, photo: g.photo, builder: g.builder, decomp: g.decomp ?? 0,
+    ...ways(g, speed, b.buoyancy, b.fin),
   };
+}
+
+// ルール版8：冬のすごし方・群れ（窓の担当との約束：この名前と値）
+//   winter：'stay' そのまま｜'sleep' ねむる・休む｜'migrate' 渡る（渡る傾きが上で、動ける体＝速さ・翼・ヒレがある時。体がなければねむる）
+//   social：'solo' ひとり｜'pair' つがい｜'herd' 群れ｜'colony' 巣（群れが強く、すみか作りも強い）・group：窓に一度に出す数の目安 1〜8
+//   しくみで使う数：hibernate ねむる傾き・roam 渡る傾き・herd 群れる傾き・move 動ける体
+function ways(g, speed, buoyancy, fin) {
+  const wv = g.winter ?? 0, rv = g.roam ?? 0, hv = g.herd ?? 0, move = clamp(Math.max(speed, buoyancy * 0.9, fin * 0.8), 0, 1);
+  const winter = Math.max(wv, rv) < COEF.wayMin ? 'stay' : rv >= wv && move >= COEF.wayMove ? 'migrate' : 'sleep';
+  const social = hv < 0.3 ? 'solo' : hv < 0.5 ? 'pair' : hv >= 0.6 && (g.builder ?? 0) >= 0.45 ? 'colony' : 'herd';
+  const group = social === 'solo' ? 1 : social === 'pair' ? 2 : social === 'colony' ? clamp(Math.round(3 + (hv - 0.6) * 7.5), 3, 6) : clamp(Math.round(3 + (hv - 0.5) * 10), 3, 8);
+  return { winter, social, group, hibernate: wv, roam: rv, herd: hv, move };
 }
 
 // ---- まざる子（ルール版5）：ポケフュージョンの考え方。形はどちらも自分たちの部品 ----
@@ -124,6 +148,8 @@ export function fuseGenome(g0, h0, key, boost = 1) {
     brainPotential: r2((c.brainPotential + h.brainPotential) / 2 + r.range(0, 0.1)), symbiosis: r2(c.symbiosis * 0.55), // 相手は体の中に入ったので、共生はよわく
     respiration: r.chance(0.5) ? h.respiration : c.respiration,
   };
+  const r8 = makeRng('genome-fuse8', g.dna.seed, h.dna.seed, key); // ルール版8：冬のすごし方と渡りはどちらかから・群れは得意な方
+  out.winter = r8.chance(0.5) ? h.winter : c.winter; out.roam = r8.chance(0.5) ? h.roam : c.roam; out.herd = r2(Math.max(c.herd, h.herd) * r8.range(0.85, 1));
   out.diet = out.meat > 0.3 ? 'omni' : 'plant';
   return out;
 }
@@ -132,7 +158,8 @@ export function takeoverGenome(g0, h0, key, boost = 1) {
   const g = withGenes(g0), h = withGenes(h0), r = makeRng('genome-takeover', g.dna.seed, h.dna.seed, key);
   const c = mutateGenome(g, key, boost), a = c.dna, b = h.dna;
   const dna = fixLegs({ ...b, seed: a.seed, parentIds: a.parentIds, hue: a.hue, accentHue: a.accentHue, sat: Math.min(90, (a.sat ?? 50) + 10), light: a.light ?? b.light, pattern: a.pattern === 'none' ? r.pick(['spots', 'stripe']) : a.pattern, eyeCount: a.eyeCount ?? b.eyeCount });
-  return { ...c, dna, tempCenter: h.tempCenter, tempWidth: Math.round((c.tempWidth + h.tempWidth) / 2), parasite: r2(c.parasite * 0.5), symbiosis: r2(c.symbiosis * 0.6), birthRate: r2(Math.max(c.birthRate, h.birthRate * 0.9)) };
+  // ルール版8：冬のすごし方と群れは自分の性質・渡りは相手の体の動きとまざる
+  return { ...c, dna, tempCenter: h.tempCenter, tempWidth: Math.round((c.tempWidth + h.tempWidth) / 2), parasite: r2(c.parasite * 0.5), symbiosis: r2(c.symbiosis * 0.6), birthRate: r2(Math.max(c.birthRate, h.birthRate * 0.9)), roam: r2((c.roam + h.roam) / 2) };
 }
 
 // 派生値（D）：毎回ここから計算し、保存しない。外見の多くに働きがある（ルール版4）
@@ -159,5 +186,6 @@ export function traits(g0) {
   return {
     aquatic, buoyancy, legs, mobility, manipulation, organCost: organs, size, sapience,
     detect, defense, speed, colorful, camo: 1 - colorful, meat: g.meat, toxin: g.toxin, photo: g.photo, builder: g.builder, decomp: g.decomp ?? 0,
+    ...ways(g, speed, buoyancy, fin),
   };
 }

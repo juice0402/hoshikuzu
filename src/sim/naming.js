@@ -84,7 +84,7 @@ export function rootName(g, pops, rare = null) {
   return fit(n);
 }
 
-// くらし方の変わり目（名前の頭につく）：かる・群れ・速い・かしこい・分解・寒さ／暑さ
+// くらし方の変わり目（名前の頭につく）：かる・群れ・速い・かしこい・分解・寒さ／暑さ・渡る・ねむる
 function habitOf(G, g, tp, tc) {
   if ((g.meat ?? 0) >= 0.55 && (G.meat ?? 0) < 0.55) return 'カリ';
   if ((g.cooperation ?? 0) >= 0.5 && (G.cooperation ?? 0) < 0.5) return 'ムレ';
@@ -93,6 +93,9 @@ function habitOf(G, g, tp, tc) {
   if ((g.decomp ?? 0) >= 0.5 && (G.decomp ?? 0) < 0.5) return 'ツチ';
   if ((g.tempCenter ?? 0) - (G.tempCenter ?? 0) <= -5) return 'サムガリ';
   if ((g.tempCenter ?? 0) - (G.tempCenter ?? 0) >= 5) return 'アツガリ';
+  // ルール版8：冬のすごし方・群れ方が変わった（渡る子・ねむる子・群れる子）
+  if (tc.winter !== tp.winter && tc.winter !== 'stay') return tc.winter === 'migrate' ? 'ワタリ' : 'ネムリ';
+  if ((tc.social === 'herd' || tc.social === 'colony') && tp.social !== tc.social) return 'ムレ';
   return '';
 }
 // 分かれた子：親の名前を受けつぎ、いちばん変わった所を1つだけ
@@ -124,12 +127,19 @@ export function childName(parent, g, pops, mate = null, rare = null, how = '') {
 // 見せる名前（名前のない前のセーブの系統は、体から）
 export const lineageName = (L, rare = null) => nameText(L.name || rootName(L.genome, L.pops, rare));
 // 同じ名前の系統がいっしょに生きている時は、あとの方を〇〇モドキ・ニセ〇〇に（見せる時だけ）
+//   12/9：長くなりすぎる時（スマホの1行＝16字まで）は、くらし方（ワタリ・ネムリ・ムレ＝ルール版8）や ほかの頭の言葉で（前に決まっていた名前は変わらない）
+const LONG = 16;
+const habitWords = (t) => [t?.winter === 'migrate' ? 'ワタリ' : t?.winter === 'sleep' ? 'ネムリ' : '', t?.social === 'herd' || t?.social === 'colony' ? 'ムレ' : ''].filter(Boolean);
 export function uniqueNames(list) {
   const used = new Set();
   for (const l of list) {
     let n = l.name;
-    if (used.has(n)) n = n.endsWith('モドキ') ? `${n.slice(0, -3)}ダマシ` : `${n}モドキ`;
-    for (const p of ['ニセ', 'コ', 'ヒメ']) if (used.has(n)) n = `${p}${n}`;
+    if (used.has(n)) {
+      const alt = n.endsWith('モドキ') ? `${n.slice(0, -3)}ダマシ` : `${n}モドキ`, chain = [alt];
+      for (const p of ['ニセ', 'コ', 'ヒメ']) chain.push(`${p}${chain[chain.length - 1]}`);
+      const more = [...habitWords(l.traits).filter((h) => !n.startsWith(h)).flatMap((h) => [`${h}${n}`, `${h}${alt}`]), ...['コ', 'ヒメ', 'オオ', 'ニセ', 'マメ'].flatMap((p) => [`${p}${n}`, `${p}${alt}`])];
+      n = chain.find((x) => x.length <= LONG && !used.has(x)) ?? more.find((x) => x.length <= LONG && !used.has(x)) ?? chain.find((x) => !used.has(x)) ?? chain[chain.length - 1];
+    }
     used.add(n); l.name = n;
   }
   return list;

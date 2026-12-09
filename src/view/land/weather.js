@@ -8,21 +8,31 @@ import { K } from './terrain.js';
 
 const SLOT = 150;
 const env = (age, dur, rise = 0.8, fall = 3) => (age < 0 || age > dur ? 0 : Math.min(1, age / rise) * Math.min(1, (dur - age) / fall));
-function slotWeather(model, k) {
+// season（季節の見た目・season.js の seasonLook）：冬は雪（寒さが深いほど・雨が雪に）・春は雨・夏は晴れ・秋は霧・雨季は雨が多く乾季は少ない（wet）
+function slotWeather(model, k, se) {
   const r = makeRng('weather', model.fixed.terrainSeed, k), W = model.weather;
   const w = { clear: 1.4, cloudy: 0.4 + model.sky.clouds, rain: W.rain * 1.7, snow: W.snow * 1.7, fog: W.fog * 0.7 };
+  if (se) {
+    const snowy = Math.min(1, se.snow * 2.2);
+    w.rain = Math.max(0, w.rain * (1 + se.spring * 1.2 + se.autumn * 0.3 - se.summer * 0.4 - se.winter * 0.6 + se.wet * 0.9) + (se.spring * 0.3 + Math.max(0, se.wet) * 0.4) * (W.rain > 0 ? 1 : 0));
+    w.clear *= Math.max(0.3, 1 + se.summer * 0.8 - se.wet * 0.3);
+    w.fog += se.autumn * 0.5 * (W.fog + 0.2);
+    w.snow += snowy * (0.5 + W.rain + W.snow); w.rain *= 1 - snowy * 0.85;
+  }
   let x = r.next() * Object.values(w).reduce((a, b) => a + b, 0), kind = 'clear';
   for (const [k2, v] of Object.entries(w)) { x -= v; if (x <= 0) { kind = k2; break; } }
   return { kind, power: r.range(0.45, 1) };
 }
-// fx：ボタンを押した時刻（ms）{ rain, cool, warm, mutate }
-export function weatherAt(model, nowMs, fx = {}) {
-  const T = nowMs / 1000, k = Math.floor(T / SLOT), f = T / SLOT - k, a = slotWeather(model, k), b = slotWeather(model, k + 1);
+// fx：ボタンを押した時刻（ms）{ rain, cool, warm, mutate }。seasonAt(ms)：その時刻の季節の見た目（天気の枠のまん中で決める＝枠の途中で天気がとばない）
+export function weatherAt(model, nowMs, fx = {}, seasonAt = null) {
+  const T = nowMs / 1000, k = Math.floor(T / SLOT), f = T / SLOT - k, se = (kk) => (seasonAt ? seasonAt((kk + 0.5) * SLOT * 1000) : null);
+  const a = slotWeather(model, k, se(k)), b = slotWeather(model, k + 1, se(k + 1));
   const mixw = f > 0.88 ? (f - 0.88) / 0.12 : 0; // 次の天気へ、ゆっくり移る
   const amt = (kind) => (a.kind === kind ? a.power : 0) * (1 - mixw) + (b.kind === kind ? b.power : 0) * mixw;
   const age = (t0) => (t0 ? (nowMs - t0) / 1000 : -1);
   const wx = { rain: amt('rain'), snow: amt('snow'), fog: amt('fog'), cloudy: amt('cloudy'), frost: 0, heat: 0 };
-  wx.heat = env(age(fx.warm), 8, 0.6, 3);
+  const now = seasonAt ? seasonAt(nowMs) : null;
+  wx.heat = Math.max(env(age(fx.warm), 8, 0.6, 3), now ? now.summer * 0.3 * (1 - wx.cloudy) * (1 - wx.rain) : 0); // 夏は強い日ざし
   wx.mutate = env(age(fx.mutate), 22, 1.2, 8); // ゆらぎ：ふしぎな光の雨
   wx.rain = Math.max(wx.rain * (1 - wx.heat * 0.9), env(age(fx.rain), 14) * 0.95); // 温めると雲が晴れる
   wx.snow = Math.max(wx.snow, env(age(fx.cool), 9) * 0.7);
