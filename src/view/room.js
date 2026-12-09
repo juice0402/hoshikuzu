@@ -197,13 +197,57 @@ function vine(b, key, x, y1) {
 }
 
 // ---- 光の層（なめらか）：ctx はゲームの1ピクセル＝k の大きさに合わせて描く ----
+// 光の玉は、色ごとに1回だけ小さな絵（128 ドット）に描いてとっておき、drawImage と globalAlpha で置く
+// （12/9：毎回 丸いグラデーションと色の文字を作るのが重かった〈1こまに数十〜150回〉。色の段は同じ・ちがいは 1/255 ほどで見えない）
+// kind 0：glowAt の段（1・0.35・0 を 0・0.45・1 に）／kind 1：まん中から外へまっすぐ消える（1 → 0）
+const SPR = 128, SPR_MAX = 40, sprites = new Map(), seen = new Map();
+function glowSprite(rgb, kind) {
+  const key = kind + rgb;
+  let c = sprites.get(key);
+  if (c) { sprites.delete(key); sprites.set(key, c); return c; } // よく使う色は のこる（消すのは長く使っていない色から）
+  // 0.5秒より長く使う色だけ絵にする（部屋に入る光や夕方の色のように 少しずつ変わる色は、もとのグラデーションで＝絵を作っては消すのをふせぐ）
+  const now = performance.now(), t0 = seen.get(key);
+  if (t0 === undefined) { if (seen.size > 256) seen.clear(); seen.set(key, now); return null; }
+  if (now - t0 < 500) return null;
+  seen.delete(key);
+  c = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(SPR, SPR) : typeof document !== 'undefined' ? Object.assign(document.createElement('canvas'), { width: SPR, height: SPR }) : null;
+  const x = c && c.getContext('2d');
+  if (!x) return null;
+  const h = SPR / 2, g = x.createRadialGradient(h, h, 0, h, h, h);
+  g.addColorStop(0, `rgba(${rgb},1)`); if (!kind) g.addColorStop(0.45, `rgba(${rgb},0.35)`); g.addColorStop(1, `rgba(${rgb},0)`);
+  x.fillStyle = g; x.fillRect(0, 0, SPR, SPR);
+  if (sprites.size >= SPR_MAX) sprites.delete(sprites.keys().next().value); // 色が多い時は古い物から（とっておく数に上限）
+  sprites.set(key, c);
+  return c;
+}
+// 絵で置けない時（明るさが 1 をこえる・なめらかにしない ctx）は、もとのグラデーションで
+const spriteOk = (ctx, a) => a <= 1 && ctx.imageSmoothingEnabled !== false;
 export const glowAt = (ctx, cx, cy, rx, ry, rgb, a) => {
+  if (!(a > 0)) return; // 見えない光（'lighter' でも ふつうの重ね方でも 何も変わらない）
+  const s = spriteOk(ctx, a) && glowSprite(rgb, 0);
+  if (s) {
+    const ga = ctx.globalAlpha, w = Math.abs(rx), h = Math.abs(ry);
+    ctx.globalAlpha = ga * a; ctx.drawImage(s, cx - w, cy - h, w * 2, h * 2); ctx.globalAlpha = ga;
+    return;
+  }
   ctx.save();
   ctx.translate(cx, cy); ctx.scale(rx, ry);
   const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
   g.addColorStop(0, `rgba(${rgb},${a})`); g.addColorStop(0.45, `rgba(${rgb},${a * 0.35})`); g.addColorStop(1, `rgba(${rgb},0)`);
   ctx.fillStyle = g; ctx.fillRect(-1, -1, 2, 2);
   ctx.restore();
+};
+// 光る点（海の中の光）：まん中 (x+0.5, y+0.5)・半径 2r で a → 0。四角 (x-2r, y-2r, 4r, 4r) で切る（もとの fillRect と同じ所だけ）
+export const softDot = (ctx, x, y, r, rgb, a) => {
+  if (!(a > 0)) return;
+  const R = r * 2, s = R > 0.5 && spriteOk(ctx, a) && glowSprite(rgb, 1);
+  if (s) {
+    const ga = ctx.globalAlpha, k = (2 * R - 0.5) / (2 * R); // 右と下は 0.5 だけ切れる
+    ctx.globalAlpha = ga * a; ctx.drawImage(s, 0, 0, SPR * k, SPR * k, x + 0.5 - R, y + 0.5 - R, 2 * R - 0.5, 2 * R - 0.5); ctx.globalAlpha = ga;
+    return;
+  }
+  const gr = ctx.createRadialGradient(x + 0.5, y + 0.5, 0, x + 0.5, y + 0.5, R); gr.addColorStop(0, `rgba(${rgb},${a})`); gr.addColorStop(1, `rgba(${rgb},0)`);
+  ctx.fillStyle = gr; ctx.fillRect(x - R, y - R, R * 2, R * 2);
 };
 // 'lighter' で足す光：光の帯のにじみ・壁にあたる光・床の光の柱
 export function drawRoomGlow(ctx, L) {

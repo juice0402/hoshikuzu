@@ -21,14 +21,25 @@ import { frameQuiet, civWatch, holdBuilding, drawScaffold } from './events.js';
 import { lifeOf } from './life.js';
 import { causeColor } from './touch.js';
 
-const cache = new Map();
+// 絵のとっておき：新しい組と古い組の2つ（数の上限は前と同じ 1400）。新しい組がいっぱいになったら古い組にして、前の古い組はすてる。古い組で見つかった絵は新しい組へうつす
+// （12/9：前は いっぱいになると全部すてていて、早回しの間 40こまごとに いま見えている絵まで全部 描きなおしていた。絵は同じ）
+const CACHE_HALF = 700;
+let cache = new Map(), cacheOld = new Map();
 // 開いたあと、はじめて描く絵（植物・生き物・建物・跡・季節の形）は1こま ms までにして、こえたら ART_WAIT を投げてそのこまは あきらめる（scene.js が窓をうすく暗いままにして次のこまで続きから・12/9 夜）
 export const ART_WAIT = Symbol('art-wait');
 export const artGate = { on: false, t0: 0, ms: 7, inside: false }; // inside：scene.js の thingsGated の中だけ止める（12/9：地形の作りなおし〈warmThings〉の中で投げて、こまがエラーで止まっていた）
 const gateCheck = () => { if (artGate.on && artGate.inside && performance.now() - artGate.t0 > artGate.ms) throw ART_WAIT; };
-const memo = (k, f) => { if (!cache.has(k)) { gateCheck(); if (cache.size > 1400) { cache.clear(); memoClears++; } cache.set(k, f()); } return cache.get(k); };
+const memo = (k, f) => {
+  let v = cache.get(k);
+  if (v !== undefined || cache.has(k)) return v;
+  if (cacheOld.has(k)) v = cacheOld.get(k);
+  else { gateCheck(); v = f(); }
+  if (cache.size >= CACHE_HALF) { cacheOld = cache; cache = new Map(); memoClears++; }
+  cache.set(k, v);
+  return v;
+};
 let memoClears = 0;
-export const debugMemo = () => ({ size: cache.size, clears: memoClears });
+export const debugMemo = () => ({ size: cache.size + cacheOld.size, clears: memoClears });
 // エネルギーの道ごとの明かりの色（火・電気・命の力・結晶の共鳴・地熱・光）
 export const ENERGY_COL = { fire: [255, 178, 96], electric: [214, 236, 255], bio: [150, 255, 170], crystal: [210, 170, 255], geo: [255, 110, 80], sun: [255, 240, 150] };
 
@@ -99,7 +110,7 @@ function enter(w, id, g, rs, need, edge, lo, hi, t, open) {
   else { w.x = lo + r * (hi - lo); w.born = t; }
   return side;
 }
-let lastSeen = -1e9;
+let lastSeen = -1e9, slotHold = null;
 const seen = new Map();
 // 絵のある所の四角（{ t, b, l, r }・左右反転もそろえる）：テントや低い家は四角の下のほうだけに描いてあるので、光や町の場所はここから
 const inkMemo = new WeakMap();
@@ -248,54 +259,82 @@ function giantSlots(g, model) {
 }
 
 // ---- 描く ----
+// 光る役わりの組（物ごとに配列を作らない・読むだけ）
+const GR_WIN = [B_ROLE.WIN, ROLE.GLOW, ...CIV_GLOW], GR_BD = [ROLE.GLOW, ...CIV_GLOW], GR_CR = [ROLE.GLOW, ROLE.EYE], GR_NONE = [];
+// 色の計算は pixels.js の mix と同じ式のまま、途中の配列を作らない（12/9：1こまに物の数×役わりの数だけ配列を作っていた）
+const RUIN_GLOW = [60, 60, 70], RUIN_C = [96, 98, 104];
 function litPalette(pal, L, hz, glowRoles, ruin = 0) {
+  const k0 = L.amb[0] + L.key[0] * 0.78, k1 = L.amb[1] + L.key[1] * 0.78, k2 = L.amb[2] + L.key[2] * 0.78, H = L.hazeC, rk = ruin * 0.8;
   return pal.map((c, role) => {
     if (!c) return c;
-    if (glowRoles.includes(role)) return ruin ? mix(c, [60, 60, 70], 0.7) : c;
-    let o = [0, 1, 2].map((j) => c[j] * (L.amb[j] + L.key[j] * 0.78));
-    if (ruin && !MOSS_ROLES.includes(role)) o = mix(o, [96, 98, 104], ruin * 0.8);
-    return mix(o, L.hazeC, hz);
+    if (glowRoles.includes(role)) return ruin ? mix(c, RUIN_GLOW, 0.7) : c;
+    let o0 = c[0] * k0, o1 = c[1] * k1, o2 = c[2] * k2;
+    if (ruin && !MOSS_ROLES.includes(role)) { o0 = Math.round(o0 + (RUIN_C[0] - o0) * rk); o1 = Math.round(o1 + (RUIN_C[1] - o1) * rk); o2 = Math.round(o2 + (RUIN_C[2] - o2) * rk); }
+    return [Math.round(o0 + (H[0] - o0) * hz), Math.round(o1 + (H[1] - o1) * hz), Math.round(o2 + (H[2] - o2) * hz)];
   });
 }
 let shMark = null, shGen = 0;
 function lastRow(px) { for (let y = px.length - 1; y >= 0; y--) if (px[y].some((v) => v)) return y; return px.length - 1; }
+// 絵の色のあるドットだけの一覧（絵ごとに1回・とっておく）：c 列・r 行・v 役わり・e となりが空（1 左・2 右）
+// 影と絵を置く時に、すきとおった所をとばす（12/9：64 の四角の半分より多くが空で、まわるだけで重かった。描く物は同じ）
+const opsMemo = new WeakMap();
+function opsOf(img) {
+  let q = opsMemo.get(img);
+  if (q) return q;
+  const px = img.pixels, n = px.length;
+  let k = 0;
+  for (let y = 0; y < n; y++) { const row = px[y]; for (let x = 0; x < n; x++) if (row[x]) k++; }
+  q = { k, c: new Uint16Array(k), r: new Uint16Array(k), v: new Array(k), e: new Uint8Array(k) };
+  let j = 0;
+  for (let y = 0; y < n; y++) {
+    const row = px[y];
+    for (let x = 0; x < n; x++) {
+      const v = row[x];
+      if (!v) continue;
+      q.c[j] = x; q.r[j] = y; q.v[j] = v; q.e[j] = (x - 1 < 0 || !row[x - 1] ? 1 : 0) | (x + 1 >= n || !row[x + 1] ? 2 : 0); j++;
+    }
+  }
+  opsMemo.set(img, q);
+  return q;
+}
 // 影：足もとから日の反対へのびる。地面・氷・水の上だけ（vm は画面の種類）
 // あらわれる・消える時は、網の目で少しずつ（ドット絵のまま。fade 0〜1）
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((k) => (k + 0.5) / 16);
 const hidden = (fade, X, Y) => fade < 1 && fade <= BAYER[((Y & 3) << 2) | (X & 3)];
 function castShadow(b, vm, img, x, y, L, flip, flat, fade = 1) {
-  const n = img.pixels.length, bottom = img.bottom ?? (img.bottom = lastRow(img.pixels));
-  if (!shMark || shMark.length !== b.W * b.H) shMark = new Uint32Array(b.W * b.H);
+  const n = img.pixels.length, bottom = img.bottom ?? (img.bottom = lastRow(img.pixels)), q = opsOf(img), qc = q.c, qr = q.r, W = b.W, H = b.H, d = b.d;
+  if (!shMark || shMark.length !== W * H) shMark = new Uint32Array(W * H);
   shGen++;
   const up = Math.min(1, L.key[1] * 1.3), shx = -L.dir * (0.4 + 1.8 * (1 - up)) * up, shy = flat ? 0 : 0.18 + 0.2 * up, base = y + bottom;
   const dark = 0.5 + 0.25 * (1 - up) + 0.2 * L.night;
-  for (let yy = 0; yy <= bottom; yy++) for (let xx = 0; xx < n; xx++) {
-    if (!img.pixels[yy][flip ? n - 1 - xx : xx]) continue;
+  for (let j = 0; j < q.k; j++) { // 色のあるドットだけ（もとは四角ぜんぶを回っていた）
+    const yy = qr[j], xx = flip ? n - 1 - qc[j] : qc[j];
     const h = bottom - yy, X = Math.round(x + xx + h * shx), Y = Math.round(base - h * shy);
-    if (X < 0 || Y < 0 || X >= b.W || Y >= b.H || hidden(fade, X, Y)) continue;
-    const i = Y * b.W + X, m = vm[i];
+    if (X < 0 || Y < 0 || X >= W || Y >= H || hidden(fade, X, Y)) continue;
+    const i = Y * W + X, m = vm[i];
     if ((m !== K.GROUND && m !== K.ICE && m !== K.WATER) || shMark[i] === shGen) continue;
     shMark[i] = shGen;
-    const o = i * 4; b.d[o] *= dark; b.d[o + 1] *= dark; b.d[o + 2] *= dark * 1.05 + 0.02;
+    const o = i * 4; d[o] *= dark; d[o + 1] *= dark; d[o + 2] *= dark * 1.05 + 0.02;
   }
 }
 // 絵を置く（左上 x, y・画面の座標）。rim：日の向きのふちを光らせる。waterY より下は水につかる
+// 色のあるドットだけを回る。ふちの色・水の色は配列を作らずにその場で（12/9：絵は同じ）
 function blit(b, img, pal, x, y, flip, L, rim, waterY = Infinity, wcol = null, fade = 1, wk = 0.85) {
-  const n = img.pixels.length, d = b.d, side = L.dir > 0.15 ? 1 : L.dir < -0.15 ? -1 : 0, rk = rim ? (0.35 + L.twi * 0.9) * Math.abs(L.dir) : 0;
-  for (let yy = 0; yy < n; yy++) {
-    const Y = y + yy;
-    if (Y < 0 || Y >= b.H) continue;
-    const row = img.pixels[yy];
-    for (let xx = 0; xx < n; xx++) {
-      const v = row[flip ? n - 1 - xx : xx];
-      if (!v || !pal[v]) continue;
-      const X = x + xx;
-      if (X < 0 || X >= b.W || hidden(fade, X, Y)) continue;
-      let c = pal[v];
-      if (rk && side) { const nx = xx + side, nv = nx < 0 || nx >= n ? 0 : row[flip ? n - 1 - nx : nx]; if (!nv) c = c.map((q, j) => q + L.key[j] * 90 * rk); } // 日の向きのとなりが空いている＝ふち
-      if (Y > waterY) c = mix(c, wcol, Math.min(wk, 0.45 + (Y - waterY) * 0.08));
-      const o = (Y * b.W + X) * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2];
-    }
+  const n = img.pixels.length, d = b.d, W = b.W, H = b.H, side = L.dir > 0.15 ? 1 : L.dir < -0.15 ? -1 : 0, rk = rim ? (0.35 + L.twi * 0.9) * Math.abs(L.dir) : 0;
+  const q = opsOf(img), qc = q.c, qr = q.r, qv = q.v, qe = q.e;
+  // 日の向きのとなり：左右反転しない時は side の向き、反転する時は絵の上で反対の向き（もとの nx の計算と同じ）
+  const eb = !(rk && side) ? 0 : flip ? (side > 0 ? 1 : 2) : side > 0 ? 2 : 1, r0 = L.key[0] * 90 * rk, r1 = L.key[1] * 90 * rk, r2 = L.key[2] * 90 * rk;
+  for (let j = 0; j < q.k; j++) {
+    const Y = y + qr[j];
+    if (Y < 0 || Y >= H) continue;
+    const c = pal[qv[j]];
+    if (!c) continue;
+    const X = x + (flip ? n - 1 - qc[j] : qc[j]);
+    if (X < 0 || X >= W || hidden(fade, X, Y)) continue;
+    let c0 = c[0], c1 = c[1], c2 = c[2];
+    if (eb && qe[j] & eb) { c0 = c0 + r0; c1 = c1 + r1; c2 = c2 + r2; } // 日の向きのとなりが空いている＝ふち
+    if (Y > waterY) { const k = Math.min(wk, 0.45 + (Y - waterY) * 0.08); c0 = Math.round(c0 + (wcol[0] - c0) * k); c1 = Math.round(c1 + (wcol[1] - c1) * k); c2 = Math.round(c2 + (wcol[2] - c2) * k); } // pixels.js の mix と同じ式
+    const o = (Y * W + X) * 4; d[o] = c0; d[o + 1] = c1; d[o + 2] = c2;
   }
 }
 
@@ -358,7 +397,11 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
     const m = Math.min(G_SIZE, Math.max(6, Math.round(G_SIZE * scaleAt(s.z) * (s.kind === 'mushroom' ? 1.7 : 1.3)))); // 建物よりも大きい（絵より大きくはしない）
     list.push({ pid: `gi:${s.kind}:${s.v}:${s.x}:${s.y}`, y: s.y, kind: 'gi', img: seasoned(key, sized(key, img, m, [ROLE.GLOW]), 'gi'), gx: s.x - (m >> 1), top: s.y - m + 1, z: s.z, glow: true });
   }
-  const slots = buildingSlots(g, model, v, { memo, span, rowOf, scaleAt }), nOf = new Map();
+  // 早回しの こま（fast）は、町・跡・地層の場所と絵の作りなおしを 0.25 秒に1回だけ（その間は前の物）。ふだんの こまは毎こま
+  // （12/9：早回しの間は町の発明や年月が毎こま変わり、毎こま家の絵を何軒も描きなおして重かった〈1こま 10ms ほど〉）
+  const hold = info.fast && slotHold && slotHold.g === g && t >= slotHold.t && t - slotHold.t < 0.25;
+  if (!hold) slotHold = { g, t, bd: buildingSlots(g, model, v, { memo, span, rowOf, scaleAt }), tr: traceSlots(g, model, v), st: strataSlots(g, model, v) };
+  const slots = slotHold.bd, nOf = new Map();
   for (const s of slots) nOf.set(s.cid, (nOf.get(s.cid) || 0) + 1);
   for (const s of slots) { // 町の場所と絵は town.js
     const sc = scaleAt(s.z), m = Math.max(8, Math.round(64 * sc * 1.3)), lift = s.float ? Math.round((30 + Math.sin(t * 0.7 + s.i) * 2) * sc) : 0;
@@ -375,13 +418,13 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
     list.push(it);
   }
   // 命の跡（ルール版4）：すみか（塚・巣・サンゴ）と、最近ほろびた系統の骨。町のない星でも、命のくらしが景色に残る
-  for (const s of traceSlots(g, model, v)) {
+  for (const s of slotHold.tr) {
     if (s.fid && ghostActive(s.fid)) continue; // ほろびた種の骨は、最後の1体が窓から出ていったあとに
     const key = `trimg:${s.kind}:${s.seed}`, img = memo(key, () => drawTrace(s.kind, s.seed, s.dna, s.size));
     const m = Math.max(5, Math.round(T_SIZE * scaleAt(s.z) * s.k));
     list.push({ pid: `tr:${s.kind}:${s.seed}`, y: s.y, kind: 'tr', img: s.kind === 'reef' ? sized(key, img, m, [ROLE.GLOW]) : seasoned(key, sized(key, img, m, [ROLE.GLOW]), 'tr'), gx: s.x - (m >> 1), top: s.y - m + 1 + (s.kind === 'reef' ? Math.round(m * 0.3) : 0), z: s.z, glow: s.kind === 'reef', wy: s.kind === 'reef' ? s.y - Math.round(m * 0.1) : Infinity });
   }
-  for (const s of strataSlots(g, model, v)) {
+  for (const s of slotHold.st) {
     const key = `stimg:${s.seed}`, img = memo(key, () => drawStrata(s.seed, s.layers, { stone: model.terrain.stone, soil: model.ground.soil }));
     const m = Math.max(10, Math.round(S_SIZE * scaleAt(s.z) * 1.3));
     list.push({ pid: `st:${s.seed}`, y: s.y, kind: 'tr', img: sized(key, img, m, [S_ROLE.FOSSIL]), gx: s.x - (m >> 1), top: s.y - m + 1, z: s.z });
@@ -397,9 +440,11 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
     reborn(p, t);
     p.t = t; p.item = it; it.fade = p.f = Math.min(1, (t - p.born) / 1.2);
   }
-  for (const [k, p] of seen) { const gone = t - p.t; if (gone > 0 && gone < 1) list.push({ ...p.item, fade: Math.min(p.item.fade, 1 - gone) }); else if (gone >= 1) seen.delete(k); }
+  // 早回しの こま（fast）は、消えていく物の名残（網の目で少しずつ消える写し）を描かない：ぱっと消える（12/9：入れかわりが速く、消えかけの写しが100近く積もって重かった。ふだんの こまは同じ）
+  const fast = !!info.fast;
+  for (const [k, p] of seen) { const gone = t - p.t; if (gone > 0 && gone < 1) { if (!fast) list.push({ ...p.item, fade: Math.min(p.item.fade, 1 - gone) }); } else if (gone >= 1) seen.delete(k); }
   // 窓から外れた1体（40秒の入れかわり・めったに見えない命の帰り・歩ける所がなくなった）は、その場で少しずつ消える
-  for (const w of walkers.values()) {
+  if (!fast) for (const w of walkers.values()) {
     const gone = t - w.t;
     if (gone > 0 && gone < 1 && w.last) for (const it of w.last) list.push({ ...it, fade: Math.min(it.fade ?? 1, 1 - gone) });
   }
@@ -410,7 +455,7 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
   hits.length = 0;
   const wcol = model.water.col.map((c, j) => c * (L.amb[j] + L.key[j] * 0.6));
   for (const s of list) {
-    const glowRoles = s.kind === 'bd' ? (L.night + L.twi * 0.5 > 0.35 && !s.ruin ? [B_ROLE.WIN, ROLE.GLOW, ...CIV_GLOW] : [ROLE.GLOW, ...CIV_GLOW]) : s.glow || s.kind === 'cr' ? [ROLE.GLOW, ROLE.EYE] : []; // 胞子と海の中の明かりは昼も光る
+    const glowRoles = s.kind === 'bd' ? (L.night + L.twi * 0.5 > 0.35 && !s.ruin ? GR_WIN : GR_BD) : s.glow || s.kind === 'cr' ? GR_CR : GR_NONE; // 胞子と海の中の明かりは昼も光る
     const pal = litPalette(s.img.palette, L, hz(s.z), glowRoles, s.ruin), x = cam.x(s.gx, s.z);
     if (s.kind === 'bd' && !s.ruin && ENERGY_COL[s.energy] && glowRoles.includes(B_ROLE.WIN)) pal[B_ROLE.WIN] = ENERGY_COL[s.energy]; // 夜の窓の明かりは、エネルギーの道の色
     if (!s.fly && !s.swim) castShadow(b, vm, s.img, x, s.top + (s.lift || 0), L, s.flip, !!s.lift, s.fade ?? 1);

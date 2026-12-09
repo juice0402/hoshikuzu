@@ -8,6 +8,7 @@ import { makeNoise2 } from './noise.js';
 import { mix } from '../pixels.js';
 import { dither } from '../planet.js';
 import { liteLights } from './glow.js';
+import { softDot } from '../room.js';
 
 const cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const hash = (i, s) => { const h = Math.sin(i * 12.9898 + s * 78.233) * 43758.5453; return h - Math.floor(h); };
@@ -52,6 +53,14 @@ export function seaLight(L, model, ice = 0) {
   return { ...L, zen, hor, key, amb, hazeC: mix(hor, zen, 0.25), stars: 0, twi: 0, dir: L.dir * 0.25, day: day * br, sea: true };
 }
 
+// 底の光のゆらめき用：x ごとの sin・cos の表（画面のはばごとに1回）
+let CT = null;
+function causticTables(W) {
+  if (CT && CT.W === W) return CT;
+  const f = (k, fn) => Float64Array.from({ length: W }, (_, x) => fn(x * k));
+  CT = { W, s42: f(0.42, Math.sin), c42: f(0.42, Math.cos), s10: f(0.1, Math.sin), c10: f(0.1, Math.cos) };
+  return CT;
+}
 // ドット：水面（ゆらめき・氷）・雨の波紋・底の光のゆらめき・泡・ただよう粒
 export function drawSeaFx(b, vm, info, model, wx, se) {
   const { W, H, HZ, L, t, lite } = info, d = b.d, ice = info.seaIce;
@@ -66,10 +75,17 @@ export function drawSeaFx(b, vm, info, model, wx, se) {
   if (wx.rain > 0.05 && ice < 0.05) for (let i = 0; i < Math.round(8 * wx.rain); i++) { const ph = (t * 1.3 + hash(i, 1)) % 1, x = hash(i, 2) * W + Math.floor(t * 1.3 + hash(i, 1)) * 13 % W, r = 1 + ph * 4; put(x - r, 1, top, 0.5 * (1 - ph)); put(x + r, 1, top, 0.5 * (1 - ph)); } // 雨は水面の波紋
   // 底の光のゆらめき（浅い海の昼ほど強い）
   const ca = (model.sea.deep ? 0.25 : 0.7) * L.day * (1 - ice);
-  if (ca > 0.08) for (let y = HZ + 3; y < H; y += lite ? 2 : 1) for (let x = (y & 1); x < W; x += 2) {
-    if (vm[y * W + x] !== K.GROUND) continue;
-    const v = Math.sin(x * 0.42 + t * 1.1 + Math.sin(y * 0.31 + t * 0.7) * 2) + Math.sin(y * 0.5 - t * 0.8 + x * 0.1);
-    if (v > 1.45) put(x, y, top, 0.22 * ca);
+  // 行ごとの角度は行で1回・x の分は表から：sin(a + b) = sin a・cos b + cos a・sin b（12/9：ドットごとに sin を4回で重かった。もとの式とのちがいは 1e-12 ほどで見えない）
+  if (ca > 0.08) {
+    const T = causticTables(W), s42 = T.s42, c42 = T.c42, s10 = T.s10, c10 = T.c10, t11 = t * 1.1, t08 = t * 0.8;
+    for (let y = HZ + 3; y < H; y += lite ? 2 : 1) {
+      const A = t11 + Math.sin(y * 0.31 + t * 0.7) * 2, B = y * 0.5 - t08, sA = Math.sin(A), cA = Math.cos(A), sB = Math.sin(B), cB = Math.cos(B);
+      for (let x = (y & 1); x < W; x += 2) {
+        if (vm[y * W + x] !== K.GROUND) continue;
+        const v = sA * c42[x] + cA * s42[x] + (sB * c10[x] + cB * s10[x]);
+        if (v > 1.45) put(x, y, top, 0.22 * ca);
+      }
+    }
   }
   // 泡（底から上へ）とただよう粒
   for (let i = 0; i < (lite ? 6 : 12); i++) { const P = 5 + hash(i, 3) * 6, ph = (t / P + hash(i, 4)) % 1, x = hash(i, 5) * W + Math.sin(t * 2 + i) * 1.5, y = H - 4 - ph * (H - 8); put(x, y, top, 0.55 * (1 - ph * 0.5)); if (hash(i, 6) > 0.6) put(x + 1, y - 1, top, 0.3); }
@@ -92,10 +108,7 @@ export function drawSeaGlow(ctx, info) {
     ctx.fillStyle = top; ctx.fillRect(0, 0, W, H * 0.12);
     ctx.restore();
   }
-  for (const [x, y, c, r, a] of info.lite ? liteLights(info.lights) : info.lights) {
-    const gr = ctx.createRadialGradient(x + 0.5, y + 0.5, 0, x + 0.5, y + 0.5, r * 2); gr.addColorStop(0, `rgba(${c},${a})`); gr.addColorStop(1, `rgba(${c},0)`);
-    ctx.fillStyle = gr; ctx.fillRect(x - r * 2, y - r * 2, r * 4, r * 4);
-  }
+  for (const [x, y, c, r, a] of info.lite ? liteLights(info.lights) : info.lights) softDot(ctx, x, y, r, c, a); // 色ごとにとっておいた光の絵で（room.js）
   const gl = ctx.createLinearGradient(0, 0, W, H); gl.addColorStop(0, 'rgba(160,220,255,0.05)'); gl.addColorStop(0.5, 'rgba(160,220,255,0)'); gl.addColorStop(1, 'rgba(160,220,255,0.03)'); // 窓ガラスのつや
   ctx.fillStyle = gl; ctx.fillRect(0, 0, W, H);
 }

@@ -162,6 +162,17 @@ export function composeLand(g, lit, b, vm, cam, L) {
       vm.set(mask.subarray(src, src + W), y * W);
       continue;
     }
+    if (sM === 0 && sF === 0) { // 層がずれない時（いまのカメラ）：行ごと写して、遠い山・中の山でない所だけ空に（12/9：1ドットずつ写すのが重かった。絵は同じ）
+      const src = y * GW + M, row = y * W;
+      d.set(lit.subarray(src * 4, (src + W) * 4), row * 4);
+      for (let x = 0; x < W; x++) {
+        const k = mask[src + x];
+        if (k === K.MID || k === K.FAR) { vm[row + x] = k; continue; }
+        vm[row + x] = K.SKY;
+        if (k !== K.SKY) { const c = skyColor(L, y, HZ, x), o = (row + x) * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255; }
+      }
+      continue;
+    }
     for (let x = 0; x < W; x++) {
       let gi = y * GW + x + M - sM, k = mask[gi];
       if (k !== K.MID) { gi = y * GW + x + M - sF; k = mask[gi]; if (k !== K.FAR) { gi = y * GW + x + M; k = K.SKY; } }

@@ -64,6 +64,7 @@ export function starsFor(W, HZ, seed) {
 }
 
 // 太陽・月・輪（空の所だけに描く。mask[i] が 1 の所が空）
+const STAR = [230, 236, 255];
 export function drawSkyBodies(b, g, model, L, sun, bodies, t) {
   const { W, HZ, mask } = g, d = b.d, moons = [];
   const onSky = (x, y) => x >= 0 && y >= 0 && x < W && y < g.H && mask[y * W + x] === 1;
@@ -71,11 +72,12 @@ export function drawSkyBodies(b, g, model, L, sun, bodies, t) {
   // 星（夜と、空気のうすい星の昼）
   if (L.stars > 0.05) for (const [x, y, br, ph] of starsFor(W, HZ, model.fixed.terrainSeed)) {
     const a = L.stars * (0.25 + 0.75 * br) * (0.75 + 0.25 * Math.sin(t * 1.5 + ph)) * (1 - (y / HZ) * 0.6);
-    if (a > 0.06) put(x, y, [230, 236, 255], Math.min(1, a));
+    if (a > 0.06) put(x, y, STAR, Math.min(1, a));
   }
   // 惑星の輪：空をまたぐ大きな弧（昼は明るく、夜はうっすら）
   if (bodies?.ring) {
     const cx = W * 0.62, cy = HZ + g.H * 0.55, rx = W * 0.95, ry = g.H * 0.82, a0 = bodies.ring.bins;
+    const rc = mix([214, 200, 176], L.hor, 0.35); // 輪の色はこまに1回（12/9：ドットごとに配列を作っていた）
     for (let x = 0; x < W; x++) {
       const u = (x - cx) / rx;
       if (Math.abs(u) >= 1) continue;
@@ -83,7 +85,7 @@ export function drawSkyBodies(b, g, model, L, sun, bodies, t) {
       for (let j = 0; j < a0.length; j += 2) {
         const al = a0[j] * (0.25 + 0.55 * L.day + 0.15 * L.twi);
         if (!al) continue;
-        put(x, Math.round(yy - j * 0.5), mix([214, 200, 176], L.hor, 0.35), al * 0.7);
+        put(x, Math.round(yy - j * 0.5), rc, al * 0.7);
       }
     }
   }
@@ -148,7 +150,7 @@ export function drawClouds(b, g, clouds, L, model, t) {
   const { W, mask } = g, d = b.d, wind = model.fixed.wind;
   // 雲も地面と同じ光：白 ×（まわりの光＋日ざし×向き）。上は日ざしを受け、下はまわりの光だけ
   const albedo = mix([246, 246, 252], L.hor, 0.15), tone = (lam) => albedo.map((c, i) => Math.min(255, c * (L.amb[i] * 1.15 + L.key[i] * lam)));
-  const lit = tone(0.95), shade = tone(0.25);
+  const lit = tone(0.95), shade = tone(0.25), mid = mix(lit, shade, 0.5); // まん中の色もこまに1回（12/9：ドットごとに配列を作っていた）
   for (const c of clouds) {
     const span = W + c.w + 40, x0 = Math.round((((c.x0 + t * c.sp * wind * 0.8) % span) + span) % span) - c.w - 20;
     if (!c.shape) { // 形（中か・ふちか）は雲ごとに1回だけ計算してとっておく
@@ -169,7 +171,7 @@ export function drawClouds(b, g, clouds, L, model, t) {
       if (!sv) continue;
       const edge = sv === 2 ? 1 : 0, X = x0 + x + c.ox, Y = c.y + y + c.oy;
       if (X < 0 || X >= W || Y < 0 || mask[Y * W + X] !== 1) continue;
-      const kk = y / c.sh + dither(X, Y) * 0.25, col = kk < 0.45 ? lit : kk < 0.72 ? mix(lit, shade, 0.5) : shade;
+      const kk = y / c.sh + dither(X, Y) * 0.25, col = kk < 0.45 ? lit : kk < 0.72 ? mid : shade;
       const o = (Y * W + X) * 4, a = (edge ? 0.55 : 0.92) * (0.6 + 0.4 * (1 - c.far * 0.5));
       d[o] += (col[0] - d[o]) * a; d[o + 1] += (col[1] - d[o + 1]) * a; d[o + 2] += (col[2] - d[o + 2]) * a;
     }
