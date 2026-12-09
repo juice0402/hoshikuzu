@@ -12,7 +12,9 @@ const cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const hashF = (x, y) => { const h = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453; return h - Math.floor(h); };
 const quantile = (vals, f) => { const s = Float32Array.from(vals).sort(); return s[Math.min(s.length - 1, Math.max(0, Math.floor(f * s.length)))]; };
 
-export function buildLand(model, W, H) {
+// 12/9 夜：作るのは少しずつ（buildLandSteps は何行かごとに一休み＝scene.js が1こま数ms ずつ進めて、できたら入れかえる。スマホで1こまの山を出さない）
+export function buildLand(model, W, H) { const it = buildLandSteps(model, W, H); for (;;) { const r = it.next(); if (r.done) return r.value; } }
+export function* buildLandSteps(model, W, H) {
   const HZ = Math.round(H * 0.5), n = W * H, T = model.terrain, G = model.ground, Wt = model.water;
   const g = { W, H, HZ, blades: [], key: `${model.key}|${W}x${H}`, mask: new Uint8Array(n), alb: new Uint8ClampedArray(n * 3), face: new Float32Array(n), far: new Float32Array(n), edge: new Uint8Array(n), z: new Float32Array(n), emit: [], water: [], cls: new Uint8Array(n), rank: new Uint8Array(n) }; // cls・rank：季節（season.js）が色をぬりなおす所の種類と順（雪のつもる順・岸からの近さ）
   const nt = makeNoise(model.fixed.terrainSeed, 5), ns = makeNoise(`${model.fixed.terrainSeed}:s`, 2), nd = makeNoise(`${model.fixed.terrainSeed}:d`, 4);
@@ -39,19 +41,27 @@ export function buildLand(model, W, H) {
   const midTop = Int16Array.from(midH, (h) => HZ + 1 - Math.round(H * 0.065 * T.relief * (T.hills ?? 1) * h)); // 平らな所ほど丘が低い
   g.farTop = farTop; g.midTop = midTop;
   // ---- 地面の草と水のしきい（量に合わせて、ちょうどその割合になる高さ）----
-  const gv = [], wv = [];
+  const NG = Math.max(0, H - HZ - 2) * W, gv = new Float32Array(NG), wv = new Float32Array(NG); // 数の配列（push の山で GC を出さない）
+  let gp = 0;
   // 地面の上の位置（遠近法）：X は横、D は奥行き（手前 1・地平に近いほど大きい）。奥ほど模様が細かく見える
   const groundUV = (x, y) => { const z = (y - HZ) / (H - HZ), D = 1 / (z * 0.94 + 0.06); return [z, ((x - W / 2) / W) * D * 2.2, D]; };
-  for (let y = HZ + 2; y < H; y++) for (let x = 0; x < W; x++) {
+  // 重いループは ふつうの関数にして、行のまとまりごとに一休み（ジェネレーターの中で回すと遅くなる）
+  const noiseRows = (y0, y1) => { for (let y = y0; y < y1; y++) for (let x = 0; x < W; x++) {
     const [z, X, D] = groundUV(x, y);
-    gv.push(D > 5 ? nvF(X * 1.1, D * 2.6) : nv(X * 1.1, D * 2.6)); // 遠くは細かい模様をはぶく
-    wv.push(nw(X * 0.7 + 3, D * 1.7) + (x / W - 0.5) * 0.3 - z * 0.38 + (z > 0.86 ? -0.3 : 0));
-  }
-  const gTh = quantile(gv, G.vegNear), wTh = Wt.cover > 0.01 ? quantile(wv, 1 - Wt.cover) : Infinity;
+    gv[gp] = D > 5 ? nvF(X * 1.1, D * 2.6) : nv(X * 1.1, D * 2.6); // 遠くは細かい模様をはぶく
+    wv[gp++] = nw(X * 0.7 + 3, D * 1.7) + (x / W - 0.5) * 0.3 - z * 0.38 + (z > 0.86 ? -0.3 : 0);
+  } };
+  for (let y = HZ + 2; y < H; y += 8) { yield; noiseRows(y, Math.min(H, y + 8)); }
+  yield;
+  const gTh = quantile(gv, G.vegNear);
+  yield;
+  const wTh = Wt.cover > 0.01 ? quantile(wv, 1 - Wt.cover) : Infinity;
+  yield;
   const snowTh = T.snowNear > 0 ? quantile(gv, 1 - T.snowNear) : Infinity;
+  yield;
   let gi = 0;
   const put = (i, c) => { g.alb[i * 3] = c[0]; g.alb[i * 3 + 1] = c[1]; g.alb[i * 3 + 2] = c[2]; };
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+  const mainRows = (y0, y1) => { for (let y = y0; y < y1; y++) for (let x = 0; x < W; x++) {
     const i = y * W + x, ft = farTop[x], mt = midTop[x];
     if (y < ft && y < mt) { g.mask[i] = K.SKY; continue; }
     if (y < mt) { // 遠い山
@@ -93,30 +103,35 @@ export function buildLand(model, W, H) {
     else if (veg < gTh && z > 0.35 && hashF(x, y) < 0.04 + 0.12 * z) g.blades.push(x, y, 1 + Math.round(z * 3), Math.round(z * 100)); // 風でゆれる草の葉（x, y, 高さ, 奥行き）
     if (G.lava > 0 && Math.abs(n2(X * 2.5, D * 6) - 0.5) < 0.016 * G.lava) { c = [60, 40, 36]; g.emit.push([x, y]); g.cls[i] = 9; }
     put(i, c);
-  }
+  } };
+  for (let y = 0; y < H; y += 6) { yield; mainRows(y, Math.min(H, y + 6)); }
   // 岸：水のとなりの地面は浜（凍っていれば雪）
-  for (let y = HZ + 2; y < H; y++) for (let x = 0; x < W; x++) {
+  yield;
+  const shoreRows = (y0, y1) => { for (let y = y0; y < y1; y++) for (let x = 0; x < W; x++) {
     const i = y * W + x;
     if (g.mask[i] !== K.GROUND) continue;
     const nb = [i - 1, i + 1, i - W, i + W].some((j) => j >= 0 && j < n && (g.mask[j] === K.WATER || g.mask[j] === K.ICE));
     if (nb) { put(i, Wt.frozen > 0.45 ? G.snow : G.sand); if (g.cls[i] !== 8) g.cls[i] = 7; }
-  }
+  } };
+  for (let y = HZ + 2; y < H; y += 24) { yield; shoreRows(y, Math.min(H, y + 24)); }
   // 水の岸からの近さ（横と、たて×2 の近い方・ドット）：冬に岸から凍る（season.js）
-  for (const i of g.water) {
-    const x = i % W, y = (i / W) | 0;
+  const waterRange = (q0, q1) => { for (let q = q0; q < q1; q++) {
+    const i = g.water[q], x = i % W, y = (i / W) | 0;
     let d = 255;
     for (let k = 1; k < 64 && k < d; k++) if ((x - k >= 0 && g.mask[i - k] !== K.WATER) || (x + k < W && g.mask[i + k] !== K.WATER)) { d = k; break; }
     for (let k = 1; k * 2 < d && k < 32; k++) if ((y - k > HZ && g.mask[i - k * W] !== K.WATER) || (y + k < H && g.mask[i + k * W] !== K.WATER)) { d = k * 2; break; }
     g.rank[i] = d;
-  }
+  } };
+  for (let q = 0; q < g.water.length; q += 1500) { yield; waterRange(q, Math.min(g.water.length, q + 1500)); }
   return g;
 }
 
 // 光を当てた背景を out（RGBA）に描く
-export function lightLand(g, model, L, out) {
+// y0〜y1 の行だけ（scene.js が数こまに分けて ぬる。3秒ごとの光の変わり目は小さいので、行ごとに1こまずれても見えない）
+export function lightLand(g, model, L, out, y0 = 0, y1 = g.H) {
   const { W, H, HZ, alb, face, far, edge } = g, mask = g.smask || g.mask, haze = model.sky.haze; // smask：冬に岸から凍った水（season.js）
   const up = Math.max(0, Math.min(1, L.key[1] * 1.2));
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+  for (let y = y0; y < Math.min(H, y1); y++) for (let x = 0; x < W; x++) {
     const i = y * W + x, o = i * 4, k = mask[i];
     let c;
     if (k === K.SKY) c = skyColor(L, y, HZ, x);

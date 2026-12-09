@@ -21,7 +21,9 @@ import { frameQuiet, civWatch, holdBuilding, drawScaffold } from './events.js';
 import { lifeOf } from './life.js';
 
 const cache = new Map();
-const memo = (k, f) => { if (!cache.has(k)) { if (cache.size > 1400) cache.clear(); cache.set(k, f()); } return cache.get(k); };
+const memo = (k, f) => { if (!cache.has(k)) { if (cache.size > 1400) { cache.clear(); memoClears++; } cache.set(k, f()); } return cache.get(k); };
+let memoClears = 0;
+export const debugMemo = () => ({ size: cache.size, clears: memoClears });
 // エネルギーの道ごとの明かりの色（火・電気・命の力・結晶の共鳴・地熱・光）
 export const ENERGY_COL = { fire: [255, 178, 96], electric: [214, 236, 255], bio: [150, 255, 170], crystal: [210, 170, 255], geo: [255, 110, 80], sun: [255, 240, 150] };
 
@@ -302,6 +304,12 @@ function markFocus(b, t) {
   for (let i = 0; i < k; i++) { dot(x0 + i, y0); dot(x0, y0 + i); dot(x1 - i, y0); dot(x1, y0 + i); dot(x0 + i, y1); dot(x0, y1 - i); dot(x1 - i, y1); dot(x1, y1 - i); }
 }
 
+// 新しい地形の場所（植物・大きな物・町・跡・地層）を前もって作っておく（scene.js が地形を入れかえる前に・入れかえたこまに山を出さない）
+export function warmThings(g, model, v) {
+  floraSlots(g, model); giantSlots(g, model);
+  if (!v) return;
+  traceSlots(g, model, v); strataSlots(g, model, v); buildingSlots(g, model, v, { memo, span, rowOf, scaleAt });
+}
 // vm：画面の種類（地面・水など）。cam.x(gx, z)：地形の x → 画面の x
 export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
   const list = [], haze = model.sky.haze, SE = info.season;

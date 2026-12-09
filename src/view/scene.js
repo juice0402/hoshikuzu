@@ -6,37 +6,81 @@
 // 光の層（なめらか）は drawWindowGlow（land/glow.js）。しくみの状態（view）は読むだけ
 import { landModel } from './land/model.js';
 import { dayPhase, sunAt, lightAt, drawSkyBodies, sunVisible, makeClouds, drawClouds } from './land/sky.js';
-import { buildLand, lightLand, composeLand } from './land/terrain.js';
+import { buildLand, buildLandSteps, lightLand, composeLand } from './land/terrain.js';
 import { drawWater } from './land/water.js';
-import { drawThings } from './land/things.js';
+import { drawThings, warmThings } from './land/things.js';
 import { weatherAt, drawPrecip, drawHeat, drawGlass } from './land/weather.js';
 import { drawBlades, drawCloudShadows } from './land/wind.js';
 import { makeIslands, drawIslands } from './land/islands.js';
 import { drawLandGlow } from './land/glow.js';
 import { skyBodies } from './space.js';
-import { seasonNow, seasonAtMs, seasonLand, drawSeasonFx } from './land/season.js';
+import { seasonNow, seasonAtMs, seasonLand, seasonLandSteps, needSeasonLand, drawSeasonFx } from './land/season.js';
 import { orbitOf } from './land/life.js';
 
 // 横のゆとり・ずれの大きさ（手前）・ひと往復の秒。12/9 しょーくん「コロニーは地面に置いてあって、定点で見ている」→ ずれは 0（景色は動かない。雲・浮かぶ島・生き物だけが動く）
 const M = 7, DRIFT = 0, DRIFT_SEC = 80;
 let geo = null, lit = null, litKey = '', clouds = null, cloudKey = '', vm = null, islands = [];
 const slotSeason = new Map();
+export const debugScene = { light: 0, season: 0, clouds: 0, geo: 0, chunk: {} }; // 確かめ用：重い作りなおしの回数・仕事の1かたまりの いちばん長い ms
+let ph = '';
+
+// 重い作りなおし（12/9 夜：スマホで1こまの山を出さない）：地形（景色の設計図が変わった時）・季節の地形の色・3秒ごとの光は、
+// 1つずつ「仕事」にして 1こま BUDGET ms まで進める。地形は できあがるまで前の物を見せて、できたら入れかえる（色と光もつけてから）
+const BUDGET = 1.5, ROWS = 12;
+let job = null;
+const cur = { L: null, v: null, k: '' };
+function* lightRows(g, model, out) { for (let y = 0; y < g.H; y += ROWS) { lightLand(g, model, cur.L, out, y, y + ROWS); yield; } }
+function* geoJob(model, W, H, se, done) {
+  ph = 'build'; const g = yield* buildLandSteps(model, W, H);
+  ph = 'season'; if (needSeasonLand(g, se)) yield* seasonLandSteps(g, model, se);
+  ph = 'light'; const l2 = new Uint8ClampedArray(g.W * g.H * 4);
+  yield* lightRows(g, model, l2);
+  ph = 'islands'; const isl = makeIslands(model, g.W, g.HZ); yield;
+  ph = 'warm'; warmThings(g, model, cur.v); yield; // 植物・町・跡の場所も前もって
+  ph = 'swap';
+  done(g, l2, isl);
+}
+function* litJob(g, model, se, done) {
+  if (se && needSeasonLand(g, se)) yield* seasonLandSteps(g, model, se);
+  yield* lightRows(g, model, lit);
+  done();
+}
+export const debugJob = () => (job ? job.kind : '');
+function runJob() {
+  const t0 = performance.now();
+  while (job && performance.now() - t0 < BUDGET) {
+    const a = performance.now(), p0 = ph, done = job.it.next().done, d = performance.now() - a;
+    if (d > (debugScene.chunk[p0] || 0)) debugScene.chunk[p0] = Math.round(d * 10) / 10;
+    if (done) job = null;
+  }
+}
 
 // opts：now（時計の ms）・phase（時間帯 0〜1 を決めて見たい時）・season（0〜3 → 1年の 0・0.25・0.5・0.75）・year（1年の中の位置 0〜1）・fx（ボタンを押した時刻 { rain, cool, warm }）・lite（重い端末）
 // 季節（land/season.js）：星と窓の地域の季節の形（land/life.js の orbitOf → sim/nature.js の seasonCurve）で、草木の色・雪・岸の氷・花・落ち葉・天気の出やすさ・昼の長さ・生き物のくらし
 export function drawWindow(b, v, t, seed, opts = {}) {
   const model = landModel(v, seed), now = opts.now ?? Date.now();
-  const gk = `${model.key}|${b.W + 2 * M}x${b.H}`;
-  if (!geo || geo.key !== gk) { geo = buildLand(model, b.W + 2 * M, b.H); lit = new Uint8ClampedArray(geo.W * b.H * 4); litKey = ''; islands = makeIslands(model, geo.W, geo.HZ); }
+  const GW = b.W + 2 * M, gk = `${model.key}|${GW}x${b.H}`;
+  const first = !geo || geo.W !== GW || geo.H !== b.H; // はじめて・画面の大きさが変わった時だけ、その場で作る
+  if (first) { geo = buildLand(model, GW, b.H); debugScene.geo++; lit = new Uint8ClampedArray(geo.W * b.H * 4); litKey = ''; islands = makeIslands(model, geo.W, geo.HZ); job = null; }
   if (!vm || vm.length !== b.W * b.H) vm = new Uint8Array(b.W * b.H);
   const orb = orbitOf(v, model.where), fix = { season: opts.season, year: opts.year }, SE = seasonNow(now, model, orb, fix);
   const seasonFx = (ms) => { if (ms === now) return SE; const k = `${model.key}|${orb.key}|${opts.season}|${opts.year}|${ms}`; if (!slotSeason.has(k)) { if (slotSeason.size > 8) slotSeason.clear(); slotSeason.set(k, seasonAtMs(ms, model, orb, fix)); } return slotSeason.get(k); }; // 天気の枠の季節（枠ごとにとっておく）
-  if (seasonLand(geo, model, SE)) litKey = ''; // 季節の見た目が変わった時だけ、地形の色をぬりなおす
+  if (first && seasonLand(geo, model, SE)) debugScene.season++; // 季節の見た目が変わった時だけ、地形の色をぬりなおす（ふだんは下の仕事で少しずつ）
   const phase = opts.phase ?? dayPhase(now, model), sun = sunAt(phase, SE.day), wx = weatherAt(model, now, opts.fx, seasonFx);
   const L = lightAt(model, sun, wx);
   // 背景の光は、時間が 1/240 日（3秒）進むか、くもり具合が変わるたびにぬりなおす
   const k = `${gk}|${Math.floor(phase * 240)}|${Math.round(wx.over * 8)}|${Math.round(wx.heat * 4)}`;
-  if (k !== litKey) { lightLand(geo, model, L, lit); litKey = k; }
+  cur.L = L; cur.v = v; cur.k = k;
+  if (first || litKey === '') { lightLand(geo, model, L, lit); litKey = k; debugScene.light++; }
+  if (job && job.kind === 'geo' && job.key !== gk) job = null; // 作っている間に設計図がまた変わった（もどった）
+  if (!job && geo.key !== gk) {
+    const key = gk;
+    job = { kind: 'geo', key, it: geoJob(model, GW, b.H, SE, (g, l2, isl) => { if (g.W === GW && g.H === b.H) { geo = g; lit = l2; islands = isl; litKey = cur.k.startsWith(key) ? cur.k : ''; debugScene.geo++; } }) };
+  } else if (!job && (needSeasonLand(geo, SE) || k !== litKey)) {
+    const season = needSeasonLand(geo, SE);
+    job = { kind: 'lit', it: litJob(geo, model, season ? SE : null, () => { litKey = k; debugScene.light++; if (season) debugScene.season++; }) };
+  }
+  runJob();
   const drift = Math.sin((t / DRIFT_SEC) * Math.PI * 2), cam = { M, shift: (kk) => Math.round(DRIFT * kk * drift) };
   cam.x = (gx, z) => gx - M + cam.shift(0.35 + 0.65 * z);
   composeLand(geo, lit, b, vm, cam, L);
@@ -45,7 +89,7 @@ export function drawWindow(b, v, t, seed, opts = {}) {
   info.sunVis = sunVisible(view, model, sun);
   info.moons = drawSkyBodies(b, view, model, L, sun, skyBodies(`${seed}:${v.planet.name}`, v.planet.moons || []), t);
   const ck = `${model.key}|${b.W}|${Math.round(wx.over * 4)}`;
-  if (cloudKey !== ck) { clouds = makeClouds(model, b.W, geo.HZ, wx.over); cloudKey = ck; }
+  if (cloudKey !== ck) { clouds = makeClouds(model, b.W, geo.HZ, wx.over); cloudKey = ck; debugScene.clouds++; }
   drawClouds(b, view, clouds, L, model, t);
   drawIslands(b, islands, cam, model, L, geo.HZ, t, info); // 浮く島（水にも映る）
   drawWater(b, geo, cam, L, model, sun, t, info);

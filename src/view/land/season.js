@@ -111,8 +111,15 @@ function groundHist(g) {
   return { h, n };
 }
 const thrOf = (H, f) => { if (f <= 0 || !H.n) return -1; const want = f * H.n; for (let k = 0; k < 256; k++) if (H.h[k] >= want) return k; return 255; };
+export const needSeasonLand = (g, k) => !!g.cls && g.seasonKey !== k.key;
 export function seasonLand(g, model, k) {
-  if (!g.cls || g.seasonKey === k.key) return false;
+  if (!needSeasonLand(g, k)) return false;
+  const it = seasonLandSteps(g, model, k);
+  while (!it.next().done);
+  return true;
+}
+// 少しずつ（8千ドットごとに一休み・scene.js が1こま数ms ずつ進める）
+export function* seasonLandSteps(g, model, k) {
   g.seasonKey = k.key;
   if (!g.alb0) g.alb0 = g.alb.slice();
   if (!g.hist) g.hist = groundHist(g);
@@ -122,6 +129,7 @@ export function seasonLand(g, model, k) {
   let smask = null;
   if (!g.snowy) g.snowy = new Uint8Array(n); else g.snowy.fill(0);
   for (let i = 0; i < n; i++) {
+    if ((i & 8191) === 8191) yield;
     const c = cls[i];
     if (!c) continue;
     const o = i * 3;
@@ -145,7 +153,6 @@ export function seasonLand(g, model, k) {
     al[o] = r; al[o + 1] = gg; al[o + 2] = b;
   }
   g.smask = smask;
-  return true;
 }
 
 // ---- 絵（植物・建物）の季節の形：草木の色・落葉・雪のかさ ----

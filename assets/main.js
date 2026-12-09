@@ -319,11 +319,13 @@ let ema = 0.033, lite = false, slowFor = 0;
 // シェア画像を見ている間と横持ちの間は、うしろの窓を1秒に2こまだけ（時間は進める）
 const turnMq = matchMedia('(orientation: landscape) and (max-height: 520px)');
 let lastDraw = -1e9;
-const perf = { t0: 0, raf: 0, drawn: 0, work: 0, max: 0, out: { raf: 0, drawn: 0, work: 0, max: 0 } };
+const perf = { t0: 0, raf: 0, drawn: 0, work: 0, max: 0, slow: null, out: { raf: 0, drawn: 0, work: 0, max: 0, slow: null } };
+const seg = { t: 0, p: {} }; // いちばん重いこまの内訳（デバッグの重さ）：sim しくみ・win 窓の絵・room 部屋・cv 画面へ重ねる・glow 光・ui ボタン
+const mark = (k) => { const n = performance.now(); seg.p[k] = Math.round((n - seg.t) * 10) / 10; seg.t = n; };
 function frame(now) {
   requestAnimationFrame(frame);
   perf.raf++;
-  if (now - perf.t0 >= 1000) { perf.out = { raf: perf.raf, drawn: perf.drawn, work: perf.drawn ? perf.work / perf.drawn : 0, max: perf.max }; Object.assign(perf, { t0: now, raf: 0, drawn: 0, work: 0, max: 0 }); }
+  if (now - perf.t0 >= 1000) { perf.out = { raf: perf.raf, drawn: perf.drawn, work: perf.drawn ? perf.work / perf.drawn : 0, max: perf.max, slow: perf.slow }; perf.slow = null; Object.assign(perf, { t0: now, raf: 0, drawn: 0, work: 0, max: 0 }); }
   const hidden = $('shot').classList.contains('on') || turnMq.matches;
   const busy = dbg.fps60 || parts.length || (revealAt && now - revealAt < REVEAL_MS + 200) || (formAt && now - formAt < 2700) || spiceBusy() || (tiltShown != null && s.planet && tiltShown !== s.planet.tilt);
   // 120Hz などの画面でも「動きのある時」は60まで（12/8 Android 120Hz で121こま描いていた）。
@@ -332,7 +334,7 @@ function frame(now) {
   const due = lastDraw + gap;
   if (now < due - 3) return;
   lastDraw = now - due < gap ? due : now;
-  const w0 = performance.now();
+  const w0 = performance.now(); seg.t = w0; seg.p = {};
   const dt = Math.min(0.25, (now - prev) / 1000); prev = now;
   if (!hidden) { ema += (dt - ema) * 0.08; slowFor = ema > 0.045 ? slowFor + dt : 0; if (slowFor > 3) lite = true; }
   const young = s.planet && s.planet.cooled !== false && s.tick - s.planet.formedAt < 600; // 生まれたての星は5倍速（最初の5分で命まで）。生まれかけ（約2分）はふつうの速さ
@@ -347,10 +349,12 @@ function frame(now) {
   for (const p of parts) p.t += dt * 1.8;
   while (parts.length && parts[0].t >= 1) parts.shift();
   const v = view(s), t = now / 1000;
+  mark('sim');
   shownTilt(v, dt);
   if (v.planet) firstPick = null;
   const inSpace = !(mode === 'window' && v.planet), st = inSpace ? spaceState(v) : null;
   const info = inSpace ? drawSpace(v, t, st) : drawWindow(scene, v, t, s.seed, { phase: debugTime, season: debugSeason, year: debugYear, fx: pressed, lite });
+  mark('win');
   // 重ねる：部屋のうしろ（外の光の色）→ 窓の外 → 窓わく・つる（同じ色）→ 屋内灯（ドット絵は低い解像度で重ねてから整数倍）→ 光を足す → まわりを暗く
   scene.ctx.putImageData(scene.img, 0, 0);
   const RL = roomLight(info, inSpace);
@@ -360,6 +364,7 @@ function frame(now) {
   p.drawImage(back.c, 0, 0); tintRoom(p, L.W, L.H, RL); p.drawImage(scene.c, L.win.x0, L.win.y0); p.drawImage(litFront.c, 0, 0);
   if (RL.lamp > 0.01) { p.globalAlpha = RL.lamp; p.drawImage(lamp.c, 0, 0); p.globalAlpha = 1; }
   info.lamp = RL.lamp;
+  mark('room');
   cam = camera(now);
   if (cam.z !== 1) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#04050b'; ctx.fillRect(0, 0, cv.width, cv.height); }
   ctx.setTransform(cam.z, 0, 0, cam.z, cam.tx, cam.ty);
@@ -367,6 +372,7 @@ function frame(now) {
   ctx.drawImage(pix.c, L.ox, L.oy, L.W * L.scale, L.H * L.scale);
   ctx.imageSmoothingEnabled = true;
   ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(glow.c, 0, 0, cv.width, cv.height);
+  mark('cv');
   { // 窓の中のなめらかな光（宇宙：太陽のにじみ・光の筋・空気の輪／地上：もや・夕焼け・光の筋・霧・光る物）
     const k = L.scale / 2;
     fx.ctx.setTransform(1, 0, 0, 1, 0, 0); fx.ctx.clearRect(0, 0, fx.w, fx.h);
@@ -375,10 +381,12 @@ function frame(now) {
     if (inSpace) drawSpaceGlow(fx.ctx, sp, info, t, st); else drawWindowGlow(fx.ctx, info);
     ctx.drawImage(fx.c, L.ox + L.win.x0 * L.scale, L.oy + L.win.y0 * L.scale, fx.w * 2, fx.h * 2);
   }
+  mark('glow');
   ctx.globalCompositeOperation = 'source-over'; ctx.drawImage(shade.c, 0, 0, cv.width, cv.height);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   buttons(v); news(v); holoTick(v, now);
-  const w = performance.now() - w0; perf.drawn++; perf.work += w; if (w > perf.max) perf.max = w;
+  mark('ui');
+  const w = performance.now() - w0; perf.drawn++; perf.work += w; if (w > perf.max) { perf.max = w; perf.slow = { ...seg.p }; }
 }
 
 // 起動：保存した景色を先に出し、留守のあいだの時間はそのあとで進める（上限あり・時計の逆行は無視）
