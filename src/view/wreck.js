@@ -29,27 +29,46 @@ export function wreckClock(v, t, calm) {
 export const burstAge = (t) => (mem.burstT == null ? Infinity : t - mem.burstT);
 
 // くだける途中の惑星：光るわれめ（中心から外へ）・さいごは扇の形のかけらが外へずれる
+//   どのドットがどの扇かは、場所と大きさが変わった時だけ作る（毎こまは足し算だけ・12/9 夜：1こま 15ms → 1ms より小さく）
+const SEC = { key: '', sec: null, src: null, x0: 0, y0: 0, w: 0, h: 0 };
+function sectorsOf(cx, cy, R, n, W, H) {
+  const key = `${cx}|${cy}|${R}|${W}|${H}`;
+  if (SEC.key === key) return SEC;
+  const x0 = Math.max(0, Math.floor(cx - R - 1)), x1 = Math.min(W - 1, Math.ceil(cx + R + 1)), y0 = Math.max(0, Math.floor(cy - R - 1)), y1 = Math.min(H - 1, Math.ceil(cy + R + 1)), w = x1 - x0 + 1, h = y1 - y0 + 1;
+  const sec = new Int8Array(w * h).fill(-1);
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const r = Math.hypot(x - cx, y - cy); if (r > R + 0.5) continue;
+    const a = Math.atan2(y - cy, x - cx) + Math.PI + Math.sin(r * 0.35) * 0.12;
+    sec[(y - y0) * w + (x - x0)] = Math.floor((a / (Math.PI * 2)) * n) % n;
+  }
+  return Object.assign(SEC, { key, sec, src: new Uint8ClampedArray(w * h * 3), x0, y0, w, h });
+}
+export const warmShatter = (sp) => sectorsOf(sp.center[0], sp.center[1], sp.R, 7, sp.w, sp.h); // 前もって（main.js の宇宙の下ごしらえ）
 export function shatterPlanet(b, cx, cy, R, p, t, bg) {
-  const n = 7, W = b.W, H = b.H, d = b.d, x0 = Math.max(0, Math.floor(cx - R - 1)), x1 = Math.min(W - 1, Math.ceil(cx + R + 1)), y0 = Math.max(0, Math.floor(cy - R - 1)), y1 = Math.min(H - 1, Math.ceil(cy + R + 1));
-  const sep = p > 0.8 ? ((p - 0.8) / 0.2) ** 2 * R * 0.55 : 0, glow = 0.7 + 0.3 * Math.sin(t * 7);
-  const secOf = (x, y) => { const a = Math.atan2(y - cy, x - cx) + Math.PI + Math.sin(Math.hypot(x - cx, y - cy) * 0.35) * 0.12; return Math.floor((a / (Math.PI * 2)) * n) % n; };
-  if (sep >= 0.5) { // かけらをずらす（円の中を写して、扇ごとに外へ）
-    const w = x1 - x0 + 1, h = y1 - y0 + 1, src = new Uint8ClampedArray(w * h * 4), inn = new Uint8Array(w * h), hot = cl(1 - sep / (R * 0.45)) * glow; // すきまは中の光（はなれるほど暗い宇宙に）
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const q = (y - y0) * w + (x - x0), o = (y * W + x) * 4; if (Math.hypot(x - cx, y - cy) <= R + 0.5) { inn[q] = 1; { src.set(d.subarray(o, o + 4), q * 4); d[o] = bg[o] + (255 - bg[o]) * hot; d[o + 1] = bg[o + 1] + (130 - bg[o + 1]) * hot; d[o + 2] = bg[o + 2] + (50 - bg[o + 2]) * hot; } } }
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-      const q = (y - y0) * w + (x - x0); if (!inn[q]) continue;
-      const k = secOf(x, y), a = ((k + 0.5) / n) * Math.PI * 2 - Math.PI, s = sep * (0.8 + 0.4 * hash(k, 3));
-      const X = Math.round(x + Math.cos(a) * s), Y = Math.round(y + Math.sin(a) * s); if (X < 0 || Y < 0 || X >= W || Y >= H) continue;
-      const o = (Y * W + X) * 4; d[o] = src[q * 4]; d[o + 1] = src[q * 4 + 1]; d[o + 2] = src[q * 4 + 2];
+  const n = 7, W = b.W, H = b.H, d = b.d, sep = p > 0.8 ? ((p - 0.8) / 0.2) ** 2 * R * 0.55 : 0, glow = 0.7 + 0.3 * Math.sin(t * 7);
+  if (sep >= 0.5) { // かけらをずらす（円の中を写して、扇ごとに外へ）。すきまは中の光（はなれるほど暗い宇宙に）
+    const S = sectorsOf(cx, cy, R, n, W, H), { sec, src, x0, y0, w, h } = S, hot = cl(1 - sep / (R * 0.45)) * glow, ox = [], oy = [];
+    for (let k = 0; k < n; k++) { const a = ((k + 0.5) / n) * Math.PI * 2 - Math.PI, s = sep * (0.8 + 0.4 * hash(k, 3)); ox.push(Math.round(Math.cos(a) * s)); oy.push(Math.round(Math.sin(a) * s)); }
+    for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) {
+      const q = yy * w + xx; if (sec[q] < 0) continue;
+      const o = ((yy + y0) * W + xx + x0) * 4, q3 = q * 3;
+      src[q3] = d[o]; src[q3 + 1] = d[o + 1]; src[q3 + 2] = d[o + 2];
+      d[o] = bg[o] + (255 - bg[o]) * hot; d[o + 1] = bg[o + 1] + (130 - bg[o + 1]) * hot; d[o + 2] = bg[o + 2] + (50 - bg[o + 2]) * hot;
     }
+    for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) {
+      const q = yy * w + xx, k = sec[q]; if (k < 0) continue;
+      const X = xx + x0 + ox[k], Y = yy + y0 + oy[k]; if (X < 0 || Y < 0 || X >= W || Y >= H) continue;
+      const o = (Y * W + X) * 4, q3 = q * 3; d[o] = src[q3]; d[o + 1] = src[q3 + 1]; d[o + 2] = src[q3 + 2];
+    }
+    return { sep, n };
   }
   // われめ（扇のさかいめが光る・のびていく）
   const reach = R * cl(p * 1.4);
   for (let k = 0; k < n; k++) {
     const a = (k / n) * Math.PI * 2 - Math.PI;
     for (let r = 0; r < reach; r += 0.7) {
-      const aa = a + Math.sin(r * 0.35) * 0.12, X = Math.round(cx + Math.cos(aa) * (r + (sep ? sep * 0.5 : 0))), Y = Math.round(cy + Math.sin(aa) * (r + (sep ? sep * 0.5 : 0)));
-      if (X < 0 || Y < 0 || X >= W || Y >= H || sep >= 0.5) continue;
+      const aa = a + Math.sin(r * 0.35) * 0.12, X = Math.round(cx + Math.cos(aa) * r), Y = Math.round(cy + Math.sin(aa) * r);
+      if (X < 0 || Y < 0 || X >= W || Y >= H) continue;
       const o = (Y * W + X) * 4, f = glow * (1 - r / (R * 1.6)); d[o] = Math.max(d[o], 255 * f); d[o + 1] = Math.max(d[o + 1], 150 * f); d[o + 2] = Math.max(d[o + 2], 60 * f);
     }
   }

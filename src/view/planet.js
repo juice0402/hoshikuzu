@@ -24,28 +24,33 @@ export function rimColor(pv) {
 }
 
 // 惑星ごとの絵の材料（seed で決まる。傾き・地形・雲・町）
-export function makePlanetArt(seed) {
+export function makePlanetArt(seed) { const it = makePlanetArtSteps(seed); let r; do r = it.next(); while (!r.done); return r.value; }
+export function* makePlanetArtSteps(seed) { // 8行ごとに一休み（くだける星の間に前もって作る）
   const r = makeRng('planet-art', seed);
   const art = { lookKey: seed, tilt: r.range(-0.42, 0.42), hN: makeNoise(`${seed}:h`, 5), cN: makeNoise(`${seed}:c`, 4), kN: makeNoise(`${seed}:k`, 3), key: '', geoR: -1 };
   const n = MW * MH;
   art.c = new Float32Array(n); art.k = new Float32Array(n);
   for (let v = 0; v < MH; v++) for (let u = 0; u < MW; u++) {
+    if (u === 0 && (v & 7) === 7) yield;
     const i = v * MW + u, uu = (u + 0.5) / MW, vv = (v + 0.5) / MH;
     art.c[i] = art.cN(uu, 0.15 + vv * 0.7) * 0.5 + art.cN((uu * 3) % 1, vv) * 0.3 + art.hN((uu * 5) % 1, vv) * 0.2; // 雲は横に流れる帯＋ちぎれ雲
     art.k[i] = art.kN(uu, vv);
   }
-  art.cs = Float32Array.from(art.c).sort();
+  yield; art.cs = Float32Array.from(art.c).sort();
   art.col = new Uint8ClampedArray(n * 3); art.bump = new Float32Array(n); art.spec = new Uint8Array(n); art.city = new Uint8Array(n); art.glow = new Uint8Array(n);
   return art;
 }
 
 // 表面の地図をぬりなおす（状態が少し変わった時だけ）
 // 景色の地図5枚（look.js）から1ドットずつ：高さで海か陸か → 気温×湿り気でバイオーム（地上と同じ表）→ 星ごとの色の組み合わせで色
-function paintMap(art, pv, civLights, heat) {
+function paintMap(art, pv, civLights, heat) { const it = paintMapSteps(art, pv, civLights, heat); while (!it.next().done); }
+// くだける星の間に前もって（8行ごとに一休み）：表面の地図と球の形
+export function* warmPlanetSteps(art, pv, R, opts = {}) { yield* paintMapSteps(art, pv, opts.civLights || 0, opts.heat || 0); yield* geometrySteps(art, R); }
+function* paintMapSteps(art, pv, civLights, heat) {
   const look = planetLook(pv, art.lookKey), M = look.maps, C = look.colors, reg = regionsOf(pv), rare = rareShown(look, pv);
   const key = `${look.mk}|${Math.round(heat * 5)}|${Math.round(pv.liquidCover * 40)}|${Math.round(pv.iceCover * 40)}|${Math.round(pv.plant * 20)}|${Math.round(pv.temperature / 6)}|${Math.round(pv.humidity * 20)}|${civLights}|${Math.round((pv.rugged || 0) * 10)}|${[reg.tP, reg.tT, reg.tE].map((t) => Math.round(t / 6))}|${[reg.pP, reg.pT, reg.pE].map((p) => Math.round(p * 10))}|${rare}`;
   if (key === art.key) return;
-  art.key = key;
+  art.key = null; // ぬっている途中
   const n = MW * MH, sl = seaLevel(look, pv), s0 = Math.max(0, sl), rug = pv.rugged || 0;
   const iceLat = 1 - Math.min(0.95, pv.iceCover * 1.1 + Math.max(0, -pv.temperature) / 120) + heat * 1.2; // 生まれたての熱い星には氷がない
   art.cth = art.cs[Math.floor((1 - Math.min(0.55, pv.humidity * 0.65)) * (n - 1))];
@@ -67,6 +72,7 @@ function paintMap(art, pv, civLights, heat) {
   };
   const [su, sv] = [look.spot % MW, Math.floor(look.spot / MW)], capC = hsl(C.capH, 62, 50), lakeC = mix(sea[1], C.glowCol, 0.45);
   for (let v = 0; v < MH; v++) for (let u = 0; u < MW; u++) {
+    if (u === 0 && (v & 3) === 3) yield;
     const i = v * MW + u, h = M.elev[i], lat = Math.abs((v + 0.5) / MH - 0.5) * 2;
     let c, bump = 0, spec = 0, glow = 0;
     art.city[i] = 0;
@@ -99,15 +105,18 @@ function paintMap(art, pv, civLights, heat) {
     art.bump[i] = bump; art.spec[i] = spec; art.glow[i] = glow;
   }
   art.glowRGB = `${C.glowCol.join(',')}`; art.glowC = mix(C.glowCol, [255, 255, 255], 0.35);
+  art.key = key;
 }
 
 // 半径 R の球の、ドットごとの面の向き・経度・緯度（R と傾きが変わった時だけ）
-function geometry(art, R) {
+function geometry(art, R) { const it = geometrySteps(art, R); let r; do r = it.next(); while (!r.done); return r.value; }
+function* geometrySteps(art, R) {
   if (art.geoR === R) return art.geo;
   const S = 2 * R + 1, n = S * S, g = { S, inside: new Uint8Array(n), nx: new Float32Array(n), ny: new Float32Array(n), nz: new Float32Array(n),
     u: new Float32Array(n), v: new Uint16Array(n), ex: new Float32Array(n), ey: new Float32Array(n), ez: new Float32Array(n), sx: new Float32Array(n), sy: new Float32Array(n), sz: new Float32Array(n), d: new Float32Array(n) };
   const ca = Math.cos(art.tilt), sa = Math.sin(art.tilt);
   for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) {
+    if (x === -R && (y & 15) === 15) yield;
     const i = (y + R) * S + (x + R), d = Math.sqrt(x * x + y * y) / (R + 0.5);
     if (d > 1) continue;
     const nx = x / (R + 0.5), ny = y / (R + 0.5), nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));

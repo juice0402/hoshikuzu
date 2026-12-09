@@ -107,7 +107,7 @@ export function drawCracks(b, vm, info, p) {
         const m = vm[Y * W + X]; if (m !== K.GROUND && m !== K.ICE) continue;
         const o = (Y * W + X) * 4; d[o] = 255 * glow; d[o + 1] = (130 + 80 * glow) * glow; d[o + 2] = 60 * glow;
       }
-      if (k % 5 === 0 && info.lights.length < 60) info.lights.push([x | 0, y | 0, '255,140,60', 3 + wide, 0.4 * glow]);
+      if (k === 7 && i < 8 && info.lights.length < 40) info.lights.push([x | 0, y | 0, '255,140,60', 3 + wide, 0.4 * glow]); // にじむ光は少しだけ（光の数が多いと なめらかな光が重い）
     }
   }
 }

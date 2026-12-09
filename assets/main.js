@@ -5,7 +5,7 @@
 import { makeRng } from '../src/core/rng.js';
 import { createUniverse, act, step, view, canAct, spiceOpen, beginCatchUp, advance, jobTicksLeft } from '../src/sim/world.js';
 import { makeBuffer, clear, clearT } from '../src/view/pixels.js';
-import { makeSpace, drawSpaceScene, drawSpaceGlow } from '../src/view/space.js';
+import { makeSpace, drawSpaceScene, drawSpaceGlow, prepSpaceSteps, spaceReady } from '../src/view/space.js';
 import { drawWindow, drawWindowGlow } from '../src/view/scene.js';
 import { roomLayout, ROOM, drawRoomBack, drawRoomFront, drawRoomGlow, drawRoomShade } from '../src/view/room.js';
 import { roomLight, tintRoom, drawRoomLamp, drawRoomDay } from '../src/view/room-light.js';
@@ -315,6 +315,25 @@ function spaceState(v) {
     sunK: v.planet ? 1 : 0.55 + 0.45 * Math.min(1, v.totalGathered / 150),
   };
 }
+// くだける星の間（窓）：宇宙の背景と いまの星の絵を1こま 2.5ms ずつ前もって作る（宇宙へ移るこまが 150ms になっていた・12/9 夜）
+let prep = null, wasSpace = null, roomStage = 0;
+let warmLeft = 0, warmBuf = null;
+function prepSpace(v, t) {
+  if (mode !== 'window' || !v.planet?.shatter) { prep = null; return; }
+  const key = `${s.seed}:${v.planet.name}`;
+  if (spaceReady(sp, L.win.w, L.win.h, s.seed, key)) {
+    if (warmLeft > 0) { // できたあと2こま：見えない所で宇宙を1回ずつ描いて、はじめのこまを軽く（画面と同じ形の入れ物に・光は このあと消える層に）
+      warmLeft--;
+      if (!warmBuf || warmBuf.W !== L.win.w || warmBuf.H !== L.win.h) warmBuf = makeBuffer(L.win.w, L.win.h);
+      const st = { ...spaceState(v), calm: true }, inf = drawSpaceScene(warmBuf, sp, v, t, st); st.lite = lite;
+      if (!warmLeft) drawSpaceGlow(fx.ctx, sp, inf, t, st);
+    }
+    return;
+  }
+  if (!prep) prep = prepSpaceSteps(L.win.w, L.win.h, s.seed, key, v.planet, spaceState(v));
+  const t0 = performance.now(); let r = null;
+  while (performance.now() - t0 < 2.5) { r = prep.next(); if (r.done) { sp = r.value; prep = null; warmLeft = 2; break; } }
+}
 function drawSpace(v, t, st) {
   if (!v.planet && firstPick) v.firstPick = firstPick; // 円盤の色は押したすぐあとから
   if (!sp || sp.w !== L.win.w || sp.h !== L.win.h || sp.seed !== s.seed) sp = makeSpace(L.win.w, L.win.h, s.seed);
@@ -370,18 +389,21 @@ function frame(now) {
   while (parts.length && parts[0].t >= 1) parts.shift();
   const v = view(s), t = now / 1000;
   // くだける星：景色が下へ流れきったら宇宙へ。星がなくなったら宇宙（セーブの mode もそろえる・開いた時と早回しのあとも）
-  if (syncMode(mode, v) !== mode) { mode = 'space'; descendAt = 0; save(); }
+  if (syncMode(mode, v) !== mode) { mode = 'space'; descendAt = 0; setTimeout(save, 60); } // セーブは重いこまと分ける
   mark('sim');
   shownTilt(v, dt);
+  prepSpace(v, t); // 傾きがそろってから（宇宙の絵の材料は傾きで変わる）
   if (v.planet) firstPick = null;
   const inSpace = !(mode === 'window' && v.planet), st = inSpace ? spaceState(v) : null;
   const info = inSpace ? drawSpace(v, t, st) : drawWindow(scene, v, t, s.seed, { phase: debugTime, season: debugSeason, year: debugYear, fx: pressed, lite, descend: descendAt ? Math.min(1, (now - descendAt) / DESCEND_MS) : 1 });
   mark('win');
   // 重ねる：部屋のうしろ（外の光の色）→ 窓の外 → 窓わく・つる（同じ色）→ 屋内灯（ドット絵は低い解像度で重ねてから整数倍）→ 光を足す → まわりを暗く
   scene.ctx.putImageData(scene.img, 0, 0);
-  const RL = roomLight(info, inSpace);
-  if (RL.tint !== tintKey) { tintKey = RL.tint; const f = litFront.ctx; f.clearRect(0, 0, L.W, L.H); f.drawImage(front.c, 0, 0); f.globalCompositeOperation = 'source-atop'; tintRoom(f, L.W, L.H, RL); f.globalCompositeOperation = 'source-over'; }
-  if (RL.key !== glowKey) { glowKey = RL.key; roomGlow(RL); }
+  const RL = roomLight(info, inSpace); // 窓⇔宇宙が かわった時は、部屋の色は次のこま・光はその次のこま（重い物を1こまに重ねない）
+  if (wasSpace !== null && inSpace !== wasSpace) roomStage = 2; wasSpace = inSpace;
+  if (RL.tint !== tintKey && roomStage !== 2) { tintKey = RL.tint; const f = litFront.ctx; f.clearRect(0, 0, L.W, L.H); f.drawImage(front.c, 0, 0); f.globalCompositeOperation = 'source-atop'; tintRoom(f, L.W, L.H, RL); f.globalCompositeOperation = 'source-over'; }
+  if (RL.key !== glowKey && roomStage === 0) { glowKey = RL.key; roomGlow(RL); }
+  if (roomStage) roomStage--;
   const p = pix.ctx;
   p.drawImage(back.c, 0, 0); tintRoom(p, L.W, L.H, RL); p.drawImage(scene.c, L.win.x0, L.win.y0); p.drawImage(litFront.c, 0, 0);
   if (RL.lamp > 0.01) { p.globalAlpha = RL.lamp; p.drawImage(lamp.c, 0, 0); p.globalAlpha = 1; }
