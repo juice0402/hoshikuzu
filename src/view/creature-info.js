@@ -2,7 +2,9 @@
 //   \u200b は行を折り返してよい所（名前のあと「を・に・と」の次。ホログラムは word-break: keep-all）
 //   裏の数値（すむ所・食べ方・気温の好み・群れ・身の守り方・共生・町）から、なぜこの体なのかが伝わる行を選ぶ
 //   漢字はフォント（assets/fonts/stick-hoshi.woff2）に入っている物だけ。足したら tools/font_subset.py の INFO
+//   12/9 ルール版8：冬のすごし方（冬ごもり・渡り）と群れの形（ひとり・つがい・群れ・巣）は land/life.js の lifeOf から
 import { RARE } from '../sim/geo.js';
+import { lifeOf } from './land/life.js';
 
 const HOME = { r0: '寒い陸にくらす', r1: '陸にくらす', r2: '暑い陸にくらす', r3: '浅い海にくらす', r4: '寒い水べにくらす', r5: '水べにくらす', r6: '暑い水べにくらす', r7: '深い海の底にくらす' };
 const hueGap = (a, b) => { const d = Math.abs(((a ?? 0) - (b ?? 0)) % 360); return Math.min(d, 360 - d); };
@@ -28,6 +30,10 @@ export function creatureInfo(l, v) {
     add(prey ? `${prey.name}を\u200bかる` : 'ほかの生き物を\u200bかる');
   } else if ((g.meat ?? 0) >= 0.3) add('草も肉も食べる');
   else add(t.aquatic >= 0.55 ? '海の草を食べる' : '草を食べる');
+  // 冬のすごし方（ルール版8）
+  const life = lifeOf(l);
+  if (life.winter === 'sleep') add('ふゆは 土に\u200bもぐって ねむる');
+  else if (life.winter === 'migrate') add('寒くなると\u200bとおくへ わたる');
   // 共生（すみつく・たすけあう）
   if (l.host && nameOf(l.host)) add((g.parasite ?? 0) >= 0.5 ? `${nameOf(l.host)}に\u200bすみつく` : `${nameOf(l.host)}と\u200bたすけあう`);
   // 町
@@ -46,7 +52,8 @@ export function creatureInfo(l, v) {
   const tc = g.tempCenter ?? 15;
   add(tc <= 3 ? '寒い所を好む' : tc >= 30 ? '暑い所を好む' : (g.tempWidth ?? 20) >= 27 ? '暑さにも寒さにも強い' : 'おだやかな気温を好む');
   // 群れ・速さ
-  add((g.cooperation ?? 0) >= 0.5 ? '群れでくらす' : (g.cooperation ?? 0) <= 0.15 ? 'ひとりでくらす' : '');
+  const SOCIAL = { solo: 'ひとりでくらす', pair: 'つがいでくらす', herd: '群れでくらす', colony: 'すを つくって\u200b群れでくらす' };
+  add(life.given ? SOCIAL[life.social] : (g.cooperation ?? 0) >= 0.5 ? '群れでくらす' : (g.cooperation ?? 0) <= 0.15 ? 'ひとりでくらす' : '');
   if ((t.speed ?? 0) >= 0.75) add('とても速く動く');
   return { name: l.name, lines: lines.filter(Boolean).slice(0, 5) };
 }

@@ -14,18 +14,25 @@ import { drawBlades, drawCloudShadows } from './land/wind.js';
 import { makeIslands, drawIslands } from './land/islands.js';
 import { drawLandGlow } from './land/glow.js';
 import { skyBodies } from './space.js';
+import { seasonAt, seasonLook, seasonLand, drawSeasonFx } from './land/season.js';
+import { seasonOf } from './land/life.js';
 
 // 横のゆとり・ずれの大きさ（手前）・ひと往復の秒。12/9 しょーくん「コロニーは地面に置いてあって、定点で見ている」→ ずれは 0（景色は動かない。雲・浮かぶ島・生き物だけが動く）
 const M = 7, DRIFT = 0, DRIFT_SEC = 80;
 let geo = null, lit = null, litKey = '', clouds = null, cloudKey = '', vm = null, islands = [];
+const slotSeason = new Map();
 
-// opts：now（時計の ms）・phase（時間帯 0〜1 を決めて見たい時）・fx（ボタンを押した時刻 { rain, cool, warm }）
+// opts：now（時計の ms）・phase（時間帯 0〜1 を決めて見たい時）・season（季節 0〜3 を決めて見たい時・?season=）・fx（ボタンを押した時刻 { rain, cool, warm }）・lite（重い端末）
+// 季節（land/season.js）：窓の地域の季節の強さ（land/life.js の seasonOf）で、草木の色・雪・岸の氷・花・落ち葉・天気の出やすさ・生き物のくらし
 export function drawWindow(b, v, t, seed, opts = {}) {
   const model = landModel(v, seed), now = opts.now ?? Date.now();
   const gk = `${model.key}|${b.W + 2 * M}x${b.H}`;
   if (!geo || geo.key !== gk) { geo = buildLand(model, b.W + 2 * M, b.H); lit = new Uint8ClampedArray(geo.W * b.H * 4); litKey = ''; islands = makeIslands(model, geo.W, geo.HZ); }
   if (!vm || vm.length !== b.W * b.H) vm = new Uint8Array(b.W * b.H);
-  const phase = opts.phase ?? dayPhase(now, model), sun = sunAt(phase), wx = weatherAt(model, now, opts.fx);
+  const amp = seasonOf(v, model.where?.id), SE = seasonLook(seasonAt(now, model, opts.season), amp, model);
+  const seasonFx = (ms) => { if (ms === now) return SE; const k = `${model.key}|${amp}|${opts.season}|${ms}`; if (!slotSeason.has(k)) { if (slotSeason.size > 8) slotSeason.clear(); slotSeason.set(k, seasonLook(seasonAt(ms, model, opts.season), amp, model)); } return slotSeason.get(k); }; // 天気の枠の季節（枠ごとにとっておく）
+  if (seasonLand(geo, model, SE)) litKey = ''; // 季節の見た目が変わった時だけ、地形の色をぬりなおす
+  const phase = opts.phase ?? dayPhase(now, model), sun = sunAt(phase), wx = weatherAt(model, now, opts.fx, seasonFx);
   const L = lightAt(model, sun, wx);
   // 背景の光は、時間が 1/240 日（3秒）進むか、くもり具合が変わるたびにぬりなおす
   const k = `${gk}|${Math.floor(phase * 240)}|${Math.round(wx.over * 8)}|${Math.round(wx.heat * 4)}`;
@@ -34,7 +41,7 @@ export function drawWindow(b, v, t, seed, opts = {}) {
   cam.x = (gx, z) => gx - M + cam.shift(0.35 + 0.65 * z);
   composeLand(geo, lit, b, vm, cam, L);
   const view = { W: b.W, H: b.H, HZ: geo.HZ, mask: vm }; // 空の天体・雲は画面の種類で「空の所」にだけ描く
-  const info = { W: b.W, H: b.H, HZ: geo.HZ, L, model, sun, phase, t, wx, lights: [], moons: [], mut: Math.max(wx.mutate, (v.planet.mutagen || 0) * 0.7) };
+  const info = { W: b.W, H: b.H, HZ: geo.HZ, L, model, sun, phase, t, wx, lights: [], moons: [], mut: Math.max(wx.mutate, (v.planet.mutagen || 0) * 0.7), season: SE, lite: !!opts.lite };
   info.sunVis = sunVisible(view, model, sun);
   info.moons = drawSkyBodies(b, view, model, L, sun, skyBodies(`${seed}:${v.planet.name}`, v.planet.moons || []), t);
   const ck = `${model.key}|${b.W}|${Math.round(wx.over * 4)}`;
@@ -50,8 +57,9 @@ export function drawWindow(b, v, t, seed, opts = {}) {
     const o = (y * b.W + x) * 4, f = 0.75 + 0.25 * Math.sin(t * 2 + gx * 0.3); b.d[o] = 255 * f; b.d[o + 1] = 110 * f; b.d[o + 2] = 40;
     if ((gx + y) % 5 === 0 && info.lights.length < 60) info.lights.push([x, y, '255,110,40', 3, 0.3]);
   }
-  drawBlades(b, geo, vm, cam, wx, t);
+  drawBlades(b, geo, vm, cam, wx, t, SE);
   drawThings(b, geo, vm, cam, model, v, L, sun, t, info);
+  drawSeasonFx(b, SE, L, t, geo.HZ, model.fixed.wind, opts.lite); // 秋の落ち葉
   // 汚れ：茶色いもや（網の目）
   const smog = model.smog;
   if (smog > 0.15) for (let y = 0; y < b.H; y += 2) for (let x = (y >> 1) & 1; x < b.W; x += 2) { const o = (y * b.W + x) * 4, a = smog * 0.35; b.d[o] += (120 - b.d[o]) * a; b.d[o + 1] += (108 - b.d[o + 1]) * a; b.d[o + 2] += (88 - b.d[o + 2]) * a; }

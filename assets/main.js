@@ -15,11 +15,15 @@ import { makeShareCard } from '../src/view/share.js';
 import { pickCreature, focus } from '../src/view/land/things.js';
 import { creatureInfo } from '../src/view/creature-info.js';
 import { makeHolo } from '../src/view/holo.js';
+import { setLifeDebug } from '../src/view/land/life.js';
 
 const SAVE_KEY = 'hoshikuzu.v1';
 // 見た目の確かめ用：?time=0.3 で地上の時間帯を止める（0 日の出・0.33 昼・0.66 日の入り・0.83 夜）
 const QS = new URLSearchParams(location.search);
 let debugTime = QS.get('time') == null ? undefined : Number(QS.get('time'));
+// ?season=0〜3（0 春・1 夏・2 秋・3 冬）で季節を止める・?amp=0〜1 で窓の季節の強さ・?life=sleep,herd などで窓の生き物のくらし（確かめ用）
+let debugSeason = QS.get('season') == null ? undefined : Number(QS.get('season'));
+setLifeDebug(QS.get('life'), QS.get('amp'));
 // デバッグ（上の壁を5回さわると開く・src/debug/panel.js）。scene：場面へジャンプした（セーブしない）・fps60：いつも60こま
 const dbg = { scene: false, fps60: false, panel: null };
 // ボタンを押した時刻（窓の外がすぐ反応する：雨・雪と霜・強い日ざし）。?wx=rain なども確かめ用
@@ -113,8 +117,8 @@ const ACTIONS = {
   impact: { label: '衝突', icon: 'impact', run: () => spiceRun('impact') },
   tilt: { label: 'かたむける', icon: 'tilt', run: () => spiceRun('tilt') },
   volcano: { label: '火山', icon: 'volcano', run: () => spiceRun('volcano') },
-  back: { label: '宇宙へ', icon: 'back', kind: 'corner', run: () => { mode = 'space'; save(); } },
-  share: { label: '写す', icon: 'camera', kind: 'cornerl', run: () => shareNow() },
+  // 12/9 しょーくん：地上に降りたら宇宙へは戻らない（「宇宙へ」はなくした）。写すは上の壁の右（前の「宇宙へ」の場所）
+  share: { label: '写す', icon: 'camera', kind: 'corner', run: () => shareNow() },
 };
 const dock = makeDock($('dock'), ACTIONS, (k) => ACTIONS[k].run());
 addEventListener('resize', () => dock.fit());
@@ -128,7 +132,6 @@ function buttons(v) {
     ['rain', 'cool', 'warm'].forEach((k, i) => want.push([k, i, canAct(s, k) ? 1 : charge(k)]));
     // 命が生まれたら「ゆらぎ」（ふしぎな光の雨：しばらく姿が変わりやすく、枝分かれしやすい）
     if (v.lineages.length) want.push(['mutate', 3, canAct(s, 'mutate') ? 1 : charge('mutate')]);
-    want.push(['back', 0, 1]);
   } else if (v.planet && v.planet.forming != null) {
     // 生まれかけ：いちばん下に集める、その上に4つのスパイス（上限まで効いた物は出さない）
     want.push(['gather', 0, 1]);
@@ -142,7 +145,7 @@ function buttons(v) {
     // 引力は、はじめて手がとどいた時から出す（それまでは出さない）
     if (s.collectors > 0 || canAct(s, 'collector')) want.push([s.collectors ? 'collector' : 'gravity', i++, canAct(s, 'collector') ? 1 : charge('collector')]);
   }
-  // 写す（シェア画像）：惑星があって、部屋が見えている間（左上）。留守のあいだを進めている間は出さない
+  // 写す（シェア画像）：惑星があって、部屋が見えている間（上の壁の右）。留守のあいだを進めている間は出さない
   if (v.planet && v.planet.forming == null && cam.z === 1 && !job) want.push(['share', 0, 1]);
   dock.update(want);
 }
@@ -346,7 +349,7 @@ function frame(now) {
   shownTilt(v, dt);
   if (v.planet) firstPick = null;
   const inSpace = !(mode === 'window' && v.planet), st = inSpace ? spaceState(v) : null;
-  const info = inSpace ? drawSpace(v, t, st) : drawWindow(scene, v, t, s.seed, { phase: debugTime, fx: pressed });
+  const info = inSpace ? drawSpace(v, t, st) : drawWindow(scene, v, t, s.seed, { phase: debugTime, season: debugSeason, fx: pressed, lite });
   // 重ねる：部屋のうしろ（外の光の色）→ 窓の外 → 窓わく・つる（同じ色）→ 屋内灯（ドット絵は低い解像度で重ねてから整数倍）→ 光を足す → まわりを暗く
   scene.ctx.putImageData(scene.img, 0, 0);
   const RL = roomLight(info, inSpace);
@@ -405,7 +408,7 @@ const debugApi = {
     dbg.scene = true;
     s = next; mode = sc.mode; revealed = sc.revealed ?? true; revealAt = 0; job = null; formAt = 0; sp = null; tiltShown = null;
     firstPick = s.firstPick || null; seenHistory = s.history.length; parts.length = 0;
-    debugTime = sc.time; for (const k of Object.keys(pressed)) delete pressed[k]; for (const k of Object.keys(hits)) hits[k] = [];
+    debugTime = sc.time; debugSeason = sc.season; setLifeDebug(sc.life, sc.amp); for (const k of Object.keys(pressed)) delete pressed[k]; for (const k of Object.keys(hits)) hits[k] = [];
     if (sc.wx) pressed[sc.wx] = Date.now() - 1500;
     last = Date.now() - (sc.away || 0); prev = performance.now();
     if (sc.away) resume();

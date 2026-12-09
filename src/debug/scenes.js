@@ -108,4 +108,15 @@ export const SCENES = [
   sc('深い海の町の明かり', 'window', 'v6i-6', { gather: 300, form: 'ice', ticks: 16000 }, { time: 0.74 }),
   sc('発明に合わせた建物・昼', 'window', 'v6-5', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.4 }),
   sc('発明の町（石）・昼', 'window', 'v6-4', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.35 }),
+  // 70〜：季節（12/9・season＝0 春・1 夏・2 秋・3 冬（小数はその季節の進み）・amp＝窓の季節の強さ・life＝生き物のくらしを仮に当てる。どれも確かめ用の URL と同じ）
+  ...['春', '夏', '秋', '冬'].map((k, i) => sc(`季節の強い窓・${k}`, 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.35, season: i, amp: 0.9 })),
+  ...['春', '夏', '秋', '冬'].map((k, i) => sc(`常夏の窓・${k}`, 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.35, season: i, amp: 0 })),
+  sc('かたむいた星の冬', 'window', 'form-3', { gather: 600, pick: ['ice', 'rock'], spices: ['impact', 'tilt', 'impact', 'tilt', 'impact', 'tilt'], ticks: 2500 }, { time: 0.3, season: 3 }),
+  sc('冬ごもり（秋の終わり）', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.45, season: 2.6, amp: 0.9, life: 'sleep', wait0: 9000 }),
+  sc('冬ごもりの穴（冬）', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.4, season: 3.3, amp: 0.9, life: 'sleep' }),
+  sc('渡り（秋）', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.4, season: 2.45, amp: 0.9, life: 'migrate,herd', wait0: 6000 }),
+  sc('夜に眠る', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.8, season: 1, amp: 0.6, wait0: 4000 }),
+  sc('巣のまわり', 'window', 'eco-0', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.35, season: 1, amp: 0.6, life: 'colony', wait0: 8000 }),
+  sc('春の子ども・食べる', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.3, season: 0.5, amp: 0.9, life: 'herd', wait0: 12000 }),
+  sc('冬も歩く（足あと）', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.35, season: 3.2, amp: 0.9, life: 'stay', wait0: 9000 }),
 ];

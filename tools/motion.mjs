@@ -34,11 +34,11 @@ const hook = () => import('./src/view/land/things.js').then((m) => {
     if (st.frames > 3) {
       for (const [id, it] of cur) {
         const p = st.prev.get(id);
-        if (!p) { if ((it.fade ?? 1) > 0.95) st.popIn[`${it.kind || 'pl'}:${id}`] = 1; continue; }
+        if (!p) { if ((it.fade ?? 1) > 0.95) st.popIn[`${it.kind || 'pl'}:${id}`] = Math.round(it.sx); continue; } // 値は画面の x（窓のはしの外なら、はしからの出入り）
         const d = Math.max(Math.abs(it.sx - p.sx), Math.abs(it.top - p.top));
         if (d > 3) { const k = `${it.kind || 'pl'}:${id}`; st.jumps[k] = Math.max(st.jumps[k] || 0, d); }
       }
-      for (const [id, p] of st.prev) if (!cur.has(id) && (p.fade ?? 1) > 0.95) st.popOut[`${p.kind || 'pl'}:${id}`] = 1;
+      for (const [id, p] of st.prev) if (!cur.has(id) && (p.fade ?? 1) > 0.95) st.popOut[`${p.kind || 'pl'}:${id}`] = Math.round(p.sx);
     }
     for (const [id, it] of cur) { const p = st.prev.get(id); if (p && p.flip !== it.flip) { st.flips[id] = (st.flips[id] || 0) + 1; } }
     st.prev = new Map([...cur].map(([id, it]) => [id, { sx: it.sx, top: it.top, fade: it.fade, kind: it.kind, flip: it.flip }]));
@@ -54,12 +54,12 @@ for (let i = 0; i < SCENES.length; i++) {
   const page = await ctx.newPage(); const errs = [];
   page.on('pageerror', (e) => errs.push(e.message));
   await page.clock.install();
-  const qs = new URLSearchParams(); if (sc.time != null) qs.set('time', sc.time); if (sc.wx) qs.set('wx', sc.wx);
+  const qs = new URLSearchParams(); for (const k of ['time', 'wx', 'season', 'amp', 'life']) if (sc[k] != null) qs.set(k, sc[k]); // 季節・くらしも（12/9）
   await page.goto(qs.size ? `${url}?${qs}` : url);
   await page.clock.runFor(2500);
   await page.evaluate(hook);
   await page.clock.runFor(secs * 1000);
-  const r = await page.evaluate(() => { const s = window.__st; const fl = Object.fromEntries(Object.entries(s.flips).filter(([, n]) => n > s.frames / 30 * 0.5)); return { frames: s.frames, flips: fl, jumps: s.jumps, popIn: Object.keys(s.popIn), popOut: Object.keys(s.popOut), flat: s.flat }; });
+  const r = await page.evaluate(() => { const s = window.__st; const fl = Object.fromEntries(Object.entries(s.flips).filter(([, n]) => n > s.frames / 30 * 0.5)); return { frames: s.frames, flips: fl, jumps: s.jumps, popIn: Object.entries(s.popIn).map(([k, x]) => `${k}@${x}`), popOut: Object.entries(s.popOut).map(([k, x]) => `${k}@${x}`), flat: s.flat }; });
   out.push({ i, name: sc.name, errs: errs.slice(0, 2), ...r });
   const bad = Object.keys(r.flips).length + Object.keys(r.jumps).length + r.popIn.length + r.popOut.length + Object.keys(r.flat).length + errs.length;
   console.log(`${i} ${sc.name} こま${r.frames}${bad ? ' ← ' + JSON.stringify({ flips: r.flips, jumps: r.jumps, popIn: r.popIn.slice(0, 4), popOut: r.popOut.slice(0, 4), flat: r.flat, errs }) : ' ok'}`);

@@ -4,7 +4,6 @@
 // 光る色（生き物・植物の GLOW、建物の窓）は暗くしない。夜は窓あかりがともる。遺跡は草にのまれていく
 // 場所は地形の座標（g・横に広い）。画面の x は cam.x(地形の x, z)（遠い所と近い所がゆっくりずれる）
 import { randomPlant, drawPlant } from '../../art/plant.js';
-import { drawCreature, FRAMES } from '../../art/creature.js';
 import { B_ROLE } from '../../art/building.js';
 import { CIV_GLOW } from '../../art/building-civ.js';
 import { buildingSlots, overgrown, townFx, nomadCamp, MOSS_ROLES, DEEP_WL } from './town.js';
@@ -16,6 +15,10 @@ import { makeRng, hashString } from '../../core/rng.js';
 import { mix } from '../pixels.js';
 import { K } from './terrain.js';
 import { pickForms } from './biome.js';
+import { drawCritters, ghostActive } from './critters.js';
+import { spriteSeasonKey, seasonSprite } from './season.js';
+import { frameQuiet, civWatch, holdBuilding, drawScaffold } from './events.js';
+import { lifeOf } from './life.js';
 
 const cache = new Map();
 const memo = (k, f) => { if (!cache.has(k)) { if (cache.size > 1400) cache.clear(); cache.set(k, f()); } return cache.get(k); };
@@ -107,7 +110,7 @@ export function walk(id, j, lo, hi, speed, t, sinkTo, edge = null) {
   if (w.away != null) return w;
   const L = edge?.l ? edge.L : lo, R = edge?.r ? edge.R : hi;
   // ときどき気まぐれに向きを変える（6〜20秒ごとに 3回に1回ほど・かる／にげるで向きを変えたすぐ後はしない）
-  if (w.next == null || t >= w.next) {
+  if (speed > 0 && (w.next == null || t >= w.next)) { // 止まっている間（食べる・眠る など）は、ふりむかない
     w.k = (w.k || 0) + 1;
     if (w.next != null && rnd(id, `turn${w.k}`) < 0.35 && t - (w.turnT ?? -9) > 3 && w.x > lo && w.x < hi) { w.dir = !w.dir; w.turnT = t; }
     w.next = t + 6 + rnd(id, `next${w.k}`) * 14;
@@ -146,23 +149,23 @@ function floraSlots(g, model) {
 
 // 命の跡の場所：すみかを作る系統（builder）の塚・巣・サンゴと、最近ほろびた系統の骨。数は系統の数の大きさから
 function traceSlots(g, model, v) {
-  const sig = v.civs.filter((c) => c.state === 'alive' && c.means === 'swarm').map((c) => c.id + c.techLevel).join(',') + '|' + v.lineages.filter((l) => l.traits.builder > 0.45).map((l) => `${l.id}${Math.round(Math.log10(l.pop + 1))}`).join(',') + '|' + (v.fossils || []).filter((f) => v.tick - f.t < 4000).map((f) => f.id).join(',');
+  const sig = v.civs.filter((c) => c.state === 'alive' && c.means === 'swarm').map((c) => c.id + c.techLevel).join(',') + '|' + v.lineages.filter((l) => l.traits.builder > 0.45 || lifeOf(l).social === 'colony').map((l) => `${l.id}${Math.round(Math.log10(l.pop + 1))}`).join(',') + '|' + (v.fossils || []).filter((f) => v.tick - f.t < 4000).map((f) => f.id).join(',');
   return memo(`ts:${g.key}:${sig}`, () => {
     const out = [];
-    const place = (kind, seed, dna, size, k, n, water) => {
+    const place = (kind, seed, dna, size, k, n, water, fid = null) => {
       const r = makeRng('land-trace', model.fixed.terrainSeed, seed);
       for (let tries = 0, got = 0; tries < n * 12 && got < n; tries++) {
         const z = 0.28 + 0.55 * r.next(), y = rowOf(g, z), x = r.int(4, g.W - 5);
         if (g.mask[y * g.W + x] !== (water ? K.WATER : K.GROUND)) continue;
-        out.push({ kind, seed: `${seed}:${got}`, dna, size, k, x, y, z }); got++;
+        out.push({ kind, seed: `${seed}:${got}`, dna, size, k, x, y, z, fid }); got++;
       }
     };
     for (const l of v.lineages) {
-      if (l.traits.builder <= 0.45 || l.pop < 20) continue;
+      if ((l.traits.builder <= 0.45 && lifeOf(l).social !== 'colony') || l.pop < 20) continue; // 巣でくらす系統（ルール版8 の colony）にも巣か塚
       const kind = l.traits.aquatic > 0.6 ? 'reef' : l.traits.buoyancy > 0.5 ? 'nest' : 'mound';
       place(kind, l.dna.seed, l.dna, l.traits.size, kind === 'nest' ? 0.7 : 1.1, 1 + Math.min(3, Math.floor(Math.log10(l.pop))), kind === 'reef');
     }
-    for (const f of (v.fossils || []).filter((f) => v.tick - f.t < 4000).slice(-3)) place('bones', f.dna.seed, f.dna, f.size, 0.5 + f.size * 0.5, 1, false);
+    for (const f of (v.fossils || []).filter((f) => v.tick - f.t < 4000).slice(-3)) place('bones', f.dna.seed, f.dna, f.size, 0.5 + f.size * 0.5, 1, false, f.id);
     for (const c of v.civs.filter((c) => c.state === 'alive' && c.means === 'swarm')) { const l = v.lineages.find((x) => x.id === c.lineageId); if (l) place('mound', `${c.cultureSeed}:hive`, l.dna, 1, 1.6, 2 + Math.min(3, c.techLevel), false); } // 群れで考える町の大きな塚
     return out;
   });
@@ -301,19 +304,33 @@ function markFocus(b, t) {
 
 // vm：画面の種類（地面・水など）。cam.x(gx, z)：地形の x → 画面の x
 export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
-  const list = [], haze = model.sky.haze;
+  const list = [], haze = model.sky.haze, SE = info.season;
   const hz = (z) => Math.min(0.8, haze * (1 - z) ** 1.7 * 0.45 * (0.55 + 0.45 * L.day));
+  // できごと（events.js）：開いた時・場面へジャンプ・早回しの こまは演出しない（quiet）。町の発明をおぼえる
+  const quiet = frameQuiet(v, t - lastSeen > 5, model.fixed.terrainSeed);
+  civWatch(v, t, quiet);
+  // 季節の形（season.js）：草木の色・落葉・雪のかさ。季節の見た目が変わった時だけ作る（とっておく）
+  // 季節の形は、もとの絵（とっておいた物）にくっつけておく（毎こま 文字の鍵を作らない）
+  const skOf = new Map(), seasoned = (key, img, kind, form) => {
+    const kf = kind + (form || ''); let sk = skOf.get(kf);
+    if (sk == null) { sk = spriteSeasonKey(SE, kind, form); skOf.set(kf, sk); }
+    if (!sk) return img;
+    if (!img.sv || img.sv.sk !== sk) img.sv = { sk, out: seasonSprite(img, SE, kind, form) };
+    return img.sv.out;
+  };
   for (const p of floraSlots(g, model)) {
     const f = Math.floor(t * 1.2 + p.x * 0.1) % 2, key = `pli:${p.dna.seed}:${f}`, img = memo(key, () => drawPlant(p.dna, f));
     const m = Math.max(4, Math.round(16 * scaleAt(p.z)));
-    list.push({ pid: `pl:${p.dna.seed}:${p.x}:${p.y}`, y: p.y, img: sized(key, img, m, [ROLE.GLOW]), gx: p.x - (m >> 1), top: p.y - m + 1, z: p.z, glow: p.dna.glow });
+    list.push({ pid: `pl:${p.dna.seed}:${p.x}:${p.y}`, y: p.y, img: seasoned(key, sized(key, img, m, [ROLE.GLOW]), 'pl', p.dna.form), gx: p.x - (m >> 1), top: p.y - m + 1, z: p.z, glow: p.dna.glow });
   }
   for (const s of giantSlots(g, model)) {
     const key = `gimg:${model.fixed.terrainSeed}:${s.kind}:${s.v}`, img = memo(key, () => drawGiant(s.kind, `${model.fixed.terrainSeed}:${s.v}`, model.giant));
     const m = Math.min(G_SIZE, Math.max(6, Math.round(G_SIZE * scaleAt(s.z) * (s.kind === 'mushroom' ? 1.7 : 1.3)))); // 建物よりも大きい（絵より大きくはしない）
-    list.push({ pid: `gi:${s.kind}:${s.v}:${s.x}:${s.y}`, y: s.y, kind: 'gi', img: sized(key, img, m, [ROLE.GLOW]), gx: s.x - (m >> 1), top: s.y - m + 1, z: s.z, glow: true });
+    list.push({ pid: `gi:${s.kind}:${s.v}:${s.x}:${s.y}`, y: s.y, kind: 'gi', img: seasoned(key, sized(key, img, m, [ROLE.GLOW]), 'gi'), gx: s.x - (m >> 1), top: s.y - m + 1, z: s.z, glow: true });
   }
-  for (const s of buildingSlots(g, model, v, { memo, span, rowOf, scaleAt })) { // 町の場所と絵は town.js
+  const slots = buildingSlots(g, model, v, { memo, span, rowOf, scaleAt }), nOf = new Map();
+  for (const s of slots) nOf.set(s.cid, (nOf.get(s.cid) || 0) + 1);
+  for (const s of slots) { // 町の場所と絵は town.js
     const sc = scaleAt(s.z), m = Math.max(8, Math.round(64 * sc * 1.3)), lift = s.float ? Math.round((30 + Math.sin(t * 0.7 + s.i) * 2) * sc) : 0;
     const base = s.ruin ? overgrown(s.key, s.bd.img, s.ruin, memo) : s.bd.img, key = s.ruin ? `ov:${s.key}:${Math.round(s.ruin * 4)}` : s.key;
     // さすらう町：浮く家は空をゆっくりただよう・地面の家はときどき たたんで となりに建てなおす（town.js の nomadCamp）
@@ -322,13 +339,17 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
     const drift = s.nomad && s.float ? Math.round(Math.sin(t * 0.05 + s.i * 1.7) * 18 * sc) : 0;
     // 深い海の町は 海面の行（s.y）から下が海の中：水の色に少しそめる（明かりが見えるように 0.5 まで）・影なし
     const top = s.deep ? s.y - Math.round((DEEP_WL * m) / 64) : s.y - m + 1 - lift;
-    list.push({ pid: camp ? `bd:${s.cid}:${s.i}:c${camp.e}` : `bd:${s.cid}:${s.i}`, y: s.y, kind: 'bd', img: sized(key, base, m, [B_ROLE.WIN, ROLE.GLOW, ...CIV_GLOW]), gx: camp ? camp.x : s.x + drift, top, z: s.z, ruin: s.ruin, lift, energy: s.energy, i: s.i, fx: s.ruin ? null : s.bd.img.fx, swim: !!s.deep, wy: s.deep ? s.y : Infinity, wk: s.deep ? 0.5 : 0.85 });
+    const it = { pid: camp ? `bd:${s.cid}:${s.i}:c${camp.e}` : `bd:${s.cid}:${s.i}`, key, y: s.y, kind: 'bd', img: sized(key, base, m, [B_ROLE.WIN, ROLE.GLOW, ...CIV_GLOW]), gx: camp ? camp.x : s.x + drift, top, z: s.z, ruin: s.ruin, lift, energy: s.energy, i: s.i, fx: s.ruin ? null : s.bd.img.fx, swim: !!s.deep, wy: s.deep ? s.y : Infinity, wk: s.deep ? 0.5 : 0.85 };
+    holdBuilding(it, s.cid, s.i, nOf.get(s.cid), t, quiet, s.ruin); // 新しい発明・テント → 家：足場が外れるまで前の絵（events.js）
+    if (!s.deep) it.img = seasoned(it.key, it.img, 'bd'); // 屋根に雪
+    list.push(it);
   }
   // 命の跡（ルール版4）：すみか（塚・巣・サンゴ）と、最近ほろびた系統の骨。町のない星でも、命のくらしが景色に残る
   for (const s of traceSlots(g, model, v)) {
+    if (s.fid && ghostActive(s.fid)) continue; // ほろびた種の骨は、最後の1体が窓から出ていったあとに
     const key = `trimg:${s.kind}:${s.seed}`, img = memo(key, () => drawTrace(s.kind, s.seed, s.dna, s.size));
     const m = Math.max(5, Math.round(T_SIZE * scaleAt(s.z) * s.k));
-    list.push({ pid: `tr:${s.kind}:${s.seed}`, y: s.y, kind: 'tr', img: sized(key, img, m, [ROLE.GLOW]), gx: s.x - (m >> 1), top: s.y - m + 1 + (s.kind === 'reef' ? Math.round(m * 0.3) : 0), z: s.z, glow: s.kind === 'reef', wy: s.kind === 'reef' ? s.y - Math.round(m * 0.1) : Infinity });
+    list.push({ pid: `tr:${s.kind}:${s.seed}`, y: s.y, kind: 'tr', img: s.kind === 'reef' ? sized(key, img, m, [ROLE.GLOW]) : seasoned(key, sized(key, img, m, [ROLE.GLOW]), 'tr'), gx: s.x - (m >> 1), top: s.y - m + 1 + (s.kind === 'reef' ? Math.round(m * 0.3) : 0), z: s.z, glow: s.kind === 'reef', wy: s.kind === 'reef' ? s.y - Math.round(m * 0.1) : Infinity });
   }
   for (const s of strataSlots(g, model, v)) {
     const key = `stimg:${s.seed}`, img = memo(key, () => drawStrata(s.seed, s.layers, { stone: model.terrain.stone, soil: model.ground.soil }));
@@ -336,108 +357,8 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
     list.push({ pid: `st:${s.seed}`, y: s.y, kind: 'tr', img: sized(key, img, m, [S_ROLE.FOSSIL]), gx: s.x - (m >> 1), top: s.y - m + 1, z: s.z });
   }
   vehicles(list, g, v, t, cam.M);
-  // 生き物（ルール版4）：見ている場所にいる系統から。多い2つ＋かる系統1つ＋40秒ごとに入れかわる1つ（いつか全部が見える）
-  // ルール版5：見ている場所＝窓の場所の地域（model.where）。陸ならその緯度の岸、岸なら陸と浅い海、海なら岸からも少し
-  // 草を食べる系統は群れで・かる系統は近くの獲物へかけより、獲物はにげる・共生の小さな系統は相手の背に乗る
-  // 1体ごとの数（奥行き・速さ・出だし）は「系統と何体目か」から決める（多い順が入れかわっても、同じ1体は同じ所に）
-  const W = model.where || { id: 'r1', kind: 'land', band: 't' }, COASTOF = { p: 'r4', t: 'r5', e: 'r6' }, LANDOF = { p: 'r0', t: 'r1', e: 'r2' }, seaNear = model.water.cover > 0.2;
-  const local = (l) => {
-    const P = l.pops, aq = l.traits.aquatic > 0.55, all = Object.values(P).reduce((a, x) => a + x, 0);
-    let n = P[W.id] || 0;
-    if (W.kind === 'land' || W.kind === 'rare') n += (P[COASTOF[W.band]] || 0) * 0.6 + (W.kind === 'rare' ? (P[LANDOF[W.band]] || 0) * 0.4 : 0) + (seaNear && aq ? (P.r3 || 0) * 0.6 : 0);
-    else if (W.kind === 'coast') n += (P[LANDOF[W.band]] || 0) * 0.6 + (P.r3 || 0) * (aq ? 0.7 : 0.05);
-    else n += (P[COASTOF[W.band]] || 0) * 0.5 + (P.r7 || 0) * 0.1;
-    return n + all * 0.03;
-  };
-  const riders = v.lineages.filter((l) => l.host && l.traits.size < 0.45 && v.lineages.some((h) => h.id === l.host && h.traits.size > l.traits.size));
-  const here = v.lineages.filter((l) => local(l) >= 1 && !riders.includes(l)).sort((a, b) => local(b) - local(a) || (a.id < b.id ? -1 : 1));
-  const picks = here.slice(0, 2), hunter = here.find((l) => l.traits.meat > 0.55 && !picks.includes(l));
-  if (hunter) picks.push(hunter);
-  const rest = here.filter((l) => !picks.includes(l));
-  if (rest.length) picks.push(rest[Math.floor(t / 40) % rest.length]);
-  // めったに見えない命（ルール版6）：3分に1度、25秒だけ、星でいちばん少ない系統のどれかが窓にあらわれる
-  if (t % 180 < 25) { const rares = v.lineages.filter((l) => !picks.includes(l) && !riders.includes(l) && l.pop >= 1).sort((a, c) => a.pop - c.pop || (a.id < c.id ? -1 : 1)); if (rares.length) picks.push(rares[Math.floor(t / 180) % Math.min(3, rares.length)]); }
-  let count = 0;
-  for (const l of picks) {
-    const herd = l.traits.meat < 0.3 && (l.genome?.cooperation ?? 0) > 0.35, n = Math.max(1, Math.min(herd ? 4 : 3, Math.round(Math.log10(local(l) + 1)) + (herd ? 1 : 0)));
-    const id = `${l.id}:0`, j = hashString(id) % 997, prev = walkers.get(id), px = prev ? prev.x : null;
-    const fly = l.traits.buoyancy > 0.5 || l.dna.bodyPlan === 'floater', swim = !fly && l.traits.aquatic > 0.55 && g.water.length > 40;
-    // 奥行き：ほとんどは手前〜なかほど、ときどき遠くに小さく。泳ぐ物は水、歩く物は陸の行だけ（その奥行きになければ近い奥行きをさがす・なければ出さない）
-    const kinds = swim ? [K.WATER] : [K.GROUND, K.ICE];
-    // 前のこまに決めた奥行きを先にためす（こまごとに別の行へ飛ばない。行が変わる時は下の zs で、すっと移る）
-    let z = prev && prev.zk != null ? prev.zk : j % 4 === 3 ? 0.26 + ((j * 0.21) % 0.2) : 0.58 + ((j * 0.371) % 1) * 0.42, sp = null, m = 0;
-    // 歩く場所は、まず体の2倍より広い所（せまい所だと、行ったり来たりばかりで、ぶるぶるして見える）。なければ1.3倍
-    for (const need of fly ? [0] : [2.2, 1.3]) {
-      for (const dz of fly ? [0] : [0, 0.06, -0.06, 0.12, -0.12, 0.2, -0.2, 0.3, -0.3]) {
-        const z2 = Math.min(1, Math.max(0.26, z + dz)), m2 = Math.max(6, Math.round(32 * scaleAt(z2)));
-        const s2 = fly ? [0, g.W - 1] : walkSpan(g, rowOf(g, z2), kinds, px, m2);
-        if (s2 && (fly || s2[1] - s2[0] >= m2 * need)) { z = z2; sp = s2; m = m2; break; }
-      }
-      if (sp) break;
-    }
-    if (!sp) continue;
-    const dtz = prev ? Math.min(0.25, Math.max(0, t - prev.t)) : 0;
-    reborn(prev, t); // しばらく見えなかった1体は、また少しずつあらわれる
-    const sc = scaleAt(z), lo = sp[0], hi = Math.max(lo + 1, sp[1] - m), edge = edgeOf(g, sp, cam.M, m, n, fly);
-    let speed = (3 + ((j * 7) % 5) * 1.4) * sc;
-    if (!fly && hi - lo < m * 1.2) speed *= Math.max(0.25, (hi - lo) / (m * 1.2)); // せまい所では、ゆっくり
-    // かる・にげる：前のこまの、近い奥行きの相手を見て向きと速さを決める
-    // 向きを変えるのは 0.8秒に1回まで・重なっている時と、にげる先が行き止まりの時は変えない（12/8：ぶるぶるふりむいていた）
-    if (prev && prev.away == null) {
-      let want = null, wd = 0, ox = 0, hunt = false;
-      for (const [, o] of walkers) {
-        if (o === prev || o.lid === l.id || o.z == null || o.away != null || Math.abs(o.z - z) > 0.15 || Math.abs(o.t - t) > 1) continue;
-        const dx = o.x - prev.x, dist = Math.abs(dx);
-        if (l.traits.meat > 0.55 && o.meat < 0.45 && dist < 90) { want = dx > 0; wd = dist; ox = o.x; hunt = true; speed *= 1.7; break; }
-        if (o.meat > 0.55 && l.traits.meat < 0.45 && dist < 45) { want = dx < 0; wd = dist; speed *= 1.5; break; }
-      }
-      // 行き止まり：その向きにもう体1つぶんも歩けない・追う相手が歩ける所の外にいる（12/8：はしで行ったり来たりしていた）
-      const wall = (want ? (edge.r ? Infinity : hi - prev.x) : (edge.l ? Infinity : prev.x - lo)) < Math.max(m, 12) || (hunt && (want ? ox > hi : ox < lo));
-      if (want != null && want !== prev.dir && !wall && wd > 4 && t - (prev.turnT ?? -9) > 0.8) { prev.dir = want; prev.turnT = t; }
-    }
-    const w = walk(id, j, lo, hi, speed, t, swim ? m * 0.38 : 0, edge), rows = () => (fly ? [] : runs(g, rowOf(g, z), kinds));
-    // ひらいた時からいる物はすぐ。あとから来た物は、つづく側の窓の外から歩いてくる（つづく側がなければ、その場で少しずつ）
-    if (w.born == null) w.born = t - lastSeen > 5 ? t - 9 : enter(w, id, g, rows(), m * 2, edge, lo, hi, t, fly) ? t - 9 : t;
-    if (w.away != null) { if (t < w.away) { w.zk = z; w.last = []; continue; } enter(w, id, g, rows(), m * 2, edge, lo, hi, t, fly); } // 窓の外へ出ている間
-    w.zk = z; w.zs = w.zs == null ? z : w.zs + (z - w.zs) * Math.min(1, dtz * 1.5);
-    const zd = fly ? z : w.zs, fade = Math.min(1, (t - w.born) / 1.2);
-    w.f = fade;
-    w.z = zd; w.lid = l.id; w.meat = l.traits.meat; w.last = []; w.fx = w.fx || [];
-    w.fv = w.fv || [];
-    for (let i = 0; i < Math.max(n, w.fv.length); i++) { // 群れが小さくなった時は、うしろの子から少しずつ消える
-      // 群れ：2体めからは先頭のうしろへ、自分の足で歩いてついていく（先頭がふりむいても、とばない）
-      const zi = fly ? zd : Math.min(1, Math.max(0.26, zd + (i ? ((i % 2 ? 1 : -1) * 0.04 * Math.ceil(i / 2)) : 0))), mi = Math.max(6, Math.round(32 * scaleAt(zi))), ground = rowOf(g, zi), sci = scaleAt(zi);
-      const y0 = fly ? Math.round(g.HZ - (0.12 + (((j + i * 37) * 0.29) % 0.4)) * g.H * 0.9 * sci) : ground; // 遠い空の物は地平に近く見える
-      let x = Math.round(w.x), dir = w.dir; // 先頭は歩いた所そのまま（歩ける所が変わった時も、歩いて入る）
-      if (i) {
-        const tx = Math.max(edge.l ? edge.L : lo, Math.min(edge.r ? edge.R : hi, w.x + (w.dir ? -1 : 1) * i * mi * 0.85)), fx = w.fx[i] ?? tx, step = speed * 2.2 * dtz;
-        const nx = fx + Math.max(-step, Math.min(step, tx - fx));
-        w.fx[i] = nx; x = Math.round(nx);
-        if (Math.abs(tx - nx) > 4) dir = tx > nx; // 少しおくれているだけなら先頭と同じ向き
-      }
-      const f = Math.floor(t * 5 + j + i * 2) % FRAMES;
-      // 群れの子が歩けない所（水・崖）にいる時と、窓の生き物が10体をこえた時は、少しずつ消える（ぱっと消えない）
-      const cell = g.mask[ground * g.W + Math.min(g.W - 1, Math.max(0, x + (mi >> 1)))], want = (fly || !i || cell === (swim ? K.WATER : K.GROUND) || cell === K.ICE) && count < 10 && i < n ? 1 : 0;
-      const fv0 = w.fv[i] ?? (prev ? 0 : want), fv = (w.fv[i] = fv0 + Math.max(-dtz * 2, Math.min(dtz * 2, want - fv0)));
-      if (want) count++;
-      if (fv <= 0.02) continue;
-      const key = `cr:${l.dna.seed}:${f}`, img = memo(key, () => drawCreature(lookDna(l), f));
-      const bob = fly ? Math.round(Math.sin(t * 1.3 + j + i) * 3 * sci) : 0, sink = Math.round(w.sink), top = y0 - mi + 1 + bob + sink;
-      const it = { wid: `${id}:${i}`, lid: l.id, y: ground, kind: 'cr', img: sized(key, img, mi, [ROLE.EYE, ROLE.GLOW]), gx: x, top, z: zi, flip: !dir, fly, swim, wy: swim ? y0 - 1 : Infinity, fade: Math.min(fade, fv) };
-      list.push(it); w.last.push(it);
-      // 共生：小さな系統が、先頭の背に乗る。すみつく系統（ルール版5）は、相手の体のわきに生えるように小さくくっつく
-      // 乗る・すみつく系統が来た時・はなれた時も、少しずつ（rv）
-      const rdNow = i === 0 ? riders.find((o) => o.host === l.id) : null;
-      if (i === 0) { if (rdNow) w.rd = rdNow; const want2 = rdNow ? 1 : 0, rv0 = w.rv ?? (prev ? 0 : want2); w.rv = rv0 + Math.max(-dtz * 2, Math.min(dtz * 2, want2 - rv0)); }
-      const rd = i === 0 && w.rv > 0.02 && w.rd;
-      if (rd) {
-        const grow = (rd.genome?.parasite ?? 0) >= 0.5, m2 = Math.max(4, Math.round(mi * (grow ? 0.36 : 0.45))), rk = `cr:${rd.dna.seed}:${(f + 1) % FRAMES}`, rimg = memo(rk, () => drawCreature(lookDna(rd), (f + 1) % FRAMES));
-        const gx = grow ? x + (dir ? Math.round(mi * 0.08) : mi - m2 - Math.round(mi * 0.08)) : x + ((mi - m2) >> 1), gy = grow ? top + Math.round(mi * 0.38) : top - Math.round(m2 * 0.55);
-        const ri = { wid: `${id}:r`, lid: rd.id, y: ground + 0.1, kind: 'cr', img: sized(rk, rimg, m2, [ROLE.EYE, ROLE.GLOW]), gx, top: gy, z: zi, flip: grow ? dir : !dir, fly: true, swim: false, wy: Infinity, fade: Math.min(fade, fv, w.rv) };
-        list.push(ri); w.last.push(ri);
-      }
-    }
-  }
+  // 生き物（critters.js）：見ている場所の系統から・季節のくらし・群れ・アクション・新しい種とほろびた種
+  drawCritters(b, list, g, cam, model, v, L, t, info, { walkers, walk, enter, edgeOf, walkSpan, runs, rowOf, scaleAt, memo, sized, reborn, rnd, lookDna, traceSlots, lastSeen }, quiet);
   // 動かない物（植物・大きな物・建物・跡・地層）も、あらわれる・消える時は網の目で少しずつ（町ができる・ほろびる・景色が変わる時）
   const fresh = t - lastSeen > 5;
   for (const it of list) if (it.pid) {
@@ -464,6 +385,7 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
     if (!s.fly && !s.swim) castShadow(b, vm, s.img, x, s.top + (s.lift || 0), L, s.flip, !!s.lift, s.fade ?? 1);
     blit(b, s.img, pal, x, s.top, s.flip, L, !s.ruin, s.wy, wcol, s.fade ?? 1, s.wk);
     if (s.fx) townFx(b, s, x, t, L, info); // 胞子・泡（town.js）
+    if (s.scaf != null) drawScaffold(b, s, x, L); // 新しい発明の足場（events.js）
     s.sx = x;
     if (s.lid && (s.fade ?? 1) > 0.5) hits.push(s);
     if (glowRoles.length && info.lights.length < 50) collectGlow(s, x, glowRoles, L, info);
