@@ -37,6 +37,8 @@ function deepSpot(g, z0, frac, h) {
 // 新しい町（12/9）：はじめはテント1つから（発明がなく、生まれて TENT_TICKS より若い町の1軒目）。年月で1軒ずつふえる（buildings）
 const TENT_TICKS = 400;
 const youngCiv = (c, tick) => c.state === 'alive' && tick - (c.born ?? -1e9) < TENT_TICKS && !(c.techLevel > 0) && !(c.techs || []).length;
+// 深い海の町の絵から、海の中の所だけ（海面より上を消す・下にそろったまま）
+const seabed = (img) => ({ ...img, pixels: img.pixels.map((row, y) => (y < DEEP_WL - 1 ? row.map(() => 0) : row)) });
 export function buildingSlots(g, model, v, h) {
   const civs = v.civs, looks = new Map(civs.map((c) => [c.id, civLook(c, v.tick)]));
   const sig = civs.map((c) => `${c.id}${youngCiv(c, v.tick) ? 'y' : ''}${c.state}${c.buildings}${c.floatTech ? 'f' : ''}${c.material}${Math.round(c.ruin * 5)}${c.habitat}${c.techLevel}${c.energy}${c.blend ? 'b' : ''}${looks.get(c.id).sig}`).join(',');
@@ -71,6 +73,13 @@ export function buildingSlots(g, model, v, h) {
           }
         }
         if (c === off) continue; // 沖の町は海の上だけ
+        if (model.under) { // 海の底の窓（12/9 夜）：町は深い海のドーム（海の中の所だけ）を底に
+          const sp0 = h.span(g, y, [K.GROUND]);
+          if (!sp0 || sp0[1] - sp0[0] < w) continue;
+          const x = Math.round(sp0[0] + ((k * 0.618 + r.next() * 0.2) % 1) * (sp0[1] - sp0[0] - w)), kind = i === 0 ? 'domes' : DEEP_KINDS[hashString(`${c.cultureSeed}:${i}`) % DEEP_KINDS.length], key = `sea:${c.cultureSeed}:${i}:${kind}:${look.sig}`;
+          out.push({ ...base, x, y, z, key, bd: memo(key, () => ({ d: { foundation: 'ground' }, img: seabed(drawDeep(cul, look, kind, `w${i}`)) })), float: false, deep: false, nomad: false });
+          continue;
+        }
         const sp = h.span(g, y, habitat === 'water' ? [K.GROUND, K.WATER] : [K.GROUND]); // 水べの町は水の上にも（柱で立つ）
         if (!sp || sp[1] - sp[0] < w) continue;
         const x = Math.round(sp[0] + ((k * 0.618 + r.next() * 0.2) % 1) * (sp[1] - sp[0] - w));

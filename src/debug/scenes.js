@@ -128,4 +128,18 @@ export const SCENES = [
   sc('長い冬（ゆがんだ軌道）', 'window', 'eco-0', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.25, year: 0.7, tilt: 10, ecc: 0.45, peri: 0.25, lat: 0.47 }),
   sc('赤道の雨季', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.3, year: 0.0, tilt: 40, lat: 0.05 }),
   sc('赤道の乾季', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.3, year: 0.75, tilt: 40, lat: 0.05 }),
+  // 92〜：ルール版9 の窓（12/9 夜）：era＝時代・acts＝まだしくみに無い操作のボタンも仮に・sky＝空を開く・marks＝効き目のしるし・wx＝押した手ごたえ（押した時刻）
+  //   under＝海の底のコロニー（1 浅い・deep 深い）・tapSel＝撮る前にさわる所（#proj＝床の投影機で年表）・away＝留守（おかえり）
+  sc('時代のボタン・惑星', 'window', 'land-rock-0', { gather: 300, form: 'rock', ticks: 30 }, { time: 0.3, era: 'planet', acts: 1 }),
+  sc('時代のボタン・生命', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.3, era: 'life', acts: 1 }),
+  sc('時代のボタン・文明', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.3, era: 'civ', acts: 1 }),
+  sc('空を開いた所', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.3, era: 'civ', acts: 1, sky: 1 }),
+  sc('しるしの光（夕方）', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.7, era: 'civ', acts: 1, marks: 'nurture,wisdom,explore,rain' }),
+  sc('押した手ごたえ・育む', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.3, era: 'life', acts: 1, wx: 'nurture', wait0: 1800 }),
+  sc('押した手ごたえ・知恵', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.75, era: 'civ', acts: 1, wx: 'wisdom', wait0: 1800 }),
+  sc('AIのおかえり', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.3, away: 12 * 60e3, wait0: 6000 }),
+  sc('AIの年表', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.3, tapSel: '#proj', wait: 1400 }),
+  sc('海の底（浅い）', 'window', 'v6i-1', { gather: 300, form: 'ice', ticks: 16000 }, { time: 0.35, under: '1' }),
+  sc('海の底（深い）', 'window', 'v6i-6', { gather: 300, form: 'ice', ticks: 16000 }, { time: 0.35, under: 'deep' }),
+  sc('海の底（冬の氷）', 'window', 'eco-6', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.15, under: '1', tilt: 40, lat: 0.6, year: 0.75 }),
 ];

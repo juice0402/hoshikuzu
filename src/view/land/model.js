@@ -14,6 +14,7 @@ import { hsl, mix } from '../pixels.js';
 import { planetLook, rareShown, regionsOf, climateAt, seaLevel, tintHue } from '../look.js';
 import { BIOMES, pickBiome } from './biome.js';
 import { regionAt } from '../../sim/geo.js';
+import { colonyOf } from './life.js';
 
 const cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const qz = (v, n = 20) => Math.round(v * n) / n;
@@ -31,11 +32,13 @@ export function landModel(v, seed) {
   const above = hS < sl ? 0 : Math.min(1, ((hS - s0) / (1 - s0)) * (1 + (p.rugged || 0) * 0.6) * (0.6 + 0.8 * (1 - ero)));
   const w = climateAt(look, p, reg, look.spot, above), tT = w.T, tP = reg.tP, tE = reg.tE;
   // 窓の場所の地域（ルール版5・しくみと同じ地図で）：そこにいる系統を窓に出す・その地域の植物の進化（とげ・毒・高い木）を草木に
-  const whereId = p.oceanFrac != null ? regionAt(M, look.spot, p.oceanFrac, rare) : 'r1';
+  // 12/9 夜（ルール版9）：コロニーが海の底（colonySpot の under）なら、窓の場所は海の地域（浅い海 r3・深い海 r7）
+  const under = colonyOf(v).under;
+  const whereId = under ? (under === 'deep' ? 'r7' : 'r3') : p.oceanFrac != null ? regionAt(M, look.spot, p.oceanFrac, rare) : 'r1';
   const wr = (p.regions || []).find((g) => g.id === whereId) || {}, fungi = (wr.detritus || 0) > 0.12, evo = { thorn: qz(wr.thorn || 0, 10), toxin: qz(wr.toxin || 0, 10), tall: qz(wr.tall || 0, 10) };
   const raw = [look.mk, rare, p.name, qz(p.o2ratio), qz(p.co2), qz(p.pressure), qz(p.humidity), qz(p.pollution), qz(p.liquidCover, 40), qz(p.iceCover),
     Math.round(tP / 4), Math.round(tT / 4), Math.round(tE / 4), qz(reg.pP), qz(w.plant), qz(reg.pE),
-    qz(p.floatMineral), qz(p.light), qz(p.gravity), Math.round(p.temperature / 8), qz(p.rugged || 0), whereId, evo.thorn, evo.toxin, evo.tall, fungi];
+    qz(p.floatMineral), qz(p.light), qz(p.gravity), Math.round(p.temperature / 8), qz(p.rugged || 0), whereId, evo.thorn, evo.toxin, evo.tall, fungi, under || ''];
   const key = `${seed}|${raw.join('|')}`;
   if (key === memoKey) return memo;
 
@@ -88,7 +91,9 @@ export function landModel(v, seed) {
 
   const model = {
     key, choice, fixed, o2, co2, thin, smog, temp: p.temperature, tT, biome, biomeFar, rare,
-    where: { id: whereId, band: wr.band || 't', kind: wr.kind || 'land' },
+    where: { id: whereId, band: wr.band || 't', kind: wr.kind || (under ? (under === 'deep' ? 'deep' : 'sea') : 'land') }, under,
+    // 海の底の窓（sea.js）：砂・岩・海藻の色と、海草の量（地域の植物）
+    sea: under ? { sand: mix(C.sand, water, 0.25), rock: mix(C.stone, water, 0.35), weed: hsl(vegHue + 10, 40 * C.satK, 30), veg: cl((wr.plant ?? 0.3) * 1.3 + 0.15), deep: under === 'deep' } : null,
     spot: { above, ero, weird: w.weird, hum: w.hum },
     sky: { zen, hor, dusk, haze, starsDay: thin, clouds: cl(w.hum * 1.25 - thin * 0.8), sun: Math.round(cl(2 + p.light * 2.4, 2, 6)) },
     terrain: {
@@ -101,6 +106,7 @@ export function landModel(v, seed) {
     flora: { hue: vegHue, water: p.liquidCover, temp: cl(tT / 40, -1, 1), light: cl(p.light / 1.2), alien: choice === 'mystic' ? 0.75 : choice === 'ice' ? 0.4 : 0.15, near: vegNear, ...(evo.thorn + evo.toxin + evo.tall > 0 ? { evo } : {}) },
     giant: { glowH: C.glow, glow: C.glowCol, cap: C.capH, stone: C.stone, pale: mix(C.sand, [255, 255, 255], 0.4) },
   };
+  if (under) { model.sky.haze = under === 'deep' ? 0.95 : 0.75; model.sky.clouds = 0; model.ground.vegNear = model.sea.veg; } // 海の中は奥ほど青くかすむ
   memoKey = key; memo = model;
   return model;
 }

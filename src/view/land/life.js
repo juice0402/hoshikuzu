@@ -8,6 +8,7 @@
 //   tilt・ecc・peri は 0（季節なし）・lat は latOfBand（極 0.8・温帯 0.47・赤道 0.15）
 // 確かめ用（デバッグだけ）：URL の ?life=sleep,herd などで窓の生き物みんなに仮に当てる・?tilt= ?ecc= ?peri= ?lat= で星の形を仮に
 import { latOfBand } from '../../sim/nature.js';
+import * as GEO from '../../sim/geo.js'; // colonySpot はルール版9 で足される（無い時は陸の窓）
 
 const WINTER = ['stay', 'sleep', 'migrate'], SOCIAL = ['solo', 'pair', 'herd', 'colony'];
 const cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -44,6 +45,39 @@ export function orbitOf(v, where) {
   const lat = cl(o.lat ?? (Number.isFinite(r.lat) ? r.lat : latOfBand(region)));
   return { planet, region, lat, key: `${planet.tilt}|${planet.ecc}|${planet.peri}|${region.id}|${region.kind}|${lat}` };
 }
+
+// ---- ルール版9（しくみの約束・12/9 夜）：時代・効き目のしるし・つかれ・きっかけ・窓の場所 ----
+//   v.era：'planet'｜'life'｜'civ'（無い時は 町がある→civ・命がいる→life・ほか→planet）
+//   v.marks：[{ act, tick, until, power }]（無い時は []）・v.fatigue[act]：0〜1（無い時は 0）・ev.cause：{ act, tick }
+//   colonySpot(p).under（geo.js・無い時は false）＝コロニーが海の底。確かめ用：?era= ?under=1|deep ?marks=nurture,spread
+const cdbg = { era: null, under: null, marks: [], acts: false };
+export function setContractDebug(o = {}) {
+  cdbg.era = ['planet', 'life', 'civ'].includes(o.era) ? o.era : null;
+  cdbg.under = o.under == null || o.under === '' || o.under === '0' ? null : o.under === 'deep' ? 'deep' : 'shallow';
+  cdbg.marks = String(o.marks || '').split(',').filter(Boolean);
+  cdbg.acts = o.acts === true || o.acts === '1' || o.acts === 1;
+}
+// 操作の値段（しくみの COEF.costs）。確かめ用 ?acts=1 で、まだしくみに無い ルール版9 の操作も仮に（押してもしくみは動かない）
+export const NEW_ACTS = { nurture: 30, spread: 30, wisdom: 40, prosper: 40, explore: 45 };
+export const costsOf = (v) => (cdbg.acts ? { ...NEW_ACTS, ...(v?.costs || {}) } : v?.costs || {});
+export function eraOf(v) {
+  if (cdbg.era) return cdbg.era;
+  if (['planet', 'life', 'civ'].includes(v?.era)) return v.era;
+  return (v?.civs || []).some((c) => c.state === 'alive') ? 'civ' : (v?.lineages || []).length ? 'life' : 'planet';
+}
+export function marksOf(v) {
+  const m = Array.isArray(v?.marks) ? v.marks.filter((x) => x && x.act && (x.until ?? Infinity) > (v.tick ?? 0)) : [];
+  return cdbg.marks.length ? [...m, ...cdbg.marks.map((act) => ({ act, tick: (v?.tick ?? 0) - 5, until: (v?.tick ?? 0) + 60, power: 0.8 }))] : m;
+}
+export const fatigueOf = (v, act) => cl(Number(v?.fatigue?.[act]) || 0);
+export const causeOf = (ev) => (ev && ev.cause && ev.cause.act ? ev.cause : null);
+// 窓がある所（海の底か）：{ under: false | 'shallow' | 'deep' }
+export function colonyOf(v) {
+  if (cdbg.under) return { under: cdbg.under };
+  try { const c = GEO.colonySpot && v?.planet ? GEO.colonySpot(v.planet) : null; if (c && c.under) return { under: c.region === 'r7' ? 'deep' : 'shallow', region: c.region }; } catch { /* しくみがまだ */ }
+  return { under: false };
+}
+export const debugContract = cdbg;
 
 // 夜に動く子：目の大きい子・光る体の子
 export function nocturnal(L) {
