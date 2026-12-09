@@ -24,8 +24,8 @@ test('季節の強さ：極がいちばん強く・温帯は中くらい・赤�
   assert.ok(R.r5 < R.r1 && R.r3 < R.r5 && R.r7 < 0.05, `岸 ${R.r5}・浅い海 ${R.r3}・深い海 ${R.r7}`);
   const v = view(s).planet;
   assert.ok(v.seasonAmp > 0 && v.seasonAmp <= 1);
-  s.planet.tilt = 0;
-  for (const g of view(s).planet.regions) assert.ok(g.season >= 0 && g.season <= COEF.seasonBase + 1e-9, `${g.id} ${g.season}`);
+  s.planet.tilt = 0; s.planet.ecc = 0; // 傾きもゆがみもない星は季節なし（12/9）
+  for (const g of view(s).planet.regions) assert.equal(g.season, 0, `${g.id} ${g.season}`);
   assert.ok(view(s).planet.seasonAmp < v.seasonAmp);
 });
 

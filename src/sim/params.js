@@ -95,8 +95,8 @@ export const COEF = {
   terraEvery: 600, terraVolcano: 0.004, terraUplift: 0.0015, terraCycle: 40000, terraErode: 0.02, terraReef: 0.004,
   maxTechs: 40, ruinTechs: 12, // 1つの町が持つ発明の数（処理の上限。古い物は記録へ）・遺跡に残す発明の数（再発見のたね）
   // ---- ルール版8：季節・渡り・群れ（src/sim/nature.js）----
-  // 季節の強さ：傾きのない星でも少し（seasonBase）・傾き seasonTilt 度で極がいちばん強く。緯度の強さ（極・温帯・赤道）と場所の強さ（陸・岸・浅い海・深い海）
-  seasonBase: 0.08, seasonTilt: 40, seasonLat: { p: 1, t: 0.55, e: 0.18 }, seasonKind: { land: 1, rare: 1, coast: 0.8, sea: 0.45, deep: 0.04 },
+  // 季節の形（nature.js の seasonCurve）：傾き seasonTilt 度で極がいちばん強く・軌道のゆがみ seasonEcc で星ぜんたいが強く（傾きもゆがみもない星は季節なし）。緯度の強さ（極・温帯・赤道）と場所の強さ（陸・岸・浅い海・深い海）
+  seasonEcc: 0.2, seasonTilt: 40, seasonLat: { p: 1, t: 0.55, e: 0.18 }, seasonKind: { land: 1, rare: 1, coast: 0.8, sea: 0.45, deep: 0.04 },
   // 冬の寒さ：その地域の気温が winterWarm 度より低いほど寒い（winterSpan 度でいちばん）・冬は季節の強さ×winterDrop 度ぶん冷える
   winterWarm: 28, winterSpan: 40, winterDrop: 30,
   // 冬に減る（冬のきびしさ1あたり・1 tick）：冬にそのまま（stay）の命・草を食べる命の食べ物不足

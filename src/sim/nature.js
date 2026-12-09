@@ -74,11 +74,45 @@ function hit(s, p, rateOf) {
 const kindOf = (g) => g.kind || (g.ocean ? 'sea' : 'land');
 const bandOf = (g) => g.band || (g.id === 'r0' ? 'p' : g.id === 'r2' ? 'e' : 't');
 
-// 地域の季節の強さ（0〜1）：極がいちばん強く、温帯は中くらい、赤道は弱い。浅い海は弱め・岸は少し弱め・深い海はほぼ0
-export function seasonAmp(p, g) {
-  const t = clamp((p.tilt || 0) / COEF.seasonTilt, 0, 1.5);
-  return r3(clamp((COEF.seasonBase + t * (COEF.seasonLat[bandOf(g)] ?? 0.55)) * (COEF.seasonKind[kindOf(g)] ?? 1), 0, 1));
+// ---- 季節の形（12/9）：1年の動きを、星の傾き・軌道のゆがみ・緯度から決める（しくみと窓で同じ物）----
+//   しょーくん「自転軸とか環境によっては四季がないこともあるんじゃないかな」→ 季節の形も星から生まれる
+//   o＝{ tilt 度, ecc 軌道のゆがみ 0〜0.6, peri 太陽にいちばん近い時期 0〜1 }（しくみの惑星でも、view の惑星でもよい）
+//   y＝1年の中の位置 0〜1（0 春のはじめ・0.25 夏至・0.5 秋のはじめ・0.75 冬至）・lat＝緯度 0 赤道〜1 極
+//   かえす物：t 気温の動き（-1 寒い〜0 季節なし〜1 暑い）・wet 雨の動き（-1 かわく〜1 雨が多い）・day 昼の長さ（0 極夜・0.5 ふつう・1 白夜）
+//   傾き0・ゆがみ0の星は季節なし。傾きは極ほど強い季節と白夜・極夜、低い緯度では雨季と乾季（赤道は年に2回）。
+//   ゆがみは星ぜんたいが同じ時に暑い・寒い（太陽に近い時期は短く暑く、遠い時期は長く寒い）
+const LAT0 = { p: 0.8, t: 0.47, e: 0.15 };
+export const latOfBand = (g) => LAT0[bandOf(g)] ?? 0.47;
+export function seasonCurve(o, g, y, lat = latOfBand(g)) {
+  const tilt = clamp(o.tilt || 0, 0, 90), e = clamp(o.ecc || 0, 0, 0.6), k = COEF.seasonKind[kindOf(g)] ?? 1, L = clamp(lat, 0, 1);
+  const s = Math.sin(2 * Math.PI * y), dec = ((tilt * Math.PI) / 180) * s; // 太陽の通り道のずれ（赤緯）
+  const c = -Math.tan(L * Math.PI * 0.49) * Math.tan(dec);
+  const day = c <= -1 ? 1 : c >= 1 ? 0 : Math.acos(c) / Math.PI;
+  const tiltT = clamp(tilt / COEF.seasonTilt, 0, 1.5) * (0.12 + 0.88 * L ** 1.3) * s;
+  const u = y - (o.peri || 0), th = 2 * Math.PI * u + 2 * e * Math.sin(2 * Math.PI * u); // 太陽に近い所は速く通りすぎる
+  const eccT = clamp(e / COEF.seasonEcc, 0, 1.5) * Math.cos(th);
+  const t = clamp((tiltT + eccT) * k, -1.5, 1.5);
+  const low = Math.max(0, 1 - L / 0.5), eq = clamp(1 - L / 0.15, 0, 1); // 低い緯度ほど雨季と乾季・赤道は年に2回
+  const tw = clamp(tilt / COEF.seasonTilt, 0, 1.2) * low * (eq * Math.cos(4 * Math.PI * y) + (1 - eq) * s);
+  const wet = clamp(tw + 0.5 * eccT * low, -1, 1);
+  return { t, wet, day };
 }
+// 1年の形のまとめ（48か所で見る）：amp 季節の強さ・winter 寒い時期の長さ・harsh 寒さの深さ・wet 雨季と乾季の強さ・dry かわく時期の長さ・polar 白夜か極夜の長さ（どれも 0〜1）
+export function seasonStats(o, g, lat = latOfBand(g)) {
+  const N = 48;
+  let lo = Infinity, hi = -Infinity, wlo = Infinity, whi = -Infinity, cold = 0, harsh = 0, dry = 0, polar = 0;
+  for (let i = 0; i < N; i++) {
+    const c = seasonCurve(o, g, (i + 0.5) / N, lat);
+    lo = Math.min(lo, c.t); hi = Math.max(hi, c.t); wlo = Math.min(wlo, c.wet); whi = Math.max(whi, c.wet);
+    if (c.t < -0.3) cold++;
+    harsh += Math.max(0, -c.t);
+    if (c.wet < -0.3) dry++;
+    if (c.day >= 1 || c.day <= 0) polar++;
+  }
+  return { amp: r3(clamp((hi - lo) / 2, 0, 1)), winter: r3(cold / N), harsh: r3(harsh / N), wet: r3(clamp((whi - wlo) / 2, 0, 1)), dry: r3(dry / N), polar: r3(polar / N) };
+}
+// 地域の季節の強さ（0〜1）：季節の形の強さ。傾きもゆがみもない星は0（季節なし）
+export function seasonAmp(p, g, lat) { return seasonStats(p, g, lat).amp; }
 // 星ぜんたいの季節の強さ（地域の面積でならす）
 export function planetSeason(p, area) {
   let a = 0, w = 0;
