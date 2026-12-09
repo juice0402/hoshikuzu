@@ -5,6 +5,7 @@
 //   12/9 ルール版8：冬のすごし方（冬ごもり・渡り）と群れの形（ひとり・つがい・群れ・巣）は land/life.js の lifeOf から
 import { RARE } from '../sim/geo.js';
 import { lifeOf } from './land/life.js';
+import { lastSeason } from './land/season.js';
 
 const HOME = { r0: '寒い陸にくらす', r1: '陸にくらす', r2: '暑い陸にくらす', r3: '浅い海にくらす', r4: '寒い水べにくらす', r5: '水べにくらす', r6: '暑い水べにくらす', r7: '深い海の底にくらす' };
 const hueGap = (a, b) => { const d = Math.abs(((a ?? 0) - (b ?? 0)) % 360); return Math.min(d, 360 - d); };
@@ -31,9 +32,12 @@ export function creatureInfo(l, v) {
   } else if ((g.meat ?? 0) >= 0.3) add('草も肉も食べる');
   else add(t.aquatic >= 0.55 ? '海の草を食べる' : '草を食べる');
   // 冬のすごし方（ルール版8）
-  const life = lifeOf(l);
-  if (life.winter === 'sleep') add('ふゆは 土に\u200bもぐって ねむる');
-  else if (life.winter === 'migrate') add('寒くなると\u200bとおくへ わたる');
+  // 窓の地域に きびしい時期がなければ出さない・かわく時期の方がきびしい窓は「かわく きせつ」（season.js の lastSeason）
+  const life = lifeOf(l), se = lastSeason(), dry = se?.dryHarsh;
+  if (!se || se.harshYear) {
+    if (life.winter === 'sleep') add(dry ? 'かわく きせつは 土に\u200bもぐって ねむる' : 'ふゆは 土に\u200bもぐって ねむる');
+    else if (life.winter === 'migrate') add(dry ? '雨をおって\u200bとおくへ わたる' : '寒くなると\u200bとおくへ わたる');
+  }
   // 共生（すみつく・たすけあう）
   if (l.host && nameOf(l.host)) add((g.parasite ?? 0) >= 0.5 ? `${nameOf(l.host)}に\u200bすみつく` : `${nameOf(l.host)}と\u200bたすけあう`);
   // 町

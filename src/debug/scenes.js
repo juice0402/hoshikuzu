@@ -108,15 +108,24 @@ export const SCENES = [
   sc('深い海の町の明かり', 'window', 'v6i-6', { gather: 300, form: 'ice', ticks: 16000 }, { time: 0.74 }),
   sc('発明に合わせた建物・昼', 'window', 'v6-5', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.4 }),
   sc('発明の町（石）・昼', 'window', 'v6-4', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.35 }),
-  // 70〜：季節（12/9・season＝0 春・1 夏・2 秋・3 冬（小数はその季節の進み）・amp＝窓の季節の強さ・life＝生き物のくらしを仮に当てる。どれも確かめ用の URL と同じ）
-  ...['春', '夏', '秋', '冬'].map((k, i) => sc(`季節の強い窓・${k}`, 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.35, season: i, amp: 0.9 })),
-  ...['春', '夏', '秋', '冬'].map((k, i) => sc(`常夏の窓・${k}`, 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.35, season: i, amp: 0 })),
+  // 70〜：季節（12/9 夜：季節の形は星から＝sim/nature.js の seasonCurve）。season＝0〜3 → 1年の 0・0.25・0.5・0.75・year＝1年の中の位置 0〜1
+  //   tilt・ecc・peri・lat＝星と窓の季節の形を仮に（しくみの値がまだ無い所の確かめ用・URL と同じ）・life＝生き物のくらしを仮に
+  // 季節の強い窓：time は それぞれの季節の昼ごろ（冬は昼が短い）
+  ...['春', '夏', '秋', '冬'].map((k, i) => sc(`季節の強い窓・${k}`, 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000 }, { time: [0.3, 0.4, 0.3, 0.12][i], season: i, tilt: 45, lat: 0.45 })),
+  ...['春', '夏', '秋', '冬'].map((k, i) => sc(`季節のない窓・${k}`, 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.3, season: i, tilt: 0, ecc: 0 })),
   sc('かたむいた星の冬', 'window', 'form-3', { gather: 600, pick: ['ice', 'rock'], spices: ['impact', 'tilt', 'impact', 'tilt', 'impact', 'tilt'], ticks: 2500 }, { time: 0.3, season: 3 }),
-  sc('冬ごもり（秋の終わり）', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.45, season: 2.6, amp: 0.9, life: 'sleep', wait0: 9000 }),
-  sc('冬ごもりの穴（冬）', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.4, season: 3.3, amp: 0.9, life: 'sleep' }),
-  sc('渡り（秋）', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.4, season: 2.45, amp: 0.9, life: 'migrate,herd', wait0: 6000 }),
-  sc('夜に眠る', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.8, season: 1, amp: 0.6, wait0: 4000 }),
-  sc('巣のまわり', 'window', 'eco-0', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.35, season: 1, amp: 0.6, life: 'colony', wait0: 8000 }),
-  sc('春の子ども・食べる', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.3, season: 0.5, amp: 0.9, life: 'herd', wait0: 12000 }),
-  sc('冬も歩く（足あと）', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.35, season: 3.2, amp: 0.9, life: 'stay', wait0: 9000 }),
+  sc('冬ごもり（寒くなる前）', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.12, year: 0.65, tilt: 40, lat: 0.5, life: 'sleep', wait0: 9000 }),
+  sc('冬ごもりの穴（冬）', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.12, year: 0.75, tilt: 40, lat: 0.5, life: 'sleep' }),
+  sc('渡り（寒くなる前）', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.12, year: 0.63, tilt: 40, lat: 0.5, life: 'migrate,herd', wait0: 6000 }),
+  sc('夜に眠る', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.8, season: 1, wait0: 4000 }),
+  sc('巣のまわり', 'window', 'eco-0', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.35, season: 1, life: 'colony', wait0: 8000 }),
+  sc('春の子ども・食べる', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.25, year: 0.12, tilt: 40, lat: 0.5, life: 'herd', wait0: 12000 }),
+  sc('冬も歩く（足あと）', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.12, year: 0.75, tilt: 40, lat: 0.5, life: 'stay', wait0: 9000 }),
+  // 86〜：季節の形いろいろ（季節なし・白夜と極夜・長い冬・雨季と乾季）
+  sc('季節なし（傾き0）', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.3, year: 0.75, tilt: 0, ecc: 0 }),
+  sc('極の夏（白夜・夜の時間）', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.8, year: 0.25, tilt: 60, lat: 0.9 }),
+  sc('極の冬（極夜・昼）', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.0, year: 0.75, tilt: 60, lat: 0.9 }),
+  sc('長い冬（ゆがんだ軌道）', 'window', 'eco-0', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.25, year: 0.7, tilt: 10, ecc: 0.45, peri: 0.25, lat: 0.47 }),
+  sc('赤道の雨季', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.3, year: 0.0, tilt: 40, lat: 0.05 }),
+  sc('赤道の乾季', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.3, year: 0.75, tilt: 40, lat: 0.05 }),
 ];

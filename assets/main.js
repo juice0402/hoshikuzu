@@ -21,9 +21,10 @@ const SAVE_KEY = 'hoshikuzu.v1';
 // 見た目の確かめ用：?time=0.3 で地上の時間帯を止める（0 日の出・0.33 昼・0.66 日の入り・0.83 夜）
 const QS = new URLSearchParams(location.search);
 let debugTime = QS.get('time') == null ? undefined : Number(QS.get('time'));
-// ?season=0〜3（0 春・1 夏・2 秋・3 冬）で季節を止める・?amp=0〜1 で窓の季節の強さ・?life=sleep,herd などで窓の生き物のくらし（確かめ用）
-let debugSeason = QS.get('season') == null ? undefined : Number(QS.get('season'));
-setLifeDebug(QS.get('life'), QS.get('amp'));
+// 確かめ用：?season=0〜3（1年の 0 春のはじめ・0.25 夏至・0.5 秋のはじめ・0.75 冬至）か ?year=0〜1 で季節を止める・?tilt= ?ecc= ?peri= ?lat= で星と窓の季節の形を仮に・?life=sleep,herd などで窓の生き物のくらし
+const qn = (k) => (QS.get(k) == null ? undefined : Number(QS.get(k)));
+let debugSeason = qn('season'), debugYear = qn('year');
+setLifeDebug(QS.get('life'), { tilt: QS.get('tilt'), ecc: QS.get('ecc'), peri: QS.get('peri'), lat: QS.get('lat') });
 // デバッグ（上の壁を5回さわると開く・src/debug/panel.js）。scene：場面へジャンプした（セーブしない）・fps60：いつも60こま
 const dbg = { scene: false, fps60: false, panel: null };
 // ボタンを押した時刻（窓の外がすぐ反応する：雨・雪と霜・強い日ざし）。?wx=rain なども確かめ用
@@ -349,7 +350,7 @@ function frame(now) {
   shownTilt(v, dt);
   if (v.planet) firstPick = null;
   const inSpace = !(mode === 'window' && v.planet), st = inSpace ? spaceState(v) : null;
-  const info = inSpace ? drawSpace(v, t, st) : drawWindow(scene, v, t, s.seed, { phase: debugTime, season: debugSeason, fx: pressed, lite });
+  const info = inSpace ? drawSpace(v, t, st) : drawWindow(scene, v, t, s.seed, { phase: debugTime, season: debugSeason, year: debugYear, fx: pressed, lite });
   // 重ねる：部屋のうしろ（外の光の色）→ 窓の外 → 窓わく・つる（同じ色）→ 屋内灯（ドット絵は低い解像度で重ねてから整数倍）→ 光を足す → まわりを暗く
   scene.ctx.putImageData(scene.img, 0, 0);
   const RL = roomLight(info, inSpace);
@@ -408,7 +409,7 @@ const debugApi = {
     dbg.scene = true;
     s = next; mode = sc.mode; revealed = sc.revealed ?? true; revealAt = 0; job = null; formAt = 0; sp = null; tiltShown = null;
     firstPick = s.firstPick || null; seenHistory = s.history.length; parts.length = 0;
-    debugTime = sc.time; debugSeason = sc.season; setLifeDebug(sc.life, sc.amp); for (const k of Object.keys(pressed)) delete pressed[k]; for (const k of Object.keys(hits)) hits[k] = [];
+    debugTime = sc.time; debugSeason = sc.season; debugYear = sc.year; setLifeDebug(sc.life, sc); // 場面の tilt・ecc・peri・lat（しくみの値がまだ無い所の確かめ用） for (const k of Object.keys(pressed)) delete pressed[k]; for (const k of Object.keys(hits)) hits[k] = [];
     if (sc.wx) pressed[sc.wx] = Date.now() - 1500;
     last = Date.now() - (sc.away || 0); prev = performance.now();
     if (sc.away) resume();
