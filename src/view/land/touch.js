@@ -55,8 +55,8 @@ export function drawTouch(b, vm, info, fx, v, now) {
       put(x, y, lit(c), 0.85 * k); if (hash(i, 7) > 0.6) put(x - side, y, lit(c), 0.4 * k);
       if (i % 4 === 0) light(x, y, c, 1.5, 0.3 * k);
     }
-    if (act === 'wisdom') { // 町の上に小さな光がともる（町がなければ地平の上に）
-      const list = towns.length ? towns : [{ x: W / 2 - 4, top: HZ - 6, w: 8 }];
+    if (act === 'wisdom') { // 町の上に小さな光がともる（ルール版12：町の前は 窓の生き物の上に・どちらもなければ地平の上に）
+      const list = towns.length ? towns : (info.critters || []).length ? info.critters : [{ x: W / 2 - 4, top: HZ - 6, w: 8 }];
       list.slice(0, 6).forEach((s, i) => { const x = s.x + s.w / 2, y = s.top - 3 - Math.sin(age * 2 + i) * 1.5, a = k * (0.6 + 0.4 * Math.sin(t * 4 + i));
         put(x, y, [255, 255, 236], a); put(x - 1, y, c, a * 0.6); put(x + 1, y, c, a * 0.6); put(x, y - 1, c, a * 0.6); put(x, y + 1, c, a * 0.4); light(x, y, c, 5, 0.75 * a); });
     }

@@ -1,8 +1,8 @@
-// ルール版9 の窓（12/9 夜）：時代ごとのボタンと空・押した手ごたえ・コロニーのAI（話す回数の上限・年表）・海の底の窓・しくみの約束の既定値
+// ルール版9 の窓（12/9 夜）：時代ごとのボタン（12/10 ルール版12：親の階層）・押した手ごたえ・コロニーのAI（話す回数の上限・年表）・海の底の窓・しくみの約束の既定値
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { windowButtons, makeSky, ERA_ACTS } from '../src/view/buttons.js';
+import { windowButtons, makeMenu, GROUP_KEYS } from '../src/view/buttons.js';
 import { makeAssistant, welcomeLines, connectLine, eraLine, timeline, snapOf, ACTN, TALK_KANJI } from '../src/view/assistant.js';
 import { eraOf, marksOf, fatigueOf, causeOf, colonyOf, setContractDebug, costsOf, NEW_ACTS } from '../src/view/land/life.js';
 import { seaFloorSteps } from '../src/view/land/sea.js';
@@ -14,27 +14,34 @@ import { view } from '../src/sim/world.js';
 import { drawWindow } from '../src/view/scene.js';
 
 const OLD = { warm: 25, cool: 25, rain: 30, mutate: 35 }, ALL = { ...OLD, ...NEW_ACTS };
-const opt = (era, costs, sky = false) => ({ era, costs, sky, can: () => true, charge: () => 1 });
+const opt = (era, costs, open = null) => ({ era, costs, open, can: () => true, charge: () => 1 });
 const keys = (b) => b.map(([k, row]) => `${k}@${row}`).join(' ');
 
-test('ボタン：時代ごとに3つ＋空・空を開くと上に3つ・しくみに無い操作は出さない', () => {
+test('ボタン（ルール版12）：親の階層 大気・生命・文明・開くと もどる＋中の3つ・しくみに無い操作は出さない', () => {
   const v = { lineages: [{}], costs: ALL };
-  assert.equal(keys(windowButtons(v, opt('planet', ALL))), 'sky@0');
-  assert.equal(keys(windowButtons(v, opt('life', ALL))), 'nurture@0 mutate@1 spread@2 sky@3');
-  assert.equal(keys(windowButtons(v, opt('civ', ALL))), 'wisdom@0 prosper@1 explore@2 sky@3');
-  assert.equal(keys(windowButtons(v, opt('civ', ALL, true))), 'wisdom@0 prosper@1 explore@2 skyBack@3 warm@4 cool@5 rain@6', '空を開くと 空の場所が もどる');
-  assert.equal(keys(windowButtons(v, { ...opt('life', ALL, true), rows: 4 })), 'skyBack@0 warm@1 cool@2 rain@3', '入らない時は 時代のボタンがよけて、いちばん下が もどる');
-  assert.equal(keys(windowButtons(v, opt('civ', OLD))), 'mutate@0 sky@1', '今のしくみ（育む などが無い）は ゆらぎ＋空');
-  assert.equal(keys(windowButtons({ lineages: [], costs: OLD }, opt('life', OLD))), 'sky@0', '命がいない時は ゆらぎを出さない');
-  for (const era of Object.keys(ERA_ACTS)) assert.ok(windowButtons(v, opt(era, ALL, true)).length <= 7, '多くて4行＋空の3行');
+  assert.equal(keys(windowButtons(v, opt('planet', ALL))), 'atmos@0', '惑星の時代は 大気だけ');
+  assert.equal(keys(windowButtons(v, opt('life', ALL))), 'atmos@0 life@1', '命の時代は 大気・生命');
+  assert.equal(keys(windowButtons({ ...v, wise: true }, opt('life', ALL))), 'atmos@0 life@1 civ@2', 'かしこい命がいれば 町の前でも 文明');
+  assert.equal(keys(windowButtons({ ...v, wise: true }, opt('life', ALL, 'civ'))), 'close@0 wisdom@1', '町の前の 文明は 知恵だけ');
+  assert.equal(keys(windowButtons(v, opt('civ', ALL))), 'atmos@0 life@1 civ@2', '文明の時代は 3つとも');
+  assert.equal(keys(windowButtons(v, opt('civ', ALL, 'life'))), 'close@0 nurture@1 mutate@2 spread@3', '文明の時代も 生命が使える');
+  assert.equal(keys(windowButtons(v, opt('civ', ALL, 'atmos'))), 'close@0 warm@1 cool@2 rain@3', '開くと ほかの親はよけて いちばん下が もどる');
+  assert.equal(keys(windowButtons(v, opt('civ', ALL, 'civ'))), 'close@0 wisdom@1 prosper@2 explore@3');
+  assert.equal(keys(windowButtons(v, opt('planet', ALL, 'life'))), 'atmos@0', '出ていない親が開いていても 親にもどる');
+  assert.equal(keys(windowButtons(v, opt('civ', OLD))), 'atmos@0 life@1', '今のしくみ（育む などが無い）は 生命＝ゆらぎだけ');
+  assert.equal(keys(windowButtons(v, opt('civ', OLD, 'life'))), 'close@0 mutate@1');
+  assert.equal(keys(windowButtons({ lineages: [], costs: OLD }, opt('life', OLD))), 'atmos@0', '命がいない時は 生命を出さない');
+  for (const era of ['planet', 'life', 'civ']) for (const g of [null, ...GROUP_KEYS]) assert.ok(windowButtons({ ...v, wise: true }, opt(era, ALL, g)).length <= 4, '多くて4行');
 });
 
-test('空の開け閉め：押すと開く・もう一度で閉じる・さわらずに少したつと閉じる・押すとのびる', () => {
-  const s = makeSky(7000);
-  assert.equal(s.isOpen(0), false);
-  s.toggle(1000); assert.equal(s.isOpen(2000), true);
-  s.toggle(3000); assert.equal(s.isOpen(3001), false);
-  s.toggle(10000); s.touch(15000); assert.equal(s.isOpen(21000), true, '押すとのびる'); assert.equal(s.isOpen(22500), false, '7秒で閉じる');
+test('親の開け閉め：押すと開く・同じ親で閉じる・ほかの親で入れかわる・さわらずに少したつと閉じる・押すとのびる', () => {
+  const m = makeMenu(7000);
+  assert.equal(m.openNow(0), null);
+  m.toggle('life', 1000); assert.equal(m.openNow(2000), 'life');
+  m.toggle('life', 3000); assert.equal(m.openNow(3001), null);
+  m.toggle('atmos', 4000); m.toggle('civ', 4500); assert.equal(m.openNow(5000), 'civ');
+  m.set(null, 6000); assert.equal(m.openNow(6001), null, 'もどる');
+  m.toggle('life', 10000); m.touch(15000); assert.equal(m.openNow(21000), 'life', '押すとのびる'); assert.equal(m.openNow(22500), null, '7秒で閉じる');
 });
 
 test('しくみの約束の既定値（ルール版9 が無い時）', () => {

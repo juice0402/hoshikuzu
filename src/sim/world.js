@@ -49,13 +49,20 @@ export function eraOf(s) {
 // 時代ごとの操作（ルール版9）：育む・広げる＝命の時代／知恵・繁栄・探求＝文明の時代（空＝温める・冷やす・雨 はどの時代でも）
 export const ERA_ACTS = { nurture: 'life', spread: 'life', wisdom: 'civ', prosper: 'civ', explore: 'civ' };
 export const NEW_ACTS = Object.keys(ERA_ACTS);
+// ルール版12（12/10 しょーくん・親の階層）：生命の操作（育む・広げる）は文明の時代も。知恵は町の前でも、かしこい命がいれば（s.wise）
+export function eraOk(s, type) {
+  const e = eraOf(s);
+  if (type === 'nurture' || type === 'spread') return e === 'life' || e === 'civ';
+  if (type === 'wisdom') return e === 'civ' || (e === 'life' && !!s.wise);
+  return e === ERA_ACTS[type];
+}
 // 12/9：同じ tick にもう押して、まだ払っていない星屑（足りない2回めを「押せた」にしない＝押したのに何も起きない、をなくす）
 function owed(s) { let a = 0; for (const q of s.queue || []) if (q.type !== 'gather' && q.type !== 'collector') a += COEF.costs[q.type] || 0; return a; }
 export function canAct(s, type) {
   if (type === 'gather') return true;
   if (s.planet?.shatter && type !== 'collector') return false; // 星がくだけている間は、集めるだけ
   const dust = s.stardust - owed(s);
-  if (ERA_ACTS[type]) return !!s.planet && eraOf(s) === ERA_ACTS[type] && dust >= COEF.costs[type];
+  if (ERA_ACTS[type]) return !!s.planet && eraOk(s, type) && dust >= COEF.costs[type];
   if (type === 'collector') return dust >= collectorCost(s);
   if (type === 'form' || type === 'pick') return !s.planet && s.totalGathered >= COEF.formAt;
   if (SPICES.includes(type)) return spiceOpen(s, type) && dust >= COEF.costs[type];
@@ -83,7 +90,7 @@ function apply(s, a) {
   else if (SPICES.includes(a.type)) {
     if (spiceOpen(s, a.type) && s.stardust >= COEF.costs[a.type]) { s.stardust -= COEF.costs[a.type]; spice(s, p, a.type); }
   }
-  else if (p && ERA_ACTS[a.type] && eraOf(s) === ERA_ACTS[a.type] && s.stardust >= COEF.costs[a.type]) { // ルール版9：時代ごとの操作
+  else if (p && ERA_ACTS[a.type] && eraOk(s, a.type) && s.stardust >= COEF.costs[a.type]) { // ルール版9：時代ごとの操作（ルール版12：eraOk）
     s.stardust -= COEF.costs[a.type];
     const fat = s.fatigue || (s.fatigue = {}), f = fat[a.type] || 0, pw = r3((1 - f) ** COEF.fatigueCurve); // 連打：同じ操作を続けると効き目が弱い（時間でもどる）
     fat[a.type] = r3(Math.min(1, f + COEF.fatigueAdd));
@@ -91,6 +98,7 @@ function apply(s, a) {
     if (a.type === 'nurture') p.regions.forEach((g) => { g.nutrient = r6(clamp(g.nutrient + COEF.nurtureSoil * pw, 0, 1)); g.plantBiomass = r6(clamp(g.plantBiomass + COEF.nurturePlant * pw * (1 - g.plantBiomass), 0, 1)); });
     if (a.type === 'spread') spreadNow(s, p, COEF.spreadMove * pw);
     if (a.type === 'prosper') p.pollution = r6(p.pollution + COEF.prosperDirt * pw);
+    if (a.type === 'wisdom' && eraOf(s) === 'life') s.lore = r6(Math.min(1, (s.lore || 0) + COEF.loreAdd * pw)); // ルール版12：町の前の知恵＝次の町の向き（伝える・考える・調べる）と はじめの知識（civ.js）。町の早さは変えない
   }
   else if (p && !isForming(s) && !ERA_ACTS[a.type] && s.stardust >= (COEF.costs[a.type] ?? Infinity)) {
     s.stardust -= COEF.costs[a.type];
@@ -134,6 +142,7 @@ export const CHOICES = ['rock', 'ice', 'mystic'];
 const PURE = { rock: { mass: 0.2, heat: 0.15, co2: 0.2 }, ice: { water: 0.35, co2: -0.15, heat: -0.05 }, mystic: { fm: 0.25, mag: -0.1 } };
 export function formPlanet(s, choice, accent = null, forming = false) {
   if (!CHOICES.includes(choice)) choice = 'rock';
+  if (s.lore) s.lore = 0; // ルール版12：新しい星では 町の前の知恵は0から
   const A = CHOICES.includes(accent) ? accent : null;
   const cy = s.cycle || 0, r = cy ? makeRng('planet', s.seed, `c${cy}`, choice, A || '') : A ? makeRng('planet', s.seed, choice, A) : makeRng('planet', s.seed, choice); // ルール版9：生まれ変わりの星は、回ごとに新しい星
   const bonus = clamp(s.totalGathered / 800, 0, 0.6);
@@ -1022,7 +1031,7 @@ export function view(s) {
   return {
     tick: s.tick, phase: s.phase, stardust: Math.floor(s.stardust), collectors: s.collectors, collectorCost: collectorCost(s),
     // ルール版9：時代・連打の疲れ（0〜1）・しるし（いま効いている操作と強さ）・生まれ変わりの回・星の危機・くだけた前の星（星屑の間）
-    era: eraOf(s), cycle: s.cycle || 0,
+    era: eraOf(s), cycle: s.cycle || 0, wise: !!s.wise, // ルール版12：かしこい命がいる（町の前の 文明＝知恵）
     fatigue: Object.fromEntries(NEW_ACTS.map((a) => [a, r3(s.fatigue?.[a] || 0)])),
     marks: (s.marks || []).filter((m) => m.until > s.tick).map((m) => ({ act: m.act, tick: m.tick, until: m.until, power: m.power, now: r3(markPower(m, s.tick)) })),
     crisis: crisisView(s.crisis, s.tick), wreck: !p && s.wreck ? { ...s.wreck } : null, shards: r3(s.shards || 0),

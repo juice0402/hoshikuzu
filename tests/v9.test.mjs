@@ -39,10 +39,11 @@ test('時代は状態から決まり、行ったり来たりする（時代に�
   assert.equal(eraOf(s), 'planet');
   assert.ok(!canAct(s, 'nurture') && !canAct(s, 'wisdom') && canAct(s, 'warm'), '命のない時代は空だけ');
   const c = rich(withCiv());
-  assert.ok(canAct(c, 'wisdom') && canAct(c, 'prosper') && canAct(c, 'explore') && !canAct(c, 'nurture') && canAct(c, 'rain'));
+  assert.ok(canAct(c, 'wisdom') && canAct(c, 'prosper') && canAct(c, 'explore') && canAct(c, 'nurture') && canAct(c, 'rain')); // ルール版12：育む は文明の時代も
   for (const x of c.civs) x.state = 'ruin';
   assert.equal(eraOf(c), 'life');
-  assert.ok(canAct(c, 'nurture') && canAct(c, 'spread') && !canAct(c, 'wisdom'));
+  c.wise = 0; assert.ok(canAct(c, 'nurture') && canAct(c, 'spread') && !canAct(c, 'wisdom') && !canAct(c, 'prosper'));
+  c.wise = 1; assert.ok(canAct(c, 'wisdom') && !canAct(c, 'prosper'), 'ルール版12：かしこい命がいれば 町の前でも 知恵');
   step(c);
   assert.ok(c.events.some((e) => e.type === 'era' && e.tags.from === 'civ' && e.tags.to === 'life'), '時代のかわり目のできごと');
   for (const L of c.lineages) L.extinct = c.tick;

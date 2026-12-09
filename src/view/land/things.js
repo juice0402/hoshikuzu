@@ -469,7 +469,10 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
       if (col && info.lights.length < 76) info.lights.push([x + k.l + (kw >> 1), s.top + k.t + Math.round(kh * 0.25), `${col[0]},${col[1]},${col[2]}`, Math.max(4, s.img.pixels.length * 0.35), 0.45 + 0.15 * Math.sin(t * 3), 1]);
     }
     s.sx = x;
-    if (s.lid && (s.fade ?? 1) > 0.5) hits.push(s);
+    if (s.lid && (s.fade ?? 1) > 0.5) {
+      hits.push(s);
+      if (info.wantTowns && (info.critters ||= []).length < 4) { const k = inkBox(s.img, s.flip); info.critters.push({ x: x + k.l, top: s.top + k.t, w: k.r - k.l + 1 }); } // ルール版12：町の前の知恵の光は 生き物の上に（touch.js）
+    }
     if (glowRoles.length && info.lights.length < 50) collectGlow(s, x, glowRoles, L, info);
   }
   markFocus(b, t);

@@ -29,10 +29,12 @@ export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick
   // 町のある系統・ほろびてまもない系統（12/9 夜：系統ごとに町の列をさがさず1回で。この先の町の芽で変わるのは、その系統の物だけ）
   const rest = new Set(); for (const c of s.civs) if (c.state === 'alive' || s.tick - (c.ended ?? -1e9) < COEF.civRest) rest.add(c.lineageId);
   // 1. 文明の芽：条件を一定の期間みたした系統だけ（1体がかしこい・または群れで考える）
+  let wise = 0; const hold = s.wise ? COEF.wiseHold : 1; // ルール版12：かしこい命がいるか（町の前の 文明＝知恵 のボタン）。町の芽の条件の手前（wiseSap・wiseSwarm）・一度なったら少し下がっても そのまま（ボタンが ちらつかない）
   for (const L of ctx.alive) {
     const t = ctx.traits.get(L.id), pop = Math.min(ctx.total.get(L.id), ctx.lo?.get(L.id) ?? Infinity); // ずっと条件をみたしている時だけ（まとめて進める時は刻みのなかでいちばん少ない数）
     const has = rest.has(L.id); // ほろびた系統は、しばらく町を作らない
     const swarm = L.genome.cooperation * (1 + COEF.herdCiv * (t.herd ?? 0) * (1 + 0.5 * (t.builder ?? 0))) * clamp(Math.log10(pop + 1) / 4, 0, 1); // ルール版8：群れる命は協力と合わさって少し考えやすい（巣を作る命はもう少し）
+    if (!wise && (t.sapience >= COEF.wiseSap * hold || swarm >= COEF.civSwarm * COEF.wiseSwarm * hold)) wise = 1;
     const smart = t.sapience >= COEF.civSapience || swarm >= COEF.civSwarm;
     const ready = !has && t.manipulation >= (t.sapience >= COEF.civSapience ? 0.25 : 0.12) && smart && pop >= COEF.civPopulation * (1 - COEF.prosperSeed * pr); // 繁栄：町の芽が出やすい
     if (ready) s.civProgress[L.id] = (s.civProgress[L.id] || 0) + k * (1 + pr); else delete s.civProgress[L.id]; // 0 の系統は記録しない（セーブがふくらまない）
@@ -41,6 +43,7 @@ export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick
       foundCiv(s, L, t, d);
     }
   }
+  s.wise = wise;
   // 2. 生きている文明の歩み
   let aliveN = 0; for (const c of s.civs) if (c.state === 'alive') aliveN++; // ルール版11：しずかな村は 町が civMax より多い時はつくらない・多すぎる時は しずかな村から遺跡に
   const LID = lineageIndex(s.lineages); // 系統を id で引く表（12/9：find のかわり・同じ物）
@@ -226,6 +229,7 @@ function foundCiv(s, L, t, d) {
     nomad: t.mobility > 0.7 && g.builder < 0.35 && r.chance(0.6), // よく動く体ですみかを作らない → 町ごとさすらう
     floatTech: false, knowledge: legacy, techLevel: 0, buildings: 1, state: 'alive', ruin: 0, home, techs: [], energies: [energy],
   };
+  if (s.lore) { c.lore = s.lore; c.knowledge += COEF.loreKnow * s.lore; s.lore = 0; } // ルール版12：町の前の知恵 → この町の向き（tech.js の needs）と はじめの知識
   s.civs.push(c);
   addEvent(s, 'civ', c.id, { lineage: L.id, material, means: c.means, energy, nomad: c.nomad }, true);
 }

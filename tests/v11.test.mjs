@@ -21,7 +21,7 @@ const civStar = (() => {
 const alive = (s) => s.lineages.filter((L) => !L.extinct);
 const W = (s) => { const p = s.planet, g = p.regions.find((x) => x.id === colonyOf(p).region); return { id: g.id, kind: g.kind || (g.ocean ? 'sea' : 'land'), band: g.band || null }; };
 
-test('ルール版は11', () => assert.equal(RULE_VERSION, 11));
+test('ルール版は11より新しい', () => assert.ok(RULE_VERSION >= 11)); // 12/10 ルール版12
 
 test('見た目が環境に合っていく：向きどおりに変わり、系統の id と名前はそのまま・ad がふえる', () => {
   const s = structuredClone(lifeStar), L = alive(s)[0], g0 = withGenes(L.genome), id = L.id, name = L.name;
@@ -132,7 +132,7 @@ test('町の行く先：系統がいなくなっても子がうけつぐ／ほ�
 test('前のセーブ（ルール版10）は そのまま続く（脈と気候の家がはじまる）', () => {
   const s = structuredClone(civStar); s.ruleVersion = 10; delete s.vis; for (const c of s.civs) delete c.clim;
   for (let i = 0; i < 30; i++) step(s);
-  assert.equal(s.ruleVersion, 11); assert.ok(s.vis); assert.deepEqual(checkInvariants(s), []);
+  assert.equal(s.ruleVersion, RULE_VERSION); assert.ok(s.vis); assert.deepEqual(checkInvariants(s), []);
   assert.ok(s.civs.filter((c) => c.state === 'alive').every((c) => c.clim), '町に気候の家');
 });
 

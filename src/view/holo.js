@@ -33,6 +33,18 @@ export function makeHolo(el) {
       for (const li of list.children) fit(li, 15, 10.5);
       timer = setTimeout(() => { if (mode === 'talk') close(); }, ms);
     },
+    // 12/10：留守のあいだを進めている間（くもり）：ことば＋進み具合の光の線（数字なし）。消えるのは talk・hide の時
+    wait(lines, p) {
+      if (shown !== 'wait' || !el.classList.contains('on')) {
+        clearTimeout(timer); shown = 'wait';
+        nameEl.textContent = '';
+        const bar = document.createElement('li'); bar.className = 'bar'; bar.append(document.createElement('i'));
+        list.replaceChildren(...lines.map((s) => { const li = document.createElement('li'); li.textContent = s; return li; }), bar);
+        open('talk');
+        for (const li of list.children) if (li !== bar) fit(li, 15, 10.5);
+      }
+      el.style.setProperty('--p', Math.max(0, Math.min(1, p)).toFixed(3));
+    },
     timeline(items) {
       clearTimeout(timer); shown = 'log';
       nameEl.textContent = '星の あゆみ';
@@ -55,6 +67,7 @@ export function makeHolo(el) {
     hide: close,
     get key() { return mode === 'info' ? shown : null; },
     get mode() { return el.classList.contains('on') ? mode : null; },
+    get waiting() { return shown === 'wait' && el.classList.contains('on'); },
     get busy() { return el.classList.contains('on') && (mode === 'info' || mode === 'log'); },
   };
 }
