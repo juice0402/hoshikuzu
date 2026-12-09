@@ -42,9 +42,9 @@ for (const sc of scenes) {
   await ctx.addInitScript((v) => { localStorage.setItem('hoshikuzu.v1', v); }, save);
   const page = await ctx.newPage();
   const errs = [];
-  page.on('pageerror', (e) => errs.push(e.message));
+  page.on('pageerror', (e) => errs.push(process.env.SHOT_STACK ? e.stack : e.message));
   page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
-  const qs = new URLSearchParams(); for (const k of ['time', 'wx', 'season', 'year', 'life', 'tilt', 'ecc', 'peri', 'lat', 'era', 'under', 'marks', 'sky', 'acts']) if (sc[k] != null) qs.set(k, sc[k]); // 季節・星の季節の形・くらし・ルール版9 の確かめ用も（12/9）
+  const qs = new URLSearchParams(); for (const k of ['time', 'wx', 'season', 'year', 'life', 'tilt', 'ecc', 'peri', 'lat', 'era', 'under', 'marks', 'sky', 'acts', 'crisis', 'stage', 'cp', 'avert']) if (sc[k] != null) qs.set(k, sc[k]); // 季節・星の季節の形・くらし・ルール版9 の確かめ用も（12/9）
   await page.goto(qs.size ? `${url}?${qs}` : url);
   await page.waitForTimeout(sc.wait0 || 2600);
   if (sc.tap) { await page.getByText(sc.tap, { exact: true }).click(); await page.waitForTimeout(sc.wait || 1000); }

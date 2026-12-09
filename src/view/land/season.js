@@ -99,7 +99,7 @@ export function tone(c, k) {
   if (k.wet > 0) { s += 12 * k.wet; l -= 3 * k.wet; } else if (k.wet < 0) { turn(45, -k.wet * 0.7); s += 22 * k.wet; l -= 5 * k.wet; } // 雨季：緑がこい／乾季：黄色く・色があせて明るく
   return hsl(h, cl(s, 0, 100), cl(l, 0, 100));
 }
-const SNOW = [236, 241, 250], SNOW_D = [200, 212, 234], ICE = [206, 222, 242], ICE_C = [170, 192, 222];
+const SNOW = [236, 241, 250], SNOW_D = [200, 212, 234], ICE = [206, 222, 242], ICE_C = [170, 192, 222], MUD = [176, 150, 112], MUD_C = [138, 112, 82];
 const FLOWERS = [[250, 246, 236], [255, 214, 80], [246, 150, 190], [190, 150, 240], [255, 150, 96]];
 
 // ---- 地形の色（変わった時だけ）：草の色・花・雪（山のいただき → 丘 → 野）・岸から凍る水 ----
@@ -124,7 +124,7 @@ export function* seasonLandSteps(g, model, k) {
   if (!g.alb0) g.alb0 = g.alb.slice();
   if (!g.hist) g.hist = groundHist(g);
   const n = g.W * g.H, a0 = g.alb0, al = g.alb, cls = g.cls, rank = g.rank, cache = new Map();
-  const sn = k.snow ** 0.8, thr = thrOf(g.hist, sn * 0.88), hillT = sn * 0.9 * 255, farT = (sn * 0.6 + (sn > 0 ? 0.08 : 0)) * 255, iceD = k.ice * 14;
+  const sn = k.snow ** 0.8, thr = thrOf(g.hist, sn * 0.88), hillT = sn * 0.9 * 255, farT = (sn * 0.6 + (sn > 0 ? 0.08 : 0)) * 255, iceD = k.ice * 14 * (k.iceMul || 1), dryD = (k.dry || 0) * 22; // dry：暑さの危機で海が岸から干あがる（land/crisis.js）
   const toned = k.tone !== '0,0,0,0,0';
   let smask = null;
   if (!g.snowy) g.snowy = new Uint8Array(n); else g.snowy.fill(0);
@@ -148,6 +148,10 @@ export function* seasonLandSteps(g, model, k) {
       if (!smask) smask = g.mask.slice();
       smask[i] = K.ICE; const x = i % g.W, y = (i / g.W) | 0;
       [r, gg, b] = hash(x * 0.7, y) < 0.06 ? ICE_C : ICE;
+    } else if (c === 10 && dryD > 0 && rank[i] <= dryD) {
+      if (!smask) smask = g.mask.slice();
+      smask[i] = K.ICE; const x = i % g.W, y = (i / g.W) | 0;
+      [r, gg, b] = hash(x * 0.9, y * 1.3) < 0.1 ? MUD_C : MUD;
     }
     if (snow) { const x = i % g.W, y = (i / g.W) | 0; [r, gg, b] = hash(x, y) < 0.14 ? SNOW_D : SNOW; g.snowy[i] = 1; }
     al[o] = r; al[o + 1] = gg; al[o + 2] = b;

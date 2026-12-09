@@ -17,7 +17,7 @@ import { creatureInfo } from '../src/view/creature-info.js';
 import { makeHolo } from '../src/view/holo.js';
 import { setLifeDebug, setContractDebug, eraOf, costsOf } from '../src/view/land/life.js';
 import { makeAssistant, snapOf } from '../src/view/assistant.js';
-import { windowButtons, makeSky } from '../src/view/buttons.js';
+import { windowButtons, makeSky, syncMode } from '../src/view/buttons.js';
 
 const SAVE_KEY = 'hoshikuzu.v1';
 // 見た目の確かめ用：?time=0.3 で地上の時間帯を止める（0 日の出・0.33 昼・0.66 日の入り・0.83 夜）
@@ -28,7 +28,7 @@ const qn = (k) => (QS.get(k) == null ? undefined : Number(QS.get(k)));
 let debugSeason = qn('season'), debugYear = qn('year');
 setLifeDebug(QS.get('life'), { tilt: QS.get('tilt'), ecc: QS.get('ecc'), peri: QS.get('peri'), lat: QS.get('lat') });
 // ルール版9 の確かめ用：?era=planet|life|civ（時代）・?under=1|deep（海の底のコロニー）・?marks=nurture,spread（効き目のしるし）・?sky=1（空を開いておく）・?acts=1（まだしくみに無い操作のボタンも仮に）
-setContractDebug({ era: QS.get('era'), under: QS.get('under'), marks: QS.get('marks'), acts: QS.get('acts') });
+setContractDebug({ era: QS.get('era'), under: QS.get('under'), marks: QS.get('marks'), acts: QS.get('acts'), crisis: QS.get('crisis'), stage: QS.get('stage'), cp: QS.get('cp'), avert: QS.get('avert') });
 // デバッグ（上の壁を5回さわると開く・src/debug/panel.js）。scene：場面へジャンプした（セーブしない）・fps60：いつも60こま
 const dbg = { scene: false, fps60: false, panel: null };
 // ボタンを押した時刻（窓の外がすぐ反応する：雨・雪と霜・強い日ざし）。?wx=rain なども確かめ用
@@ -106,7 +106,7 @@ const ACTIONS = {
   // 引力：はじめの1回は「引力を生む」、そのあとは「引力を強める」（12/8 しょーくん：引き寄せるより分かりやすく）
   gravity: { label: '引力を生む', icon: 'collector', run: () => act(s, 'collector') },
   collector: { label: '引力を強める', icon: 'collector', run: () => act(s, 'collector') },
-  down: { label: '降りる', icon: 'down', run: () => { mode = 'window'; if (!revealed) { revealed = true; revealAt = performance.now(); } save(); } },
+  down: { label: '降りる', icon: 'down', run: () => { mode = 'window'; if (!revealed) { revealed = true; revealAt = performance.now(); } else descendAt = performance.now(); save(); } }, // 2回めからは部屋の演出なしで、景色が下から すっと上がってくる
   rock: { label: '岩', icon: 'rock', kind: 'gold', run: () => pick('rock') },
   ice: { label: '氷', icon: 'ice', kind: 'gold', run: () => pick('ice') },
   mystic: { label: 'ふしぎな石', icon: 'mystic', kind: 'gold', run: () => pick('mystic') },
@@ -143,7 +143,8 @@ drawIcon($('turn').querySelector('canvas'), 'turn'); // 横持ちのときの「
 function buttons(v) {
   const costs = costsOf(v), charge = (k) => Math.min(1, v.stardust / (k === 'collector' ? v.collectorCost : costs[k]));
   const want = [];
-  if (mode === 'window' && v.planet) {
+  if (v.planet?.shatter) want.push(['gather', 0, 1]); // 星がくだけている間は、集めるだけ（しくみも集めるだけ）
+  else if (mode === 'window' && v.planet) {
     want.push(...windowButtons(v, { era: eraOf(v), costs, can: (k) => canAct(s, k), charge, sky: sky.isOpen(performance.now()) })); // 時代ごとのボタン＋空（src/view/buttons.js）
   } else if (v.planet && v.planet.forming != null) {
     // 生まれかけ：いちばん下に集める、その上に4つのスパイス（上限まで効いた物は出さない）
@@ -159,14 +160,15 @@ function buttons(v) {
     if (s.collectors > 0 || canAct(s, 'collector')) want.push([s.collectors ? 'collector' : 'gravity', i++, canAct(s, 'collector') ? 1 : charge('collector')]);
   }
   // 写す（シェア画像）：惑星があって、部屋が見えている間（上の壁の右）。留守のあいだを進めている間は出さない
-  if (v.planet && v.planet.forming == null && cam.z === 1 && !job) want.push(['share', 0, 1]);
+  if (v.planet && v.planet.forming == null && !v.planet.shatter && cam.z === 1 && !job) want.push(['share', 0, 1]);
   dock.update(want);
 }
 
 // ---- 見る位置（カメラ）：はじめて降りるまでは窓の外いっぱいに寄る。はじめて降りたとき、すっと引いて部屋が現れる ----
 // 「ずっと船の中から見ていた」と気づく演出（01 の最初の5分）。寄った大きさは整数倍にして、ドットをにじませない
 const REVEAL_MS = 3400;
-let revealAt = 0;
+let revealAt = 0, descendAt = 0;
+const DESCEND_MS = 1800; // 降りる時に景色が上がってくる長さ
 const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2);
 function camera(now) {
   const p = revealed ? (revealAt ? Math.min(1, (now - revealAt) / REVEAL_MS) : 1) : 0;
@@ -304,7 +306,7 @@ function shownTilt(v, dt) {
 function spaceState(v) {
   const grow = v.planet ? (formAt ? Math.min(1, (performance.now() - formAt) / 2500) : 1) : 0;
   return {
-    parts, grow, collectors: v.collectors, key: v.planet ? `${s.seed}:${v.planet.name}` : '',
+    parts, grow, collectors: v.collectors, calm: !!job, /* 早回しの間は くだけた星の とび散りを出さない */ key: v.planet ? `${s.seed}:${v.planet.name}` : '',
     civLights: v.civs.filter((c) => c.state === 'alive').length,
     cityEnergy: (v.civs.filter((c) => c.state === 'alive').sort((a, b) => b.buildings - a.buildings)[0] || {}).energy || null, // 町あかりの色（いちばん大きな町のエネルギーの道）
     // 生まれたての熱：生まれかけは冷えるにつれて消える（ルール版3の星は、できあがった時にもう冷えている）
@@ -361,17 +363,19 @@ function frame(now) {
     const t0 = performance.now();
     while (job && performance.now() - t0 < 8) if (advance(s, job, 6)) job = null;
     acc = 0;
-    if (!job && welcomeFrom) { const w = welcomeFrom; welcomeFrom = null; if (mode === 'window' && s.planet && w.away >= 5 * 60e3) ai.welcome(w.snap, view(s), w.away); }
+    if (!job && welcomeFrom) { const w = welcomeFrom; welcomeFrom = null; const vv = view(s); if (w.away >= 5 * 60e3 && ((mode === 'window' && s.planet) || (vv.cycle || 0) > (w.snap.cycle || 0))) ai.welcome(w.snap, vv, w.away); }
   }
   while (acc >= 1 && n < 50) { step(s); acc -= 1; n++; }
   for (const p of parts) p.t += dt * 1.8;
   while (parts.length && parts[0].t >= 1) parts.shift();
   const v = view(s), t = now / 1000;
+  // くだける星：景色が下へ流れきったら宇宙へ。星がなくなったら宇宙（セーブの mode もそろえる・開いた時と早回しのあとも）
+  if (syncMode(mode, v) !== mode) { mode = 'space'; descendAt = 0; save(); }
   mark('sim');
   shownTilt(v, dt);
   if (v.planet) firstPick = null;
   const inSpace = !(mode === 'window' && v.planet), st = inSpace ? spaceState(v) : null;
-  const info = inSpace ? drawSpace(v, t, st) : drawWindow(scene, v, t, s.seed, { phase: debugTime, season: debugSeason, year: debugYear, fx: pressed, lite });
+  const info = inSpace ? drawSpace(v, t, st) : drawWindow(scene, v, t, s.seed, { phase: debugTime, season: debugSeason, year: debugYear, fx: pressed, lite, descend: descendAt ? Math.min(1, (now - descendAt) / DESCEND_MS) : 1 });
   mark('win');
   // 重ねる：部屋のうしろ（外の光の色）→ 窓の外 → 窓わく・つる（同じ色）→ 屋内灯（ドット絵は低い解像度で重ねてから整数倍）→ 光を足す → まわりを暗く
   scene.ctx.putImageData(scene.img, 0, 0);
@@ -402,7 +406,7 @@ function frame(now) {
   mark('glow');
   ctx.globalCompositeOperation = 'source-over'; ctx.drawImage(shade.c, 0, 0, cv.width, cv.height);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  buttons(v); news(v); holoTick(v, now); ai.tick(v, !!job || mode !== 'window' || !v.planet);
+  buttons(v); news(v); holoTick(v, now); ai.tick(v, !!job || (mode !== 'window' && !(v.cycle > 0 || v.planet?.shatter || v.wreck)), mode === 'window' && !!v.planet); // 宇宙では くだけた星と生まれかわりの話だけ
   $('proj').classList.toggle('on', mode === 'window' && !!v.planet && cam.z === 1);
   mark('ui');
   const w = performance.now() - w0; perf.drawn++; perf.work += w; if (w > perf.max) { perf.max = w; perf.slow = { ...seg.p }; }

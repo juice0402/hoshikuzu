@@ -38,7 +38,9 @@ export function makeHolo(el) {
       nameEl.textContent = '星の あゆみ';
       list.replaceChildren(...items.map((it) => {
         const li = document.createElement('li'), cv = document.createElement('canvas'), w = document.createElement('i'), t = document.createElement('span');
-        cv.width = cv.height = 16; drawIcon(cv, it.icon); w.textContent = it.when; t.textContent = it.text;
+        cv.width = cv.height = 16; drawIcon(cv, it.icon);
+        if (it.sep) { li.className = 'sep'; li.append(cv); return li; } // 星の回の区切り：線と小さな星（数字なし）
+        w.textContent = it.when; t.textContent = it.text;
         li.append(cv, w, t); return li;
       }));
       open('log');

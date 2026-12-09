@@ -4,6 +4,8 @@
 //   ・つながり：きっかけ（ev.cause＝押した操作）のあるできごとが起きた時に1行（1〜2分に1回まで・同じ話はくり返さない）
 //   ・時代のかわり目：「命が うまれたよ」「町が できたよ」など
 //   ・年表：投影機をタップすると、星の歩みを古い順に（小さな絵＋短い文・「むかし」「すこしまえ」「さいきん」）
+//   ・星の危機（12/9 夜・ルール版9 の2回め）：予兆（種類ごと）・山場・防いだ・くだける前「ここを はなれるよ」・宇宙で「また 星を つくろう」
+//     生まれかわった星に降りたら、前の星の子のもどり（wild・vault）・前の星の遺跡から よみがえった発明。危機の話は つながりの間かくとは別（同じ話は1回）
 //   漢字はフォントにある物だけ（TALK_KANJI＝tools/font_subset.py の TALK・ほかは KANJI・SHARE・INFO）
 import { eventIcon } from './ui.js';
 import { causeOf, eraOf } from './land/life.js';
@@ -14,11 +16,16 @@ export const TALK_GAP = 90e3, SAME_GAP = 300e3, ERA_GAP = 20e3, TALK_MS = 7000; 
 
 // 留守のまえとあとの様子（数だけ・数字は言わない）
 export function snapOf(v) {
-  return { tick: v.tick, lin: (v.lineages || []).length, civ: (v.civs || []).filter((c) => c.state === 'alive').length, ext: v.extinctCount || 0, tech: Math.max(0, ...(v.civs || []).map((c) => c.techLevel || 0)), hist: (v.history || []).length };
+  const H = v.history || [], n = (t) => H.reduce((a, e) => a + (e.type === t), 0);
+  return { tick: v.tick, lin: (v.lineages || []).length, civ: (v.civs || []).filter((c) => c.state === 'alive').length, ext: v.extinctCount || 0, tech: Math.max(0, ...(v.civs || []).map((c) => c.techLevel || 0)), hist: H.length,
+    cycle: v.cycle || 0, crisis: v.crisis?.kind || null, avert: n('avert'), back: n('return') };
 }
 // おかえり（1〜3行）
 export function welcomeLines(a, b, awayMs, yearMs = 20 * 60e3) {
   const out = [];
+  if ((b.cycle || 0) > (a.cycle || 0)) { out.push(b.planet ? '星が くだけて、あたらしい 星に なったよ' : '星が くだけて、星屑に もどったよ'); if ((b.back || 0) > (a.back || 0)) out.push('前の星の 子も 生きのびてたよ'); return out.slice(0, 3); }
+  if ((b.avert || 0) > (a.avert || 0)) out.push('あぶない ときを、町の 知恵で のりこえたよ');
+  else if (b.crisis && !a.crisis) out.push(CRISIS_SAY[b.crisis][0]);
   if (a.lin === 0 && b.lin > 0) out.push('はじめての 命が うまれたよ');
   else if (b.lin > a.lin) out.push('あたらしい 命が ふえたよ');
   if (a.civ === 0 && b.civ > 0) out.push('町が できたよ');
@@ -47,6 +54,23 @@ export function connectLine(ev) {
     default: return `あの時の ${n}が、いま きいてきたよ`;
   }
 }
+// 星の危機（予兆は種類ごと）・山場・防いだ・くだける・もどり・遺跡の発明
+export const CRISIS_SAY = {
+  sun: ['空の 色が おかしいね', 'たいようが まぶしすぎるよ'], asteroid: ['空に ちかづいてくる 星が あるよ'], core: ['星の なかの 力が よわってるみたい', 'オーロラが 消えたね'],
+  hot: ['星が どんどん 暑く なってるね'], ice: ['星が どんどん 寒く なってるね'],
+};
+export function crisisLines(ev) {
+  const g = ev.tags || {};
+  switch (ev.type) {
+    case 'crisis': return g.stage === 'peak' ? ['いよいよ せまってきたよ', '町の 知恵で ふせげるかも'] : CRISIS_SAY[g.kind] || null;
+    case 'avert': return ['ふせげたよ', '空が はれてきたね'];
+    case 'collapse': return ['ここを はなれるよ'];
+    case 'return': return [g.how === 'vault' ? 'あずかってた 前の星の 子が かえったよ' : '前の星の 子が 生きのびてたよ'];
+    case 'rediscover': return g.old != null ? ['前の星の 遺跡から むかしの 知恵が よみがえったよ'] : null;
+    default: return null;
+  }
+}
+export const DUST_SAY = ['また 星を つくろう'];
 // 時代のかわり目
 export function eraLine(prev, next) {
   if (prev === next || !prev) return null;
@@ -62,37 +86,68 @@ const TL = {
   civ: () => '町が できた', tech: () => '町が あたらしい ものを 作った', float: () => '町が 空に うかんだ', ruin: () => '町が 遺跡に なった',
   oxygen: () => '空気に 酸素が ふえた', comet: () => '彗星の 水が ふりそそいだ', impact: (g) => (g.natural ? '星の かけらが ぶつかった' : '大きな 星が ぶつかり 月が うまれた'),
   tilt: () => '星が かたむいた', volcano: () => '火山が 火を ふいた', war: () => '町と 町が あらそった', contact: () => '町と 町が であった', rebirth: () => '星が うまれかわった',
+  land: () => '命が 陸に あがった',
+  crisis: (g) => (g.stage === 'peak' ? null : { sun: 'たいようが あれはじめた', asteroid: '空に 星が ちかづいてきた', core: '星の なかの 力が よわった', hot: '星が 暑く なりはじめた', ice: '星が 寒く なりはじめた' }[g.kind] || 'あぶない ときが きた'),
+  avert: () => '町の 知恵で ふせいだ', collapse: () => '星が くだけた', reborn: () => 'あたらしい 星が うまれた',
+  return: () => '前の星の 子が かえってきた', rediscover: (g) => (g.old != null ? '前の星の 知恵が よみがえった' : null),
 };
 // 物語のように：はじめての○○（種類ごとの最初）と、さいきんのできごと。同じ種類は2回まで（あらそい・いなくなった命などがならばない）
-const TLI = { war: 'impact', contact: 'house', speciation: 'sprout', rebirth: 'planet' };
-export function timeline(v, max = 14) {
-  const all = (v.history || []).filter((e) => TL[e.type]), now = v.tick ?? 0, t0 = all.length ? all[0].t : now, span = Math.max(1, now - t0);
-  const firsts = new Set(), recent = new Set(all.slice(-5));
-  all.forEach((e) => { if (![...firsts].some((f) => f.type === e.type)) firsts.add(e); });
-  const cnt = {}, H = all.filter((e) => (firsts.has(e) || recent.has(e)) && (cnt[e.type] = (cnt[e.type] || 0) + 1) <= 2);
-  const out = [];
+const TLI = { war: 'impact', contact: 'house', speciation: 'sprout', rebirth: 'planet', reborn: 'planet', land: 'sprout', avert: 'wisdom', collapse: 'crack', return: 'sprout', rediscover: 'ruin' };
+const CRI = { sun: 'warm', hot: 'warm', ice: 'cool', asteroid: 'impact', core: 'volcano' };
+const KEY = new Set(['crisis', 'avert', 'collapse', 'reborn', 'return']); // 星の回の区切りになる大事なできごと（いつも入れる）
+//   星の回（生まれかわり）の間に区切り（{ sep: true }＝線と小さな星の絵・数字なし）。しくみの milestones があればそれを、なければ history を使う
+export function timeline(v, max = 16) {
+  const src = Array.isArray(v.milestones) && v.milestones.length ? v.milestones : v.history || [];
+  const all = src.filter((e) => TL[e.type] && TL[e.type](e.tags || {})), now = v.tick ?? 0, t0 = all.length ? all[0].t : now, span = Math.max(1, now - t0);
+  const firsts = new Map(), recent = new Set(all.slice(-5));
+  let cy = 0; const cyOf = new Map();
+  for (const e of all) { if (e.type === 'reborn') cy++; cyOf.set(e, cy); const k = `${cy}:${e.type}`; if (!firsts.has(k)) firsts.set(k, e); } // 種類ごとの最初は、星の回ごとに
+  const first = new Set(firsts.values()), cnt = {};
+  const H = all.filter((e) => KEY.has(e.type) || ((first.has(e) || recent.has(e)) && (cnt[`${cyOf.get(e)}:${e.type}`] = (cnt[`${cyOf.get(e)}:${e.type}`] || 0) + 1) <= 2));
+  let out = [];
   for (const e of H) {
     const text = TL[e.type](e.tags || {}), age = (now - e.t) / span, when = age > 0.6 ? 'むかし' : age > 0.2 ? 'すこしまえ' : 'さいきん';
+    if (e.type === 'reborn' && out.length) out.push({ sep: true, icon: 'star', text: '', when: '' }); // 星の回の区切り
     const last = out[out.length - 1];
-    if (last && last.text === text) { last.when = when; continue; } // 同じできごとがつづく時は1行に
-    if (e.type === 'civ' && !out.some((x) => x.type === 'civ')) out.push({ type: 'civ', icon: eventIcon(e) || 'house', text: 'はじめての 町が できた', when });
-    else out.push({ type: e.type, icon: eventIcon(e) || TLI[e.type] || 'planet', text, when });
+    if (last && !last.sep && last.text === text) { last.when = when; continue; } // 同じできごとがつづく時は1行に
+    if (e.type === 'civ' && !out.some((x) => x.type === 'civ' && cyOf.get(x.e) === cyOf.get(e))) out.push({ type: 'civ', e, icon: eventIcon(e) || 'house', text: 'はじめての 町が できた', when });
+    else out.push({ type: e.type, e, icon: e.type === 'crisis' ? CRI[e.tags?.kind] || 'impact' : eventIcon(e) || TLI[e.type] || 'planet', text, when });
   }
-  return out.length > max ? [out[0], ...out.slice(-(max - 1))] : out; // いちばん古い誕生と、近いできごと
+  while (out.length > max) { // 多い時は、いちばん行の多い星の回の、古い ふつうの できごとから はぶく（区切り・大事なできごと・いちばん最初は残す）
+    let c = 0; const by = new Map();
+    out.forEach((x, i) => { if (x.sep) c++; else if (i > 0 && !KEY.has(x.type)) (by.get(c) || by.set(c, []).get(c)).push(i); });
+    let best = null; for (const l of by.values()) if (!best || l.length > best.length) best = l;
+    if (!best) break; out.splice(best[0], 1);
+  }
+  out = out.filter((x, i) => !(x.sep && (i === 0 || out[i - 1]?.sep)));
+  return out.map(({ e, ...x }) => x);
 }
 
 // 話す役（main.js から毎こま tick）：holo は holo.js の makeHolo（talk・timeline・busy）
+//   inWindow：部屋から窓を見ているか（宇宙では「ここを はなれるよ」「また 星を つくろう」だけ・もどりの話は降りてから）
 export function makeAssistant(holo, clock = () => performance.now()) {
-  let era = null, seen = -1, lastTalk = -1e12, lastEra = -1e12;
+  let era = null, seen = -1, lastTalk = -1e12, lastEra = -1e12, cycle = null, wreck = null, later = [];
   const said = new Map();
   const say = (title, lines, now) => { if (holo.busy) return false; holo.talk(title, lines, TALK_MS); lastTalk = now; return true; };
   return {
-    tick(v, quiet = false) {
-      const now = clock(), e = eraOf(v), H = v.history || [];
-      if (seen < 0 || quiet) { seen = H.length; era = e; return; } // 開いた時・早回しの間は話さない（あとで おかえり）
+    tick(v, quiet = false, inWindow = true) {
+      const now = clock(), e = eraOf(v), H = v.history || [], cy = v.cycle || 0, wr = !!v.wreck;
+      if (seen < 0 || quiet) { seen = H.length; era = e; cycle = cy; wreck = wr; later = []; return; } // 開いた時・早回しの間は話さない（あとで おかえり）
+      if (cy !== cycle || v.planet?.shatter || wr) era = e; // くだける・生まれかわりの間は、時代のかわり目は言わない
+      if (wr && !wreck && say('', DUST_SAY, now)) lastTalk = now; // 星屑にもどった
+      cycle = cy; wreck = wr;
+      if (inWindow && later.length && !holo.busy && now - lastTalk > TALK_MS + 800) { say('', later.shift(), now); return; } // 待っていた話（前の話が消えてから）
       if (e !== era) { const line = eraLine(era, e); era = e; if (line && now - lastEra > ERA_GAP && say('', [line], now)) lastEra = now; }
       if (H.length > seen) {
         const fresh = H.slice(seen); seen = H.length;
+        let spoke = false;
+        for (const ev of fresh) { // 危機の話は かならず（同じ話は1回・もどりと遺跡は窓で見ている時に）
+          const cl = crisisLines(ev); if (!cl) continue;
+          const key = `c:${ev.type}:${ev.tags?.kind}:${ev.tags?.stage}:${ev.t}`; if (said.has(key)) continue; said.set(key, now);
+          if ((ev.type === 'return' || ev.type === 'rediscover') && !inWindow) { if (later.length < 3) later.push(cl); continue; }
+          if (!spoke && now - lastTalk > 2500 && say('', cl, now)) spoke = true; else if (later.length < 3) later.push(cl);
+        }
+        if (fresh.some((ev) => crisisLines(ev))) return;
         for (const ev of fresh.reverse()) { // 新しい物から1つだけ
           const line = connectLine(ev), key = `${causeOf(ev)?.act}:${ev.type}`;
           if (!line || now - lastTalk < TALK_GAP || now - (said.get(key) ?? -1e12) < SAME_GAP) continue;
