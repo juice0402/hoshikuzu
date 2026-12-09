@@ -64,7 +64,7 @@ test('AI：つながりは90秒に1回まで・同じ話は5分あける・開�
     ai.tick(v());
   }
   assert.ok(said.length >= 3 && said.length <= 7, `10分で ${said.length} 回`);
-  assert.ok(said.every((s) => s.startsWith('「')));
+  assert.ok(said.every((s) => /の (ききめが でてき|あとで)/.test(s)));
   const before = said.length;
   for (let i = 0; i < 30; i++) { now += 5000; hist.push({ type: 'civ', t: 0, cause: { act: 'prosper', tick: 1 } }); ai.tick(v(), true); }
   assert.equal(said.length, before, '早回しの間は話さない');

@@ -35,7 +35,7 @@ test('AI：history が 80 件でも、きっかけのあるできごと・危機
   const v = () => ({ tick: 5000, lineages: [{}], civs: [{ state: 'alive' }], history: H.map((e) => ({ ...e })) });
   ai.tick(v()); now += 1000;
   pushMajor(H, { t: 4000, type: 'civ', target: 'c200', cause: { act: 'wisdom', tick: 3990 } }); ai.tick(v());
-  assert.equal(said.length, 1, 'つながり'); assert.ok(said[0].startsWith('「知恵」が きいてきて'));
+  assert.equal(said.length, 1, 'つながり'); assert.ok(said[0].startsWith('知恵の ききめが でてきて'));
   now += 5000; pushMajor(H, { t: 4100, type: 'crisis', target: 'p0', tags: { kind: 'hot', stage: 'peak' } }); ai.tick(v());
   assert.equal(said.length, 2, '危機の山場'); assert.ok(said[1].includes('いよいよ'));
 });
@@ -84,7 +84,7 @@ test('AI：歴史に残らない小さなできごと（ゆらぎ の枝分か�
   E.push({ t: 2990, type: 'speciation', target: 'L99', major: false }); ai.tick(v());
   assert.equal(said.length, 0, 'きっかけのない枝分かれは言わない');
   now += 1000; E.push({ t: 2995, type: 'speciation', target: 'L100', major: false, cause: { act: 'mutate', tick: 2980 } }); ai.tick(v());
-  assert.equal(said.length, 1); assert.equal(said[0], '「ゆらぎ」が きいてきて、あたらしい 命が うまれたよ');
+  assert.equal(said.length, 1); assert.equal(said[0], 'ゆらぎの ききめが でてきて、あたらしい 命が うまれたよ');
   now += 1000; ai.tick(v());
   assert.equal(said.length, 1, '同じできごとは2回言わない');
 });

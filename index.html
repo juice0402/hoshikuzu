@@ -170,7 +170,8 @@
   /* 押した手ごたえ：文字が少し左へ・線が光る */
   .pb.pop .txt { animation: nudge .28s ease-out; }
   .pb.pop .rule::before { animation: flash .45s ease-out; }
-  @keyframes nudge { 40% { transform: translateX(-6px); } 100% { transform: none; } }
+  /* 12/10：手ごたえは translate（transform とは別）で。transform だと、押したボタンが抜ける時に -100vw から nudge が始まり「カクッ」ともどってから消えていた */
+  @keyframes nudge { 40% { translate: -6px 0; } 100% { translate: 0 0; } }
   @keyframes flash { 0% { opacity: 1; box-shadow: 0 0 14px #fff; } }
 
   /* できごとの知らせ：絵だけ。右から流れてきて、光の線といっしょに左へ抜ける */

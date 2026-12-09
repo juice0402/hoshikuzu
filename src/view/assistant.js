@@ -59,16 +59,16 @@ export function connectLine(ev) {
   const c = causeOf(ev), n = c && ACTN[c.act];
   if (!n) return null;
   switch (ev.type) {
-    // 12/10 しょーくん：効き目は1分くらいで出るので「あの時の」（ずっと前のよう）ではなく「〇〇が きいてきて」
-    case 'speciation': return `「${n}」が きいてきて、あたらしい 命が うまれたよ`;
-    case 'life': case 'revival': return `「${n}」が きいてきて、命が うまれたよ`;
-    case 'civ': return `「${n}」が きいてきて、町が できたよ`;
-    case 'tech': return `「${n}」が きいてきて、町が 新しい ものを 作ったよ`;
-    case 'float': return `「${n}」が きいてきて、町が 空に うかんだよ`;
-    case 'extinct': return `「${n}」の あとで、いなくなった 命も いるよ`;
-    case 'climate': return `「${n}」が きいてきて、星の 気温が かわってきたよ`;
-    case 'oxygen': return `「${n}」が きいてきて、空気に 酸素が ふえてきたよ`;
-    default: return `「${n}」の ききめが でてきたよ`;
+    // 12/10 しょーくん：効き目は1分くらいで出るので「あの時の」（ずっと前のよう）ではなく「〇〇の ききめが でてきて」（かぎかっこは なし）
+    case 'speciation': return `${n}の ききめが でてきて、あたらしい 命が うまれたよ`;
+    case 'life': case 'revival': return `${n}の ききめが でてきて、命が うまれたよ`;
+    case 'civ': return `${n}の ききめが でてきて、町が できたよ`;
+    case 'tech': return `${n}の ききめが でてきて、町が 新しい ものを 作ったよ`;
+    case 'float': return `${n}の ききめが でてきて、町が 空に うかんだよ`;
+    case 'extinct': return `${n}の あとで、いなくなった 命も いるよ`;
+    case 'climate': return `${n}の ききめが でてきて、星の 気温が かわってきたよ`;
+    case 'oxygen': return `${n}の ききめが でてきて、空気に 酸素が ふえてきたよ`;
+    default: return `${n}の ききめが でてきたよ`;
   }
 }
 // 星の危機（予兆は種類ごと）・山場・防いだ・くだける・もどり・遺跡の発明
