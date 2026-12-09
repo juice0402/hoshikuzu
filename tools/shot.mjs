@@ -44,10 +44,11 @@ for (const sc of scenes) {
   const errs = [];
   page.on('pageerror', (e) => errs.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
-  const qs = new URLSearchParams(); for (const k of ['time', 'wx', 'season', 'year', 'life', 'tilt', 'ecc', 'peri', 'lat']) if (sc[k] != null) qs.set(k, sc[k]); // 季節・星の季節の形・くらしも（12/9）
+  const qs = new URLSearchParams(); for (const k of ['time', 'wx', 'season', 'year', 'life', 'tilt', 'ecc', 'peri', 'lat', 'era', 'under', 'marks', 'sky', 'acts']) if (sc[k] != null) qs.set(k, sc[k]); // 季節・星の季節の形・くらし・ルール版9 の確かめ用も（12/9）
   await page.goto(qs.size ? `${url}?${qs}` : url);
   await page.waitForTimeout(sc.wait0 || 2600);
   if (sc.tap) { await page.getByText(sc.tap, { exact: true }).click(); await page.waitForTimeout(sc.wait || 1000); }
+  if (sc.tapSel) { await page.click(sc.tapSel); await page.waitForTimeout(sc.wait || 1000); } // 字のない所（床の投影機など）
   if (errs.length) console.log(sc.name, 'あとのエラー:', errs.slice(0, 3).join(' | '));
   if (sc.card) {
     const b64 = await page.evaluate(async () => { const b = await (await fetch(document.querySelector('#shot img').src)).blob(); const a = new Uint8Array(await b.arrayBuffer()); let s = ''; for (const x of a) s += String.fromCharCode(x); return btoa(s); });

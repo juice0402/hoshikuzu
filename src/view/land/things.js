@@ -19,6 +19,7 @@ import { drawCritters, ghostActive } from './critters.js';
 import { spriteSeasonKey, seasonSprite } from './season.js';
 import { frameQuiet, civWatch, holdBuilding, drawScaffold } from './events.js';
 import { lifeOf } from './life.js';
+import { causeColor } from './touch.js';
 
 const cache = new Map();
 const memo = (k, f) => { if (!cache.has(k)) { if (cache.size > 1400) { cache.clear(); memoClears++; } cache.set(k, f()); } return cache.get(k); };
@@ -134,7 +135,7 @@ function floraSlots(g, model) {
   return memo(`fl:${g.key}`, () => {
     const G = model.ground, r = makeRng('land-flora', model.fixed.floraSeed), out = [];
     if (G.vegNear < 0.03 && !G.crystals) return out;
-    const forms = pickForms(model.biome, 6, r);
+    const forms = model.under ? ['kelp', 'kelp', 'grass', 'kelp', 'glowbulb', 'kelp'] : pickForms(model.biome, 6, r); // 海の底は海藻と海草（と光る玉）
     if (model.rare === 'mushroomValley') { forms[0] = 'mushroom'; forms[3] = 'glowbulb'; } // 谷の足もとにもキノコ
     if (G.fungi) forms[2] = 'mushroom'; // 枯れた物の多い所（ルール版6）：分解するキノコがまじる
     const species = forms.map((form, k) => randomPlant(`${model.fixed.floraSeed}-${k}`, { ...model.flora, form }));
@@ -158,7 +159,7 @@ function traceSlots(g, model, v) {
       const r = makeRng('land-trace', model.fixed.terrainSeed, seed);
       for (let tries = 0, got = 0; tries < n * 12 && got < n; tries++) {
         const z = 0.28 + 0.55 * r.next(), y = rowOf(g, z), x = r.int(4, g.W - 5);
-        if (g.mask[y * g.W + x] !== (water ? K.WATER : K.GROUND)) continue;
+        if (g.mask[y * g.W + x] !== (water && !model.under ? K.WATER : K.GROUND)) continue; // 海の底の窓はサンゴも底に
         out.push({ kind, seed: `${seed}:${got}`, dna, size, k, x, y, z, fid }); got++;
       }
     };
@@ -347,7 +348,7 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
     const drift = s.nomad && s.float ? Math.round(Math.sin(t * 0.05 + s.i * 1.7) * 18 * sc) : 0;
     // 深い海の町は 海面の行（s.y）から下が海の中：水の色に少しそめる（明かりが見えるように 0.5 まで）・影なし
     const top = s.deep ? s.y - Math.round((DEEP_WL * m) / 64) : s.y - m + 1 - lift;
-    const it = { pid: camp ? `bd:${s.cid}:${s.i}:c${camp.e}` : `bd:${s.cid}:${s.i}`, key, y: s.y, kind: 'bd', img: sized(key, base, m, [B_ROLE.WIN, ROLE.GLOW, ...CIV_GLOW]), gx: camp ? camp.x : s.x + drift, top, z: s.z, ruin: s.ruin, lift, energy: s.energy, i: s.i, fx: s.ruin ? null : s.bd.img.fx, swim: !!s.deep, wy: s.deep ? s.y : Infinity, wk: s.deep ? 0.5 : 0.85 };
+    const it = { pid: camp ? `bd:${s.cid}:${s.i}:c${camp.e}` : `bd:${s.cid}:${s.i}`, key, cid: s.cid, y: s.y, kind: 'bd', img: sized(key, base, m, [B_ROLE.WIN, ROLE.GLOW, ...CIV_GLOW]), gx: camp ? camp.x : s.x + drift, top, z: s.z, ruin: s.ruin, lift, energy: s.energy, i: s.i, fx: s.ruin ? null : s.bd.img.fx, swim: !!s.deep, wy: s.deep ? s.y : Infinity, wk: s.deep ? 0.5 : 0.85 };
     holdBuilding(it, s.cid, s.i, nOf.get(s.cid), t, quiet, s.ruin); // 新しい発明・テント → 家：足場が外れるまで前の絵（events.js）
     if (!s.deep) it.img = seasoned(it.key, it.img, 'bd'); // 屋根に雪
     list.push(it);
@@ -394,6 +395,11 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
     blit(b, s.img, pal, x, s.top, s.flip, L, !s.ruin, s.wy, wcol, s.fade ?? 1, s.wk);
     if (s.fx) townFx(b, s, x, t, L, info); // 胞子・泡（town.js）
     if (s.scaf != null) drawScaffold(b, s, x, L); // 新しい発明の足場（events.js）
+    if (s.kind === 'bd' && !s.ruin) {
+      if (info.wantTowns) (info.towns ||= []).push({ x, top: s.top, w: s.img.pixels.length, cid: s.cid }); // 窓の町（押した手ごたえ・しるし＝touch.js・ある時だけ）
+      const col = s.scaf != null ? causeColor(v, 'tech', s.cid) : s.key && s.key.startsWith('tent:') ? causeColor(v, 'civ', s.cid) : null; // きっかけの光（あの時の操作の色）
+      if (col && info.lights.length < 60) info.lights.push([x + (s.img.pixels.length >> 1), s.top + 2, `${col[0]},${col[1]},${col[2]}`, Math.max(4, s.img.pixels.length * 0.35), 0.45 + 0.15 * Math.sin(t * 3)]);
+    }
     s.sx = x;
     if (s.lid && (s.fade ?? 1) > 0.5) hits.push(s);
     if (glowRoles.length && info.lights.length < 50) collectGlow(s, x, glowRoles, L, info);
