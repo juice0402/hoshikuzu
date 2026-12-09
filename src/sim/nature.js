@@ -237,6 +237,7 @@ export function crisisStep(s, p, k, per, marks) {
     if (p.crisisHeat) p.crisisHeat = Math.abs(p.crisisHeat) < 0.05 ? 0 : r3(p.crisisHeat * (1 - per(0.002))); // 防いだあとは、ゆっくりもとにもどる
     if (p.sunBoost) p.sunBoost = p.sunBoost < 0.001 ? 0 : r6(p.sunBoost * (1 - per(0.002)));
     if (s.cycleCiv == null) return null; // その回に町ができるまでは来ない
+    if (s.crisisCalm != null) { if (s.tick < s.crisisCalm) return null; delete s.crisisCalm; } // 前のセーブを移しかえてしばらくは来ない
     const since = s.tick - Math.max(s.cycleCiv, s.crisisLast ?? -Infinity), lum = Math.abs(p.luminosity / (p.lum0 || p.luminosity) - 1 - (p.sunBoost || 0)) / COEF.starSwing;
     const h = COEF.crisisRate * clamp(since / COEF.crisisRamp, 0.2, 3) * (1 + 1.5 * p.pollution) * (1 + 0.5 * lum) * (1 + 2 * Math.max(0, 0.3 - p.internalHeat));
     const r = makeRng('crisis', s.seed, s.cycle || 0, s.tick);
