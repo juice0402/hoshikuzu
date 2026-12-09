@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createUniverse, act, step, runFor, view, replay, checkInvariants, canAct, eraOf, colonyOf, derive, beginCatchUp, advance } from '../src/sim/world.js';
 import { colonySpot } from '../src/sim/geo.js';
+import { addEvent } from '../src/sim/events.js';
+const addEventFlood = (s) => addEvent(s, 'extinct', 'Lx', { cause: 'temp', peak: 999 }, true);
 import { planetLook } from '../src/view/look.js';
 import { COEF, RULE_VERSION } from '../src/sim/params.js';
 
@@ -207,4 +209,52 @@ test('負の数や NaN にならない（危機の山場・まとめて進める
     assert.deepEqual(checkInvariants(s), [], kind);
     for (const L of alive(s)) for (const x of Object.values(L.pops)) assert.ok(Number.isFinite(x) && x >= 0);
   }
+});
+
+test('回ごとの節目 milestones：歴史から押し出されない・崩壊と生まれ変わりも残る・前のセーブは history から', () => {
+  const { s } = collapseFlow();
+  runFor(s, COEF.shatterTicks + 2);
+  while (!canAct(s, 'pick')) act(s, 'gather'), step(s);
+  act(s, 'pick', 'ice'); step(s); act(s, 'pick', 'rock'); step(s);
+  for (let i = 0; i < 200; i++) addEventFlood(s); // major のできごとをたくさん（history の80件をこえる）
+  const v = view(s), types = v.milestones.map((m) => m.type);
+  for (const t of ['planet', 'land', 'civ', 'collapse', 'reborn']) assert.ok(types.includes(t), t);
+  assert.ok(!s.history.some((e) => e.type === 'collapse'), 'history からは押し出された');
+  for (const m of v.milestones) { assert.ok(typeof m.text === 'string' && m.text.length && Number.isFinite(m.tick) && Number.isInteger(m.cycle), m.type); }
+  for (const m of v.milestones) assert.doesNotMatch(m.text, /[0-9０-９]/, `milestones の text に数字：${m.text}`);
+  assert.ok(v.milestones.find((m) => m.type === 'reborn').cycle === 1 && v.milestones.find((m) => m.type === 'collapse').cycle === 0);
+  const old = structuredClone(civStar);
+  delete old.milestones;
+  assert.ok(view(old).milestones.some((m) => m.type === 'planet'), '前のセーブは history から');
+});
+
+test('前のセーブ（町のある星）をルール版9へ移しかえてしばらくは、危機が始まらない', () => {
+  withCoef({ crisisRate: 1 }, () => {
+    const s = withCiv();
+    s.ruleVersion = 8; delete s.cycleCiv; delete s.milestones;
+    step(s, 12);
+    assert.ok(s.cycleCiv != null && s.crisisCalm > s.tick);
+    for (let i = 0; i < Math.floor(COEF.crisisGrace / 12) - 2; i++) step(s, 12);
+    assert.equal(s.crisis, null, 'しばらくは来ない');
+    for (let i = 0; i < 4; i++) step(s, 12);
+    assert.ok(s.crisis, 'そのあとは来うる');
+    assert.ok(s.milestones.length > 0);
+  });
+});
+
+test('milestones の text に数字（0〜9・０〜９）が入らない（くり返し・古い回のまとめも）', async () => {
+  const { milestoneText } = await import('../src/sim/events.js');
+  const list = [
+    { type: 'cycle', cycle: 3, tags: { name: 'アルミ', land: true, civ: true, avert: 4, crisis: 5, collapse: 'ice' } },
+    { type: 'cycle', cycle: 0, tags: { name: 'ソラ', avert: 1 } },
+    { type: 'avert', target: 'p0', tags: { kind: 'sun', more: 7 } },
+    { type: 'civ', target: 'C12', tags: { lineage: 'L345', material: 'stone' } },
+    { type: 'rediscover', target: 'C9', tags: { old: 2, fn: 'compute', lv: 5 } },
+    { type: 'reborn', target: 'p0', tags: { name: 'ミナ', cycle: 2 } },
+  ];
+  for (const m of list) assert.doesNotMatch(milestoneText(m), /[0-9０-９]/, milestoneText(m));
+  assert.match(milestoneText(list[0]), /むかしの星 アルミ.*危機を なんども 防いだ/);
+  assert.match(milestoneText(list[1]), /危機を 防いだ/);
+  assert.match(milestoneText(list[2]), /（このあとも なんども）$/);
+  for (const m of view(civStar).milestones) assert.doesNotMatch(m.text, /[0-9０-９]/, m.text);
 });

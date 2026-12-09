@@ -36,7 +36,62 @@ export function addEvent(s, type, target, tags = {}, major = false) {
     s.history.push(ev);
     if (s.history.length > KEEP_MAJOR) s.history.splice(1, s.history.length - KEEP_MAJOR); // いちばん最初（惑星の誕生）は残す
   }
+  noteMilestone(s, ev);
   return ev;
+}
+
+// ---- 回ごとの節目（ルール版9）：major の80件とは別に s.milestones に残す（歴史から押し出されない）----
+//   星の誕生・はじめての命・陸へ・はじめての町・危機のはじまり・防いだ・崩壊・生まれ変わり・命がもどった・前の星の遺跡から発明・時代のかわり目（大きい物）
+//   同じ回でくり返す物（危機・防いだ・遺跡・時代）は5つまで、そのあとは最後の物の tags.more を数える。ぜんぶで MILE_MAX をこえたら、古い回から1つの「まとめ」にする
+const MILE_MAX = 150, MILE_REPEAT = 5, REPEAT = ['crisis', 'avert', 'rediscover', 'era'];
+function isMilestone(list, ev, cycle) {
+  const g = ev.tags || {}, here = (f) => { for (let i = list.length - 1; i >= 0 && list[i].cycle === cycle; i--) if (f(list[i])) return true; return false; };
+  switch (ev.type) {
+    case 'planet': case 'reborn': case 'land': case 'avert': case 'collapse': case 'return': return true;
+    case 'life': case 'revival': return !here((m) => ['life', 'revival', 'return'].includes(m.type));
+    case 'civ': return !here((m) => m.type === 'civ');
+    case 'crisis': return g.stage === 'omen';
+    case 'rediscover': return g.old != null && !here((m) => m.type === 'rediscover' && m.tags.old === g.old);
+    case 'era': return !!ev.major;
+    default: return false;
+  }
+}
+const mileOf = (ev, cycle) => ({ t: ev.t, type: ev.type, target: ev.target, cycle, tags: { ...(ev.tags || {}) }, ...(ev.cause ? { cause: ev.cause } : {}) });
+function pushMilestone(list, ev, cycle) {
+  if (!isMilestone(list, ev, cycle)) return;
+  if (REPEAT.includes(ev.type)) {
+    let n = 0, last = null;
+    for (let i = list.length - 1; i >= 0 && list[i].cycle === cycle; i--) if (list[i].type === ev.type) { n++; last = last || list[i]; }
+    if (n >= MILE_REPEAT) { last.tags.more = (last.tags.more || 0) + 1; return; }
+  }
+  list.push(mileOf(ev, cycle));
+  while (list.length > MILE_MAX) { // 古い回を「まとめ」1つに（その回の名前・町・陸・防いだ数・崩壊）
+    const c = list[0].cycle, part = list.filter((m) => m.cycle === c);
+    if (part.length <= 1 || c === cycle) { list.splice(0, 1); continue; }
+    const first = part[0], cnt = (t) => part.filter((m) => m.type === t).reduce((a, m) => a + 1 + (m.tags.more || 0), 0);
+    const sum = { t: first.t, type: 'cycle', cycle: c, tags: { name: part.find((m) => m.type === 'planet' || m.type === 'reborn')?.tags.name || null, land: cnt('land') > 0, civ: cnt('civ') > 0, avert: cnt('avert'), crisis: cnt('crisis'), collapse: part.find((m) => m.type === 'collapse')?.tags.kind || null } };
+    list.splice(0, part.length, sum);
+  }
+}
+export function noteMilestone(s, ev) { pushMilestone(s.milestones || (s.milestones = []), ev, s.cycle || 0); }
+// 節目の文（窓の年表にそのまま出る＝数字を入れない。数は tags に残る）
+export function milestoneText(m) {
+  const g = m.tags || {};
+  let t;
+  switch (m.type) {
+    case 'cycle': t = `むかしの星${g.name ? ` ${g.name}` : ''}：${[g.land ? '命が陸へ' : '', g.civ ? '町ができた' : '', g.avert ? (g.avert > 1 ? '危機を なんども 防いだ' : '危機を 防いだ') : '', g.collapse ? `${CRISIS_N[g.collapse] || '星の危機'}でくだけた` : ''].filter(Boolean).join('・') || '命の星だった'}`; break;
+    case 'civ': t = `${MAT[g.material] || ''}町ができはじめた`; break;
+    case 'rediscover': t = '町が、地層の下の前の星の遺跡から、古い知恵を見つけた'; break;
+    case 'reborn': t = `星屑から、もう一度星が生まれた${g.name ? `（${g.name}）` : ''}`; break;
+    default: t = eventText(m);
+  }
+  return t.replace(/[0-9０-９]+/g, '') + (g.more ? '（このあとも なんども）' : '');
+}
+// 前のセーブ（milestones がない）：今の history から作れる物だけ（回は今の回とみなす）
+export function milestonesFromHistory(s) {
+  const list = [];
+  for (const ev of s.history || []) pushMilestone(list, ev, s.cycle || 0);
+  return list;
 }
 
 const CAUSE = { temp: '気温が合わない', air: '息が苦しい', habitat: '住む場所が合わない', food: '食べ物が足りない', grav: '重力が重い', tox: '汚れ', shock: '急な変化', compete: 'ほかの系統との競争' };

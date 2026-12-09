@@ -31,15 +31,22 @@ const looksLike = (da, db) => clamp(1 - hueDist(da.hue, db.hue) * 3, 0, 1) * (da
 // alive：生きている系統・tr：traits・regions：地域の id。もどり値は系統ごと・地域ごとの項
 // pairs：体どうしの相性（押し合う・かれる）は数によらないので、同じ歩のなかで数だけ変えて計算しなおす時は前の物を使う（ルール版7）
 // sea：地域ごとの季節の強さ amp・雨季と乾季の強さ wet・冬と乾季のきびしさ S（ルール版8・nature.js の seasonMap）。冬のすごし方がちがうと押し合いが弱い（時間のすみ分け）・ねむる命は冬と乾季に隠れてかられにくい
+let PAIR_CACHE = null;
 export function relations(alive, tr, regions, prevHost = {}, pairs = null, sea = null) {
   const n = alive.length, ids = alive.map((L) => L.id), T = ids.map((id) => tr.get(id)), G = alive.map((L) => L.genome);
   let ov = pairs?.ov, vul = pairs?.vul;
   if (!ov) {
-    ov = []; vul = [];
-    for (let i = 0; i < n; i++) { ov.push(new Float32Array(n)); vul.push(new Float32Array(n)); }
-    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
-      ov[i][j] = i === j ? selfCrowd(T[i]) : overlap(T[i], T[j], G[i], G[j]);
-      vul[i][j] = i === j || T[i].meat < 0.3 ? 0 : catchable(T[i], T[j], G[i]);
+    // 12/9：同じ系統の顔ぶれ（同じゲノムと派生値・同じ順）なら、前の歩の相性をそのまま使う（ゲノムは変えないので同じ値。1 tick ずつの時は系統が変わる時だけ計算）
+    const c = PAIR_CACHE;
+    if (c && c.G.length === n && c.G.every((g, i) => g === G[i] && c.T[i] === T[i])) { ov = c.ov; vul = c.vul; }
+    else {
+      ov = []; vul = [];
+      for (let i = 0; i < n; i++) { ov.push(new Float32Array(n)); vul.push(new Float32Array(n)); }
+      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+        ov[i][j] = i === j ? selfCrowd(T[i]) : overlap(T[i], T[j], G[i], G[j]);
+        vul[i][j] = i === j || T[i].meat < 0.3 ? 0 : catchable(T[i], T[j], G[i]);
+      }
+      PAIR_CACHE = { G, T, ov, vul };
     }
   }
   const out = { crowd: {}, prey: {}, kill: {}, hurt: {}, symB: {}, symD: {}, host: {}, mimic: {}, hunted: {}, pairs: { ov, vul } };
@@ -52,34 +59,37 @@ export function relations(alive, tr, regions, prevHost = {}, pairs = null, sea =
     if (h < 0 || !(alive[h].pops[home] > 0)) { h = -1; for (let j = 0; j < n; j++) if (j !== i && (alive[j].pops[home] || 0) > (h < 0 ? 0 : alive[h].pops[home] || 0)) h = j; }
     if (h >= 0) out.host[ids[i]] = ids[h];
   }
+  // 毒と警告色：毒があって目立つ系統ほどさけられる。にた見た目の系統も（その場所で毒の系統が多いほど）
+  const warn = T.map((t) => t.toxin * (0.35 + 0.65 * t.colorful));
+  const avoid = new Float32Array(n), kills = new Float32Array(n), hurt = new Float32Array(n), WI = T.map((t) => t.winter); // 12/9：地域ごとに作りなおさず使いまわす（同じ値）
   for (const r of regions) {
     const P = alive.map((L) => L.pops[r] || 0);
-    // 毒と警告色：毒があって目立つ系統ほどさけられる。にた見た目の系統も（その場所で毒の系統が多いほど）
-    const warn = T.map((t) => t.toxin * (0.35 + 0.65 * t.colorful));
-    const avoid = new Float32Array(n);
     for (let j = 0; j < n; j++) {
       let m = 0;
       if (P[j] > 0) for (let k = 0; k < n; k++) if (k !== j && P[k] > 0 && warn[k] > 0.2) m = Math.max(m, looksLike(G[j].dna, G[k].dna) * warn[k] * (P[k] / (P[k] + P[j])));
       avoid[j] = clamp(warn[j] * 0.9 + m * 0.7 * (1 - T[j].toxin), 0, 0.95);
       if (P[j] > 0) out.mimic[ids[j]] = Math.max(out.mimic[ids[j]], m * (1 - T[j].toxin));
     }
-    const kills = new Float32Array(n), hurt = new Float32Array(n);
+    kills.fill(0); hurt.fill(0);
     // ルール版8：ねむる命は冬と乾季に隠れる（そのきびしさ S の分だけ見つかりにくい）・冬のすごし方がちがうと押し合いが弱い（気温か雨の季節の大きい方）
     const amp = Math.max(sea?.amp?.[r] || 0, sea?.wet?.[r] || 0), W = sea?.S?.[r] || 0, niche = 1 - COEF.wayNiche * amp;
     if (W > 0) for (let j = 0; j < n; j++) if (T[j].winter === 'sleep') avoid[j] = 1 - (1 - avoid[j]) * (1 - COEF.sleepHide * W * (0.4 + 0.6 * T[j].hibernate));
+    const here = []; // この地域にいる系統だけ（0 の数を足しても同じなので、とばす・12/9）
+    for (let j = 0; j < n; j++) if (P[j] > 0) here.push(j);
     for (let i = 0; i < n; i++) {
       let crowd = 0;
-      for (let j = 0; j < n; j++) crowd += P[j] * ov[i][j] * (amp > 0 && T[j].winter !== T[i].winter ? niche : 1);
+      const oi = ov[i];
+      if (amp > 0) { const wi = WI[i]; for (const j of here) crowd += P[j] * oi[j] * (WI[j] !== wi ? niche : 1); } else for (const j of here) crowd += P[j] * oi[j] * 1;
       out.crowd[ids[i]][r] = crowd;
       if (!P[i] || T[i].meat < 0.3) { out.prey[ids[i]][r] = 0; continue; }
       // かる：まわりの食べやすい相手の量 → 食べ物の足りぐあい・相手の死
       let A = 0;
-      for (let j = 0; j < n; j++) A += P[j] * vul[i][j] * (1 - avoid[j]);
+      for (const j of here) A += P[j] * vul[i][j] * (1 - avoid[j]);
       const need = P[i] * 2 + 20;
       out.prey[ids[i]][r] = clamp(A / need, 0, 1);
       if (A <= 0) continue;
       const K = COEF.huntRate * T[i].meat * P[i] * (A / (A + need)); // 1 tick に食べる数（お腹がいっぱいになると増えない）
-      for (let j = 0; j < n; j++) {
+      for (const j of here) {
         const share = (P[j] * vul[i][j] * (1 - avoid[j])) / A;
         if (share <= 0) continue;
         kills[j] += K * share; hurt[i] += K * share * T[j].toxin * 0.6; // 毒のある相手を食べると、かる側も弱る

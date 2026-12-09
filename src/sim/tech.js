@@ -115,7 +115,9 @@ export function fuseTech(s, a, b) {
 
 // 技術の効きめ（はたらきの数で、少しずつ・上がりきらない）
 export function techEffects(c) {
-  const n = (f) => Math.min(1, fnCount(c, f) / 3);
+  const cnt = {}; // 12/9：はたらきの数を1回で数える（同じ値）
+  for (const x of c.techs || []) cnt[x.fn] = (cnt[x.fn] || 0) + 1;
+  const n = (f) => Math.min(1, (cnt[f] || 0) / 3), hasFn = (c2, f) => (cnt[f] || 0) > 0;
   return {
     births: 0.12 * n('food') + 0.1 * n('grow') + 0.06 * n('shelter') + 0.05 * n('heal'), // 町の系統がふえやすい
     tolerance: 0.15 * n('warmth') + 0.15 * n('cool') + 0.1 * n('shelter'), // 暑さ寒さに強い
