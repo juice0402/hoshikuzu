@@ -13,7 +13,7 @@ const { chromium } = createRequire(join(execSync('npm root -g').toString().trim(
 const T = { '.html': 'text/html', '.js': 'text/javascript', '.woff2': 'font/woff2' };
 const server = createServer(async (req, res) => { try { const p = join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname)); const body = await readFile(p); res.writeHead(200, { 'content-type': T[extname(p)] || 'application/octet-stream' }); res.end(body); } catch { res.writeHead(404); res.end(); } }).listen(0);
 const url = `http://127.0.0.1:${server.address().port}/index.html`;
-const browser = await chromium.launch();
+const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}); // CHROME_PATH＝入っている Chrome を使う（playwright の Chrome を落とせない時）
 // 窓の中（ドット）に少しでもかかる物だけ「ぱっと出る／消える」に数える（窓のはしの外での出入りは数えない・12/9 夜）
 const { roomLayout } = await import(join(root, 'src/view/room.js')), WIN_W = roomLayout({ cssW: 390, cssH: 844, dpr: 1 }).win.w;
 const hook = (WW) => import('./src/view/land/things.js').then((m) => {

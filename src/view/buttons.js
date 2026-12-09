@@ -13,13 +13,19 @@ export function makeSky(ms = 7000, open = false) {
     set(v, now) { on = v; at = v ? now : -Infinity; },
   };
 }
-export function windowButtons(v, { era, costs = v.costs || {}, can, charge, sky }) {
+// rows：窓の下に入る行の数（12/10：小さい画面で空を開くと 雨 が窓の枠にかかっていた → 入らない時は、空を開いている間だけ時代のボタンがよける）
+export function windowButtons(v, { era, costs = v.costs || {}, can, charge, sky, rows = Infinity }) {
   const out = [], has = (k) => costs[k] != null, ok = (k) => (can(k) ? 1 : charge(k));
+  const nSky = SKY_ACTS.filter(has).length;
   let row = 0;
+  if (sky && nSky) {
+    const nEra = (ERA_ACTS[era] || []).filter((k) => has(k) && (k !== 'mutate' || (v.lineages || []).length)).length || (era !== 'planet' && (v.lineages || []).length && has('mutate') ? 1 : 0);
+    if (nEra + 1 + nSky > rows) { out.push(['sky', 0, 1]); SKY_ACTS.forEach((k) => { if (has(k)) out.push([k, ++row, ok(k)]); }); return out; }
+  }
   for (const k of ERA_ACTS[era] || []) if (has(k) && (k !== 'mutate' || (v.lineages || []).length)) out.push([k, row++, ok(k)]);
   if (!row && era !== 'planet' && (v.lineages || []).length && has('mutate')) out.push(['mutate', row++, ok('mutate')]); // 今のしくみ：命が生まれたら「ゆらぎ」（ふしぎな光の雨）
   out.push(['sky', row, 1]);
-  if (sky) SKY_ACTS.forEach((k, i) => { if (has(k)) out.push([k, row + 1 + i, ok(k)]); });
+  if (sky) { let r = row; SKY_ACTS.forEach((k) => { if (has(k)) out.push([k, ++r, ok(k)]); }); } // しくみに無い物のあとも つめる
   return out;
 }
 
