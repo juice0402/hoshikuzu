@@ -120,6 +120,7 @@ const ACTIONS = {
   mutate: { label: 'ゆらぎ', icon: 'mutate', run: () => press('mutate') },
   // 12/9 夜（ルール版9）：天気は「空」1つにまとめて、押すと 温める・冷やす・雨 がその上に開く（もう一度押すか、少したつと閉じる）
   sky: { label: '空', icon: 'sky', run: () => sky.toggle(performance.now()) },
+  skyBack: { label: 'もどる', icon: 'ret', run: () => sky.set(false, performance.now()) }, // 12/10：空を開いている間は、空の場所が「もどる」
   warm: { label: '温める', icon: 'warm', run: () => { press('warm'); sky.touch(performance.now()); } },
   cool: { label: '冷やす', icon: 'cool', run: () => { press('cool'); sky.touch(performance.now()); } },
   rain: { label: '雨', icon: 'rain', run: () => { press('rain'); sky.touch(performance.now()); } },

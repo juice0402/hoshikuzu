@@ -22,7 +22,8 @@ test('ボタン：時代ごとに3つ＋空・空を開くと上に3つ・しく
   assert.equal(keys(windowButtons(v, opt('planet', ALL))), 'sky@0');
   assert.equal(keys(windowButtons(v, opt('life', ALL))), 'nurture@0 mutate@1 spread@2 sky@3');
   assert.equal(keys(windowButtons(v, opt('civ', ALL))), 'wisdom@0 prosper@1 explore@2 sky@3');
-  assert.equal(keys(windowButtons(v, opt('civ', ALL, true))), 'wisdom@0 prosper@1 explore@2 sky@3 warm@4 cool@5 rain@6');
+  assert.equal(keys(windowButtons(v, opt('civ', ALL, true))), 'wisdom@0 prosper@1 explore@2 skyBack@3 warm@4 cool@5 rain@6', '空を開くと 空の場所が もどる');
+  assert.equal(keys(windowButtons(v, { ...opt('life', ALL, true), rows: 4 })), 'skyBack@0 warm@1 cool@2 rain@3', '入らない時は 時代のボタンがよけて、いちばん下が もどる');
   assert.equal(keys(windowButtons(v, opt('civ', OLD))), 'mutate@0 sky@1', '今のしくみ（育む などが無い）は ゆらぎ＋空');
   assert.equal(keys(windowButtons({ lineages: [], costs: OLD }, opt('life', OLD))), 'sky@0', '命がいない時は ゆらぎを出さない');
   for (const era of Object.keys(ERA_ACTS)) assert.ok(windowButtons(v, opt(era, ALL, true)).length <= 7, '多くて4行＋空の3行');
@@ -63,7 +64,7 @@ test('AI：つながりは90秒に1回まで・同じ話は5分あける・開�
     ai.tick(v());
   }
   assert.ok(said.length >= 3 && said.length <= 7, `10分で ${said.length} 回`);
-  assert.ok(said.every((s) => s.startsWith('あの時の')));
+  assert.ok(said.every((s) => s.startsWith('「')));
   const before = said.length;
   for (let i = 0; i < 30; i++) { now += 5000; hist.push({ type: 'civ', t: 0, cause: { act: 'prosper', tick: 1 } }); ai.tick(v(), true); }
   assert.equal(said.length, before, '早回しの間は話さない');

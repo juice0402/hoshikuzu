@@ -20,11 +20,11 @@ export function windowButtons(v, { era, costs = v.costs || {}, can, charge, sky,
   let row = 0;
   if (sky && nSky) {
     const nEra = (ERA_ACTS[era] || []).filter((k) => has(k) && (k !== 'mutate' || (v.lineages || []).length)).length || (era !== 'planet' && (v.lineages || []).length && has('mutate') ? 1 : 0);
-    if (nEra + 1 + nSky > rows) { out.push(['sky', 0, 1]); SKY_ACTS.forEach((k) => { if (has(k)) out.push([k, ++row, ok(k)]); }); return out; }
+    if (nEra + 1 + nSky > rows) { out.push(['skyBack', 0, 1]); SKY_ACTS.forEach((k) => { if (has(k)) out.push([k, ++row, ok(k)]); }); return out; }
   }
   for (const k of ERA_ACTS[era] || []) if (has(k) && (k !== 'mutate' || (v.lineages || []).length)) out.push([k, row++, ok(k)]);
   if (!row && era !== 'planet' && (v.lineages || []).length && has('mutate')) out.push(['mutate', row++, ok('mutate')]); // 今のしくみ：命が生まれたら「ゆらぎ」（ふしぎな光の雨）
-  out.push(['sky', row, 1]);
+  out.push([sky && nSky ? 'skyBack' : 'sky', row, 1]); // 12/10 しょーくん：空を開いている間は、空の場所が「もどる」（押すと閉じて 時代のボタンにもどる）
   if (sky) { let r = row; SKY_ACTS.forEach((k) => { if (has(k)) out.push([k, ++r, ok(k)]); }); } // しくみに無い物のあとも つめる
   return out;
 }

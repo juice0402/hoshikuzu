@@ -91,6 +91,10 @@ export const ICONS = {
     '........y.y...', '.........yyy..', '...www..yyoyy.', '..wwwwwwyyyy..', '.wwwwwwwwwy...', 'wwwwwwwwwwww..',
     '.sssssssssss..', '..............', '..b...b...b...', '.b...b...b....',
   ],
+  ret: [ // もどる（空を閉じる）：左へ帰る矢印
+    '..w.........', '.ww.........', 'wwwwwwwww...', '.wwwwwwwwww.', '..w......ww.', '.........wws',
+    '.........wws', '........wws.', '...wwwwwwws.', '...sssssss..',
+  ],
   sprout: ['......nn..', '.nn..nnnn.', 'nnnn.nnN..', '.nNn.nN...', '...NnN....', '....N.....', '....N.....', '.eeeeeee..', 'eeeeeeeee.'],
   gone: ['...gggg...', '..gggggg..', '.ggkggkgg.', '.gggggggg.', '.gggggggg.', '.g.g..g.g.'],
   house: ['.....o.....', '....ooo....', '...ooooo...', '..ooooooo..', '.ooooooooo.', 'ooooooooooo', '.wwwwwwwww.', '.wwyywwkkw.', '.wwyywwkkw.', '.wwwwwwkkw.'],
