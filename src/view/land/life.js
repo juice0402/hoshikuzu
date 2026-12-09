@@ -71,11 +71,12 @@ export function marksOf(v) {
 }
 export const fatigueOf = (v, act) => cl(Number(v?.fatigue?.[act]) || 0);
 export const causeOf = (ev) => (ev && ev.cause && ev.cause.act ? ev.cause : null);
-// 窓がある所（海の底か）：{ under: false | 'shallow' | 'deep' }
+// 窓がある所（海の底か）：{ under: false | 'shallow' | 'deep' }（陸の時は同じ物をかえす＝毎こま作らない）
+const ON_LAND = Object.freeze({ under: false });
 export function colonyOf(v) {
   if (cdbg.under) return { under: cdbg.under };
   try { const c = GEO.colonySpot && v?.planet ? GEO.colonySpot(v.planet) : null; if (c && c.under) return { under: c.region === 'r7' ? 'deep' : 'shallow', region: c.region }; } catch { /* しくみがまだ */ }
-  return { under: false };
+  return ON_LAND;
 }
 export const debugContract = cdbg;
 

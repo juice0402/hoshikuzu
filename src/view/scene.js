@@ -15,8 +15,8 @@ import { makeIslands, drawIslands } from './land/islands.js';
 import { drawLandGlow } from './land/glow.js';
 import { skyBodies } from './space.js';
 import { seasonNow, seasonAtMs, seasonLand, seasonLandSteps, needSeasonLand, drawSeasonFx } from './land/season.js';
-import { orbitOf } from './land/life.js';
-import { drawTouch, drawMarks } from './land/touch.js';
+import { drawTouch, drawMarks, touchActive } from './land/touch.js';
+import { orbitOf, marksOf } from './land/life.js';
 import { seaFloorSteps, seaLight, drawSeaFx, drawSeaGlow } from './land/sea.js';
 
 // 横のゆとり・ずれの大きさ（手前）・ひと往復の秒。12/9 しょーくん「コロニーは地面に置いてあって、定点で見ている」→ ずれは 0（景色は動かない。雲・浮かぶ島・生き物だけが動く）
@@ -110,6 +110,7 @@ export function drawWindow(b, v, t, seed, opts = {}) {
     if ((gx + y) % 5 === 0 && info.lights.length < 60) info.lights.push([x, y, '255,110,40', 3, 0.3]);
   }
   drawBlades(b, geo, vm, cam, wx, t, SE);
+  info.wantTowns = touchActive(opts.fx, now) || marksOf(v).length > 0; // 町の場所は、手ごたえとしるしがある時だけ集める（毎こま作らない）
   drawThings(b, geo, vm, cam, model, v, L, sun, t, info);
   drawTouch(b, vm, info, opts.fx, v, now); drawMarks(b, vm, info, v); // 押した手ごたえ・あとから来る効き目のしるし（ルール版9）
   drawSeasonFx(b, SE, L, t, geo.HZ, model.fixed.wind, opts.lite); // 秋の落ち葉
@@ -126,6 +127,7 @@ export function drawWindow(b, v, t, seed, opts = {}) {
 function drawSeaRest(b, geo, vm, cam, model, v, L, sun, t, info, opts, now, SE) {
   info.sunVis = 0; info.sea = true;
   drawBlades(b, geo, vm, cam, info.wx, t, SE); // ゆれる海草
+  info.wantTowns = touchActive(opts.fx, now) || marksOf(v).length > 0; // 町の場所は、手ごたえとしるしがある時だけ集める（毎こま作らない）
   drawThings(b, geo, vm, cam, model, v, L, sun, t, info);
   drawTouch(b, vm, info, opts.fx, v, now); drawMarks(b, vm, info, v);
   drawSeaFx(b, vm, info, model, info.wx, SE);

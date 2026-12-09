@@ -8,6 +8,9 @@ import { K } from './terrain.js';
 
 export const ACT_COL = { nurture: [150, 255, 170], spread: [255, 238, 160], wisdom: [196, 214, 255], prosper: [255, 204, 120], explore: [140, 232, 255], warm: [255, 176, 96], cool: [186, 224, 255], rain: [146, 196, 255], mutate: [214, 156, 255] };
 export const TOUCH_SEC = { nurture: 5, spread: 5, wisdom: 5, prosper: 6, explore: 4.5 };
+const TOUCH_ACTS = Object.keys(TOUCH_SEC);
+// 手ごたえの出ている操作があるか（毎こま 配列を作らない）
+export function touchActive(fx, now) { if (!fx) return false; for (const k of TOUCH_ACTS) if (fx[k] && now - fx[k] < TOUCH_SEC[k] * 1000) return true; return false; }
 const hash = (i, s) => { const h = Math.sin(i * 12.9898 + s * 78.233) * 43758.5453; return h - Math.floor(h); };
 const cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const rgb = (c) => `${c[0]},${c[1]},${c[2]}`;
@@ -27,12 +30,12 @@ export function causeColor(v, type, target) {
 
 // 押した時の手ごたえ（ドットと光）。fx＝押した時刻（ms）・now（ms）・towns＝窓の町（things.js が info.towns に入れる・{ x, top, w }）
 export function drawTouch(b, vm, info, fx, v, now) {
-  if (!fx || !Object.keys(TOUCH_SEC).some((k) => fx[k] && now - fx[k] < TOUCH_SEC[k] * 1000)) return; // 手ごたえの出ている操作がなければ何もしない
+  if (!touchActive(fx, now)) return; // 手ごたえの出ている操作がなければ何もしない
   const { W, H, HZ, L, t } = info, d = b.d, towns = info.towns || [], lite = info.lite;
   const lit = (c, a = 1) => c.map((q, j) => Math.min(255, q * (0.55 + 0.45 * Math.max(L.day, 0.4)) * a + (1 - a) * 0));
   const put = (x, y, c, a) => { x |= 0; y |= 0; if (x < 0 || y < 0 || x >= W || y >= H) return; const o = (y * W + x) * 4; for (let q = 0; q < 3; q++) d[o + q] += (c[q] - d[o + q]) * a; };
   const light = (x, y, c, r, a) => { if (info.lights.length < 60) info.lights.push([Math.round(x), Math.round(y), rgb(c), r, a]); };
-  for (const act of Object.keys(TOUCH_SEC)) {
+  for (const act of TOUCH_ACTS) {
     const t0 = fx?.[act];
     if (!t0) continue;
     const age = (now - t0) / 1000, dur = TOUCH_SEC[act];

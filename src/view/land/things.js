@@ -396,7 +396,7 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
     if (s.fx) townFx(b, s, x, t, L, info); // 胞子・泡（town.js）
     if (s.scaf != null) drawScaffold(b, s, x, L); // 新しい発明の足場（events.js）
     if (s.kind === 'bd' && !s.ruin) {
-      (info.towns ||= []).push({ x, top: s.top, w: s.img.pixels.length, cid: s.cid }); // 窓の町（押した手ごたえ・しるし＝touch.js）
+      if (info.wantTowns) (info.towns ||= []).push({ x, top: s.top, w: s.img.pixels.length, cid: s.cid }); // 窓の町（押した手ごたえ・しるし＝touch.js・ある時だけ）
       const col = s.scaf != null ? causeColor(v, 'tech', s.cid) : s.key && s.key.startsWith('tent:') ? causeColor(v, 'civ', s.cid) : null; // きっかけの光（あの時の操作の色）
       if (col && info.lights.length < 60) info.lights.push([x + (s.img.pixels.length >> 1), s.top + 2, `${col[0]},${col[1]},${col[2]}`, Math.max(4, s.img.pixels.length * 0.35), 0.45 + 0.15 * Math.sin(t * 3)]);
     }
