@@ -44,6 +44,7 @@ export function makeHolo(el) {
         li.append(cv, w, t); return li;
       }));
       open('log');
+      for (const sp of list.querySelectorAll('li > span')) fit(sp, 14, 10); // 長い行は1行のまま字を小さく（生き物のホログラムと同じ）
       requestAnimationFrame(() => { list.scrollTop = list.scrollHeight; }); // さいきんの所から（上へスクロールすると むかし）
     },
     hide: close,

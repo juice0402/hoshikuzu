@@ -5,7 +5,7 @@ import { createUniverse, act, step, runFor, canAct } from '../sim/world.js';
 import { COEF } from '../sim/params.js';
 
 // すぐ終わる下ごしらえ（集める・引き寄せる・材料）。のこりの ticks は呼ぶ側が進める（デバッグでは少しずつ）
-export function prepare(seed, { gather = 0, collectors = 0, form = null, pick = null, first = null, spices = [], ticks = 0, then = null } = {}) {
+export function prepare(seed, { gather = 0, collectors = 0, form = null, pick = null, first = null, spices = [], ticks = 0, then = null, calm = false } = {}) {
   const s = createUniverse(seed);
   for (let i = 0; i < gather; i++) act(s, 'gather');
   step(s);
@@ -14,12 +14,13 @@ export function prepare(seed, { gather = 0, collectors = 0, form = null, pick = 
   if (pick) { act(s, 'pick', pick[0]); act(s, 'pick', pick[1]); step(s); } // 材料を2つ（主＋まぜる物）
   if (first) { act(s, 'pick', first); step(s); } // 1つめだけえらんだところ
   for (const k of spices) { s.stardust += 40; act(s, k); step(s); step(s); } // 生まれかけのスパイス（順に）
-  return { s, left: ticks, then };
+  return { s, left: ticks, then, calm };
 }
 // 進める（もどり値はのこり）。おわったら星屑を少し足す（ボタンが押せる場面にする）
 export function advanceScene(job, maxTicks = Infinity) {
   let budget = maxTicks;
-  while (job.left > 0 && budget > 0) { const n = runFor(job.s, Math.min(job.left, budget)); job.left -= n; budget -= n; if (!n) break; }
+  const rate = COEF.crisisRate; if (job.calm) COEF.crisisRate = 0; // calm：危機を起こさない（ルール版9 より前に作った場面の見た目を守る）
+  try { while (job.left > 0 && budget > 0) { const n = runFor(job.s, Math.min(job.left, budget)); job.left -= n; budget -= n; if (!n) break; } } finally { COEF.crisisRate = rate; }
   if (job.left <= 0 && job.then) { crisisFlow(job.s, job.then); job.then = null; }
   if (job.left <= 0) job.s.stardust = Math.max(job.s.stardust, 30);
   return job.left;
@@ -62,7 +63,7 @@ export const SCENES = [
   sc('雨をふらせた', 'window', 'land-rock-0', { gather: 300, form: 'rock', ticks: 2000 }, { time: 0.3, wx: 'rain' }),
   sc('冷やした', 'window', 'land-rock-2', { gather: 300, form: 'rock', ticks: 8000 }, { time: 0.2, wx: 'cool' }),
   sc('温めた', 'window', 'land-mystic-1', { gather: 300, form: 'mystic', ticks: 8000 }, { time: 0.4, wx: 'warm' }),
-  sc('遺跡と浮く島', 'window', 'land-mystic-5', { gather: 300, form: 'mystic', ticks: 16000 }, { time: 0.45 }),
+  sc('遺跡と浮く島', 'window', 'land-mystic-5', { gather: 300, form: 'mystic', ticks: 16000, calm: true }, { time: 0.45 }),
   sc('町（大きい）・朝', 'window', 'land-ice-6', { gather: 300, form: 'ice', ticks: 28000 }, { time: 0.1 }),
   // （ルール版2の seed で町ができる場面にした）
   // 18〜：はじめて降りるまでは窓の外いっぱいに寄る → 降りると、すっと引いて部屋が現れる

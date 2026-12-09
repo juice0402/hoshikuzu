@@ -92,7 +92,7 @@ const TL = {
   avert: () => '町の 知恵で ふせいだ', collapse: () => '星が くだけた', reborn: () => 'あたらしい 星が うまれた',
   return: () => '前の星の 子が かえってきた', rediscover: (g) => (g.old != null ? '前の星の 知恵が よみがえった' : null),
   era: () => null, // 時代のかわり目は、はじめての命・町の行と同じなので出さない
-  cycle: (g) => `むかしの星：${[g.land ? '命が 陸へ' : '', g.civ ? '町が できた' : '', g.avert ? 'あぶない ときを のりこえた' : '', g.collapse ? 'くだけた' : ''].filter(Boolean).join('・') || '命の 星だった'}`, // 古い回のまとめ（しくみの milestones）
+  cycle: (g) => `むかしの星 ${[g.land ? '命が 陸へ' : '', g.civ ? '町が できた' : '', g.avert ? 'あぶない ときを のりこえた' : '', g.collapse ? 'くだけた' : ''].filter(Boolean).join('・') || '命の 星だった'}`, // 古い回のまとめ（しくみの milestones）
 };
 // 物語のように：はじめての○○（種類ごとの最初）と、さいきんのできごと。同じ種類は2回まで（あらそい・いなくなった命などがならばない）
 const TLI = { war: 'impact', contact: 'house', speciation: 'sprout', rebirth: 'planet', reborn: 'planet', land: 'sprout', avert: 'wisdom', collapse: 'crack', return: 'sprout', rediscover: 'ruin' };
@@ -107,7 +107,7 @@ export function timeline(v, max = 16) {
     const H = v.history || [], nR = H.filter((e) => e.type === 'reborn').length; let cy = cur - nR;
     src = H.map((e) => { if (e.type === 'reborn') cy++; return { type: e.type, t: e.t, cycle: cy, tags: e.tags || {} }; });
   }
-  const lineOf = (e) => { const f = TL[e.type], s = f ? f(e.tags) : e.text && fontOK(e.text) ? e.text : null; return s ? s + (e.tags.more ? '（なんども）' : '') : null; };
+  const lineOf = (e) => { const f = TL[e.type], s = f ? f(e.tags) : e.text && fontOK(e.text) ? e.text : null; return s ? (e.tags.more ? 'なんども ' : '') + s : null; }; // くり返しは「なんども」を前に（全角のかっこはフォントにない）
   const all = src.filter((e) => lineOf(e)), now = v.tick ?? 0, here = all.filter((e) => e.cycle === cur), t0 = here.length ? here[0].t : now, span = Math.max(1, now - t0);
   let H = all;
   if (!ms) { // history はできごとが多いので、回ごとの種類の最初・さいきん・大事な物だけ
@@ -136,7 +136,8 @@ export function timeline(v, max = 16) {
 // 窓の字：フォントにある漢字だけの文か（tools/font_subset.py の KANJI・SHARE ＋ INFO・TALK。テストで同じか確かめる）
 export const FONT_BASE = '集引寄降岩氷石温冷雨宇宙星屑写送彗衝突火山力生強育繁探求' + '万下億冷原命地多寄寒島年待族晶械森機殻水海消湿満溶漠生町砂種空素結草荒菌跡遺酸野浮月雲前大巨谷光湖毒色絶滅広';
 const FONT = new Set(FONT_BASE + INFO_KANJI + TALK_KANJI);
-export const fontOK = (s) => { for (const ch of s) if (/[一-鿿]/.test(ch) && !FONT.has(ch)) return false; return !/[0-9０-９]/.test(s); };
+const KANA_OK = /[\u3041-\u3096\u30A1-\u30FAー、。・「」！？ ]/; // tools/font_subset.py の KANA と半角の空白
+export const fontOK = (s) => { for (const ch of s) if (!KANA_OK.test(ch) && !FONT.has(ch)) return false; return true; }; // フォントにある字だけ（数字・全角のかっこ・：も だめ）
 
 // 話す役（main.js から毎こま tick）：holo は holo.js の makeHolo（talk・timeline・busy）
 //   inWindow：部屋から窓を見ているか（宇宙では「ここを はなれるよ」「また 星を つくろう」だけ・もどりの話は降りてから）

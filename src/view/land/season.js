@@ -118,6 +118,12 @@ export function seasonLand(g, model, k) {
   while (!it.next().done);
   return true;
 }
+// 岸からの氷・干あがりの縁をゆらす（岸からの近さは横とたての近い方なので、そのままだと四角い階段になる・12/9 夜）：6×3 ドットのます目の乱数をなめらかにつないだ 0.55〜1.45 倍
+function edgeJit(x, y) {
+  const gx = x / 6, gy = y / 3, x0 = Math.floor(gx), y0 = Math.floor(gy), fx = gx - x0, fy = gy - y0, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+  const a = hash(x0, y0 * 1.3), b = hash(x0 + 1, y0 * 1.3), c = hash(x0, (y0 + 1) * 1.3), d = hash(x0 + 1, (y0 + 1) * 1.3);
+  return 0.55 + 0.9 * (a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy);
+}
 // 少しずつ（8千ドットごとに一休み・scene.js が1こま数ms ずつ進める）
 export function* seasonLandSteps(g, model, k) {
   g.seasonKey = k.key;
@@ -144,11 +150,11 @@ export function* seasonLandSteps(g, model, k) {
     if (c === 1) snow = rank[i] < farT;
     else if (c === 2 || c === 3) snow = rank[i] < hillT;
     else if (c === 4 || c === 6 || c === 7) snow = rank[i] <= thr;
-    else if (c === 10 && iceD > 0 && rank[i] <= iceD) {
+    else if (c === 10 && iceD > 0 && rank[i] <= iceD * edgeJit(i % g.W, (i / g.W) | 0)) {
       if (!smask) smask = g.mask.slice();
       smask[i] = K.ICE; const x = i % g.W, y = (i / g.W) | 0;
       [r, gg, b] = hash(x * 0.7, y) < 0.06 ? ICE_C : ICE;
-    } else if (c === 10 && dryD > 0 && rank[i] <= dryD) {
+    } else if (c === 10 && dryD > 0 && rank[i] <= dryD * edgeJit(i % g.W, (i / g.W) | 0)) {
       if (!smask) smask = g.mask.slice();
       smask[i] = K.ICE; const x = i % g.W, y = (i / g.W) | 0;
       [r, gg, b] = hash(x * 0.9, y * 1.3) < 0.1 ? MUD_C : MUD;

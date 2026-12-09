@@ -224,13 +224,14 @@
   #holo.talk .hn:empty { display: none; }
   #holo.talk .hl li { padding-left: 0; }
   #holo.talk .hl li::before, #holo.log .hl li::before { content: none; }
-  #holo.log { top: 14vh; }
-  #holo.log .screen { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; pointer-events: auto; }
+  #holo.log { top: calc(var(--win-t, 14vh) + 8px); } /* 年表の板は窓の中だけ（下のボタンにかからない）・多い時は板の中でスクロール */
+  #holo.log .screen { flex: 0 1 auto; max-height: calc(var(--win-b, 70vh) - var(--win-t, 14vh) - 16px); display: flex; flex-direction: column; min-height: 0; pointer-events: auto; }
   #holo.log .hl { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none; }
   #holo.log .hl li { display: flex; align-items: center; gap: 8px; padding-left: 0; white-space: normal; line-height: 1.35; margin: 4px 0; }
   #holo.log .hl canvas { width: 24px; height: 24px; image-rendering: pixelated; flex: none; }
-  #holo.log .hl i { flex: none; width: 4.8em; font-style: normal; font-size: 11px; opacity: .72; }
-  #holo.log .beam { min-height: 8px; }
+  #holo.log .hl i { flex: none; width: 5.8em; white-space: nowrap; font-style: normal; font-size: 11px; opacity: .72; }
+  #holo.log .hl span { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; }
+  #holo.log .beam { flex: 1 1 auto; min-height: 8px; }
   #holo.log .hl li.sep { justify-content: center; margin: 7px 0; } #holo.log .hl li.sep::before, #holo.log .hl li.sep::after { content: ''; position: static; flex: 1 1 auto; height: 1px; background: rgba(170, 240, 255, .45); }
   #holo.log .hl li.sep canvas { width: 16px; height: 16px; }
   /* 床の投影機（窓の時だけ・さわると年表） */

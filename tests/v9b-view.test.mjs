@@ -110,7 +110,7 @@ test('年表：星の回ごとに区切り（線と小さな星・数字なし�
   assert.equal(seps.length, 2, '回の区切りが2つ'); assert.ok(!tl[0].sep && !tl.at(-1).sep);
   assert.ok(tl.every((x) => x.sep || x.text), '区切りのほかは文がある');
   assert.ok(tl.some((x) => x.when === 'まえの星') && tl.at(-1).when === 'さいきん');
-  assert.ok(tl.some((x) => x.text.includes('（なんども）')), 'くり返しは「なんども」');
+  assert.ok(tl.some((x) => x.text.startsWith('なんども ')), 'くり返しは「なんども」'); assert.ok(tl.every((x) => x.sep || fontOK(`${x.when}${x.text}`)), 'フォントにある字だけ（全角の：（）なし）');
   assert.ok(!tl.some((x) => x.text.includes('古い')), 'フォントにない漢字の文は出さない');
   for (const x of tl) assert.ok(!/[0-9０-９]/.test(`${x.when}${x.text}`), `${x.text}`);
 });
