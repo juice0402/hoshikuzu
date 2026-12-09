@@ -142,7 +142,8 @@ export function drawCritters(b, list, g, cam, model, v, L, t, info, h, quiet) {
         if (o.meat > 0.55 && l.traits.meat < 0.45 && dist < 45) { want = dx < 0; wd = dist; speed *= 1.5; break; }
       }
       const wall = (want ? (edge.r ? Infinity : hi - prev.x) : (edge.l ? Infinity : prev.x - lo)) < Math.max(m, 12) || (hunt && (want ? ox > hi : ox < lo));
-      if (want != null && want !== prev.dir && !wall && wd > 4 && t - (prev.turnT ?? -9) > 0.8) { prev.dir = want; prev.turnT = t; }
+      // かる子は獲物を少し追いこしてからふりむく（すぐ戻ると、追いこしては戻るをくり返してぶるぶるする）
+      if (want != null && want !== prev.dir && !wall && wd > (hunt ? Math.max(m, 12) : 4) && t - (prev.turnT ?? -9) > (hunt ? 2 : 0.8)) { prev.dir = want; prev.turnT = t; }
       chase = want != null;
     }
     // ---- アクション（先頭が決める）：眠る・水を飲む・食べる・巣づくり・じゃれあい ----
