@@ -221,6 +221,7 @@ test('回ごとの節目 milestones：歴史から押し出されない・崩壊
   for (const t of ['planet', 'land', 'civ', 'collapse', 'reborn']) assert.ok(types.includes(t), t);
   assert.ok(!s.history.some((e) => e.type === 'collapse'), 'history からは押し出された');
   for (const m of v.milestones) { assert.ok(typeof m.text === 'string' && m.text.length && Number.isFinite(m.tick) && Number.isInteger(m.cycle), m.type); }
+  for (const m of v.milestones) assert.doesNotMatch(m.text, /[0-9０-９]/, `milestones の text に数字：${m.text}`);
   assert.ok(v.milestones.find((m) => m.type === 'reborn').cycle === 1 && v.milestones.find((m) => m.type === 'collapse').cycle === 0);
   const old = structuredClone(civStar);
   delete old.milestones;
@@ -239,4 +240,21 @@ test('前のセーブ（町のある星）をルール版9へ移しかえてし�
     assert.ok(s.crisis, 'そのあとは来うる');
     assert.ok(s.milestones.length > 0);
   });
+});
+
+test('milestones の text に数字（0〜9・０〜９）が入らない（くり返し・古い回のまとめも）', async () => {
+  const { milestoneText } = await import('../src/sim/events.js');
+  const list = [
+    { type: 'cycle', cycle: 3, tags: { name: 'アルミ', land: true, civ: true, avert: 4, crisis: 5, collapse: 'ice' } },
+    { type: 'cycle', cycle: 0, tags: { name: 'ソラ', avert: 1 } },
+    { type: 'avert', target: 'p0', tags: { kind: 'sun', more: 7 } },
+    { type: 'civ', target: 'C12', tags: { lineage: 'L345', material: 'stone' } },
+    { type: 'rediscover', target: 'C9', tags: { old: 2, fn: 'compute', lv: 5 } },
+    { type: 'reborn', target: 'p0', tags: { name: 'ミナ', cycle: 2 } },
+  ];
+  for (const m of list) assert.doesNotMatch(milestoneText(m), /[0-9０-９]/, milestoneText(m));
+  assert.match(milestoneText(list[0]), /むかしの星 アルミ.*危機を なんども 防いだ/);
+  assert.match(milestoneText(list[1]), /危機を 防いだ/);
+  assert.match(milestoneText(list[2]), /（このあとも なんども）$/);
+  for (const m of view(civStar).milestones) assert.doesNotMatch(m.text, /[0-9０-９]/, m.text);
 });

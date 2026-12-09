@@ -5,7 +5,7 @@ import { relations } from './ecology.js';
 import { firstGenome, mutateGenome, fuseGenome, takeoverGenome, traits, withGenes } from './genome.js';
 import { regionGeo, rollRare, lookMaps, rareBandOf, LAND, COAST, TW, TH, lowElev, colonySpot } from './geo.js';
 import { updateCivs, compactRuins } from './civ.js';
-import { addEvent, eventText, markOf, markPower, milestonesFromHistory } from './events.js';
+import { addEvent, eventText, markOf, markPower, milestonesFromHistory, milestoneText } from './events.js';
 import { nature, applyStar, seasonMap, planetSeason, seasonKindOf, winterFx, orbitOf, tiltOf, crisisStep, crisisView, arkOf, CRISIS as CRISIS_FNS } from './nature.js';
 import { rootName, childName, lineageName, uniqueNames } from './naming.js';
 
@@ -952,6 +952,6 @@ export function view(s) {
     events: s.events.slice(-20).map((e) => ({ ...e, text: eventText(e) })),
     history: s.history.map((e) => ({ ...e, text: eventText(e) })),
     // ルール版9：回ごとの節目（major の80件とは別に残る）。[{ type, tick, cycle, tags, cause?, text }]
-    milestones: (s.milestones || milestonesFromHistory(s)).map((m) => ({ type: m.type, tick: m.t, cycle: m.cycle, target: m.target ?? 'p0', tags: { ...m.tags }, ...(m.cause ? { cause: m.cause } : {}), text: eventText(m) + (m.tags.more ? `（このあとも ${m.tags.more} 回）` : '') })),
+    milestones: (s.milestones || milestonesFromHistory(s)).map((m) => ({ type: m.type, tick: m.t, cycle: m.cycle, target: m.target ?? 'p0', tags: { ...m.tags }, ...(m.cause ? { cause: m.cause } : {}), text: milestoneText(m) })), // 文に数字は入れない（数は tags に）
   };
 }

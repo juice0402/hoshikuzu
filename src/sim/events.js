@@ -74,6 +74,19 @@ function pushMilestone(list, ev, cycle) {
   }
 }
 export function noteMilestone(s, ev) { pushMilestone(s.milestones || (s.milestones = []), ev, s.cycle || 0); }
+// 節目の文（窓の年表にそのまま出る＝数字を入れない。数は tags に残る）
+export function milestoneText(m) {
+  const g = m.tags || {};
+  let t;
+  switch (m.type) {
+    case 'cycle': t = `むかしの星${g.name ? ` ${g.name}` : ''}：${[g.land ? '命が陸へ' : '', g.civ ? '町ができた' : '', g.avert ? (g.avert > 1 ? '危機を なんども 防いだ' : '危機を 防いだ') : '', g.collapse ? `${CRISIS_N[g.collapse] || '星の危機'}でくだけた` : ''].filter(Boolean).join('・') || '命の星だった'}`; break;
+    case 'civ': t = `${MAT[g.material] || ''}町ができはじめた`; break;
+    case 'rediscover': t = '町が、地層の下の前の星の遺跡から、古い知恵を見つけた'; break;
+    case 'reborn': t = `星屑から、もう一度星が生まれた${g.name ? `（${g.name}）` : ''}`; break;
+    default: t = eventText(m);
+  }
+  return t.replace(/[0-9０-９]+/g, '') + (g.more ? '（このあとも なんども）' : '');
+}
 // 前のセーブ（milestones がない）：今の history から作れる物だけ（回は今の回とみなす）
 export function milestonesFromHistory(s) {
   const list = [];
@@ -134,7 +147,6 @@ export function eventText(ev) {
     case 'avert': return `町の知恵で、${CRISIS_N[g.kind] || '星の危機'}を食い止めた`;
     case 'collapse': return `${CRISIS_N[g.kind] || '星の危機'}で、星がくだけた。コロニーは宇宙へ`;
     case 'reborn': return `星屑から、もう一度星が生まれた（${g.cycle} 回目の星 ${g.name}）`;
-    case 'cycle': return `${(ev.cycle ?? 0) + 1} 回目の星${g.name ? ` ${g.name}` : ''}：${[g.land ? '命が陸へ' : '', g.civ ? '町ができた' : '', g.avert ? `危機を${g.avert}回防いだ` : '', g.collapse ? `${CRISIS_N[g.collapse] || '星の危機'}でくだけた` : ''].filter(Boolean).join('・') || '命の星だった'}`;
     case 'return': return g.how === 'vault' ? 'コロニーの保管庫から、命がもどった' : '前の星を生きのびた命が、あらわれた';
     case 'error': return `計算を正した（${g.what}）`;
     default: return ev.type;
