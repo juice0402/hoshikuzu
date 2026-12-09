@@ -8,15 +8,15 @@ import { K } from './terrain.js';
 
 const SLOT = 150;
 const env = (age, dur, rise = 0.8, fall = 3) => (age < 0 || age > dur ? 0 : Math.min(1, age / rise) * Math.min(1, (dur - age) / fall));
-// season（季節の見た目・season.js の seasonLook）：冬は雪（寒い所ほど・雨が雪に）・春は雨・夏は晴れ・秋は霧。常夏の窓は雨季と乾季（wet）
+// season（季節の見た目・season.js の seasonLook）：冬は雪（寒さが深いほど・雨が雪に）・春は雨・夏は晴れ・秋は霧・雨季は雨が多く乾季は少ない（wet）
 function slotWeather(model, k, se) {
   const r = makeRng('weather', model.fixed.terrainSeed, k), W = model.weather;
   const w = { clear: 1.4, cloudy: 0.4 + model.sky.clouds, rain: W.rain * 1.7, snow: W.snow * 1.7, fog: W.fog * 0.7 };
   if (se) {
-    const [sp, su, au, wi] = se.w, a = se.a, snowy = Math.min(1, se.snow * 2.2);
-    w.rain = Math.max(0, w.rain * (1 + a * (sp * 1.2 + au * 0.3 - su * 0.4 - wi * 0.6) + se.wet * 0.9) + a * sp * 0.3 * (W.rain > 0 ? 1 : 0));
-    w.clear *= Math.max(0.3, 1 + a * su * 0.8 - se.wet * 0.3);
-    w.fog += a * au * 0.5 * (W.fog + 0.2);
+    const snowy = Math.min(1, se.snow * 2.2);
+    w.rain = Math.max(0, w.rain * (1 + se.spring * 1.2 + se.autumn * 0.3 - se.summer * 0.4 - se.winter * 0.6 + se.wet * 0.9) + (se.spring * 0.3 + Math.max(0, se.wet) * 0.4) * (W.rain > 0 ? 1 : 0));
+    w.clear *= Math.max(0.3, 1 + se.summer * 0.8 - se.wet * 0.3);
+    w.fog += se.autumn * 0.5 * (W.fog + 0.2);
     w.snow += snowy * (0.5 + W.rain + W.snow); w.rain *= 1 - snowy * 0.85;
   }
   let x = r.next() * Object.values(w).reduce((a, b) => a + b, 0), kind = 'clear';

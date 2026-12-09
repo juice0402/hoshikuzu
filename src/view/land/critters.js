@@ -1,11 +1,11 @@
 // 窓の生き物（12/9 things.js から分けた）：見ている場所の系統から えらび、1体ずつ歩かせて list に入れる（描くのは things.js）
 //   えらび方（ルール版4〜6）：多い2つ＋かる系統＋40秒ごとに入れかわる1つ＋3分に1度のめったに見えない命＋新しく来た種
-//   ルール版8（しくみの約束は life.js の lifeOf・seasonOf だけが読む）：
-//     冬のすごし方 winter：sleep＝秋の終わりに巣か穴へ歩いて土にもぐる → 冬は穴の跡 → 春のはじめに出てくる
+//   ルール版8（しくみの約束は life.js の lifeOf・orbitOf だけが読む・季節の形は season.js）：
+//     冬のすごし方 winter（きびしい時期＝寒い時期か かわく時期は星と地域しだい）：sleep＝その前に巣か穴へ歩いて土にもぐる → 穴の跡 → あけたら出てくる
 //                         migrate＝秋に列になって つづく側のはしから出ていく（つづかない時は 翼は空へ・ヒレは沖へ・ほかは奥へ小さく）→ 春に帰る
 //                         stay＝冬も歩く（雪に足あと・少しゆっくり）
 //     群れ social：solo 1体・pair 2体で寄りそう・herd group の数で先頭につく・colony 巣や塚のまわりを出入り
-//     春の子ども：0.6倍で親のうしろ → 夏の終わりに大きさがそろう
+//     春の子ども（気温の上がりはじめ・雨季のはじめ）：0.6倍で親のうしろ → 夏の終わりに大きさがそろう（季節のない窓にはない）
 //   アクション（acts.js の絵）：食べる・水を飲む・眠る（夜・目の大きい子と光る子は動く）・巣づくり・じゃれあい・かる（今のまま）
 //   できごと（events.js の quiet の こまは演出しない）：新しい種＝はしから歩いてくる（水の子は水から・空の子は空から・光の粒）
 //                                                    ほろびた種＝最後の1体がはしから出ていく（骨の跡はそのあと・things.js）
@@ -18,15 +18,18 @@ import { lifeOf, nocturnal } from './life.js';
 import { poseImg, grassAt, dustAt, sparkleAt, holeAt, printsAt } from './acts.js';
 
 const cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
-// 冬のくらしの暦（y＝季節の番号＋その季節の進み：0 春のはじめ・1 夏・2 秋・3 冬〜4）。季節の強さが AWAY_MIN より弱い窓では、みんな冬も歩く
-const AWAY_MIN = 0.2, SLEEP_GO = 2.5, SLEEP_IN = 2.78, WAKE = 0.08, MIG_GO = 2.3, MIG_OUT = 2.72, MIG_BACK = 0.15, KIDS = 0.12, KIDS_END = 3;
+// 冬のくらしの暦（12/9 夜：季節の形から）：きびしい時期＝寒い時期（気温の動き t が深い）か かわく時期（wet が深い）＝season.js の se.harsh(y)
+//   その少し前に出ていく・もぐる（LEAD は1年のうち）・きびしい間はいない・あけたら出てくる／帰ってくる。どちらの時期もない窓では、みんなふつうに暮らす
+const LEAD_SLEEP = 0.07, LEAD_MIG = 0.1, WAKE_Y = 0.03;
 export function winterPhase(life, se) {
-  if (!se || se.a < AWAY_MIN || life.winter === 'stay') return 'out';
+  if (!se || !se.harsh || life.winter === 'stay') return 'out';
   const y = se.y;
-  if (life.winter === 'sleep') return y >= SLEEP_IN || y < WAKE ? 'gone' : y >= SLEEP_GO ? 'leaving' : y < WAKE + 0.1 ? 'waking' : 'out';
-  return y >= MIG_OUT || y < MIG_BACK ? 'gone' : y >= MIG_GO ? 'leaving' : 'out';
+  if (se.harsh(y)) return 'gone';
+  if (life.winter === 'sleep') return se.harsh(y + LEAD_SLEEP) ? 'leaving' : se.harsh(y - WAKE_Y) ? 'waking' : 'out';
+  return se.harsh(y + LEAD_MIG) ? 'leaving' : 'out';
 }
-export const kidScale = (y) => 0.6 + 0.4 * cl((y - KIDS) / (2 - KIDS));
+// 春の子どもの大きさ（se.kid＝気温の上がりはじめ か 雨季のはじめ から 0 → 夏の終わりに 1）
+export const kidScale = (k) => 0.6 + 0.4 * cl(k ?? 1);
 
 const known = new Set(), arrivals = new Map(), drawn = new Map(), ghosts = new Map(), holes = new Map(), prints = [];
 export const ghostActive = (lid) => ghosts.has(lid);
@@ -124,7 +127,8 @@ export function drawCritters(b, list, g, cam, model, v, L, t, info, h, quiet) {
     let n = ghost ? 1 : Math.max(1, Math.min(8, life.count));
     let lo = lo0, hi = hi0;
     if (colony) { lo = Math.max(lo0, nest.x - m * 3); hi = Math.min(hi0, nest.x + m * 3); if (hi - lo < m) { lo = lo0; hi = hi0; } }
-    let edge = edgeOf(g, sp, cam.M, m, n, fly);
+    // 窓の外へ出きる所は、いちばん大きい子と子どもまで数えて（12/9：先頭が遠い行へ移ると、うしろの子が窓のはしに残ってぱっと消えた）
+    let edge = edgeOf(g, sp, cam.M, Math.max(m, prev?.ms ?? 0), n + (se && se.kid != null ? 2 : 0), fly);
     if (colony || (wp === 'leaving' && life.winter === 'sleep')) edge = { ...edge, l: false, r: false };
     let speed = (3 + ((j * 7) % 5) * 1.4) * scaleAt(z);
     if (!fly && hi - lo < m * 1.2) speed *= Math.max(0.25, (hi - lo) / (m * 1.2)); // せまい所では、ゆっくり
@@ -209,11 +213,11 @@ export function drawCritters(b, list, g, cam, model, v, L, t, info, h, quiet) {
     if (w.goAt != null && wp === 'out' && !ghost) w.goAt = null;
     fade = Math.min(fade, 1 - goP);
     w.f = fade;
-    w.z = zd; w.lid = l.id; w.meat = l.traits.meat; w.last = []; w.fx = w.fx || []; w.fv = w.fv || []; w.fd = w.fd || []; w.lx = w.lx || []; w.dg = w.dg || []; w.cs = w.cs || [];
+    w.z = zd; w.lid = l.id; w.meat = l.traits.meat; w.last = []; w.ms = 0; w.fx = w.fx || []; w.fv = w.fv || []; w.fd = w.fd || []; w.lx = w.lx || []; w.dg = w.dg || []; w.cs = w.cs || [];
     // 冬ごもり：穴に着いた子から、土にもぐる（2秒・網の目で）
     if (hx != null && Math.abs(w.x - hx) <= 2 && w.dg[0] == null) { w.dg[0] = t; w.dug = t; holes.set(l.id, { gx: Math.round(hx + (m >> 1)), z: zd, m, dug: t + 2 }); }
     // 春の子ども（ほろびる子・冬に出ていく子にはない）
-    const kids = !ghost && se && se.y >= KIDS && se.y < KIDS_END && wp === 'out' ? (life.social === 'herd' || life.social === 'colony' ? 2 : 1) : 0, ks = se ? kidScale(se.y) : 1;
+    const kids = !ghost && se && se.kid != null && wp === 'out' ? (life.social === 'herd' || life.social === 'colony' ? 2 : 1) : 0, ks = se ? kidScale(se.kid) : 1;
     const total = n + kids, line = (wp === 'leaving' && life.winter === 'migrate') || ghost;
     const playing = act && act.k === 'play' ? t - act.t0 : -1, hop = playing >= 1.2 && playing < 1.6;
     if (!ghost && fade > 0.3) drawn.set(l.id, { l, t });
@@ -270,6 +274,7 @@ export function drawCritters(b, list, g, cam, model, v, L, t, info, h, quiet) {
       const lift = fly && goP > 0 ? Math.round(-goP * g.H * 0.3) : 0, hp = hop && i <= 1 ? -Math.max(1, Math.round(2 * sci)) : 0;
       const top = y0 - mi + 1 + bob + sink + drop + lift + hp;
       const it = { wid: `${id}:${i}`, lid: l.id, y: ground, kind: 'cr', img, gx: x, top, z: zi, flip: !dir, fly, swim, wy: swim ? y0 - 1 : Infinity, fade: Math.min(fade, fv, digF) };
+      if (mi > w.ms) w.ms = mi;
       list.push(it); w.last.push(it);
       const sx = cam.x(x, zi);
       // 小さな粒：食べる草のゆれ・土ぼこり・新しい種の光・雪の足あと

@@ -38,6 +38,7 @@ export function makePanel(api) {
     return [
       `画面 ${p.raf}/秒・描いた ${p.drawn}/秒`,
       `1こまの JS ${p.work.toFixed(1)}ms（いちばん重い ${p.max.toFixed(1)}ms）`,
+      `重いこまの内訳 ${p.slow ? Object.entries(p.slow).map(([k, x]) => `${k} ${x}`).join('・') : '-'}`,
       `こま：${api.fps60 ? 'いつも60' : '自動（静かな時は30）'}`,
       `かるくするモード：${p.lite ? 'あり' : 'なし'}・留守の早回し：${p.job ? 'している' : 'なし'}`,
       `画面 ${p.cv[0]}×${p.cv[1]}（dpr ${p.dpr}）・ドット ${p.low[0]}×${p.low[1]}（${p.low[2]}倍）`,

@@ -1,56 +1,85 @@
-// 季節（見た目だけ・セーブしない）：壁の時計の日にちから 春 → 夏 → 秋 → 冬（1つの季節＝SEASON_DAYS 日・1日＝5分）
-// 季節のさいごの夜のあいだに次の季節へゆっくり移り、夜明けで なりきる。強さは窓の地域の季節の強さ（life.js の seasonOf・0＝常夏）
-// 常夏の窓は季節がほぼなく、かわりに雨の多い時と少ない時で 草の色と雨だけ少し変わる
-// 重さ：地形の色は「季節の見た目が変わった時だけ」ぬりなおす（seasonLand）。絵の季節の形も変わった時だけ作る（seasonSprite・呼ぶ側でとっておく）
-import { DAYLEN, dayPhase, dayCount } from './sky.js';
+// 季節（見た目だけ・セーブしない）：1年＝YEAR_DAYS 日（1日＝5分）の中の位置 y から、星と窓の地域の季節の形（src/sim/nature.js の seasonCurve）を見る
+//   12/9 しょーくん「自転軸や環境によっては四季がないこともある」「その星どうやって作ったの？→自分でもわからない、が理想」
+//   → 決まった日の切りかえはなし。気温の動き t が上がる時は春・高い時は夏・下がる時は秋・低い時は冬（雪の量は t の深さ）
+//     雨の動き wet が高い時は雨季（雨が多い・緑がこい）・低い時は乾季（草が黄色く・雨が少ない）。t も wet もほぼ0の星は一年中同じ景色
+//     昼の長さ day（0 極夜〜0.5〜1 白夜）は sky.js の sunAt へ
+// 重さ：地形の色は「季節の見た目の段が変わった時だけ」ぬりなおす（seasonLand）。絵の季節の形も段が変わった時だけ作る（seasonSprite・呼ぶ側でとっておく）
+import { dayPhase, dayCount } from './sky.js';
 import { hsl } from '../pixels.js';
 import { K } from './terrain.js';
+import { seasonCurve } from '../../sim/nature.js';
 
-export const SEASON_DAYS = 1; // 1つの季節の日数（4つで1年）。12/9 しょーくん「早すぎたらちょっと戻すかも」→ ここを 2 などに
-export const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
+export const SEASON_DAYS = 1; // 季節1つぶんの日数（1年＝4つぶん）。12/9 しょーくん「早すぎたらちょっと戻すかも」→ ここを 2 などに
+export const YEAR_DAYS = 4 * SEASON_DAYS;
 const cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
-const ss = (a, b, x) => { const t = cl((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 const hash = (x, y) => { const h = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453; return h - Math.floor(h); };
+const frac = (x) => ((x % 1) + 1) % 1, TAU = Math.PI * 2;
 
-// 季節の時計：idx（0 春〜3 冬）・pos（その季節の中の進み 0〜1）・y＝idx＋pos（暦）・w＝見た目の重み [春, 夏, 秋, 冬]
-// fixed（?season=）：整数ならその季節で止める（季節の中の進みは時間帯から）。2.8 のような小数は、その所で止める
-export function seasonAt(nowMs, model, fixed = null) {
-  const phase = dayPhase(nowMs, model);
-  let idx, pos, blend;
-  if (fixed != null && Number.isFinite(fixed)) {
-    const f = ((fixed % 4) + 4) % 4, fr = f - Math.floor(f);
-    idx = Math.floor(f); pos = fr > 0 ? fr : phase;
-    blend = fr > 0 ? ss(SEASON_DAYS - 1 + DAYLEN, SEASON_DAYS, fr * SEASON_DAYS) : 0;
-  } else {
-    const day = dayCount(nowMs, model), k = Math.floor(day / SEASON_DAYS);
-    idx = ((k % 4) + 4) % 4; pos = (day - k * SEASON_DAYS + phase) / SEASON_DAYS;
-    blend = ss(SEASON_DAYS - 1 + DAYLEN, SEASON_DAYS, pos * SEASON_DAYS); // さいごの夜に次の季節へ
-  }
-  const w = [0, 0, 0, 0];
-  w[idx] = 1 - blend; w[(idx + 1) % 4] += blend;
-  return { idx, pos, y: idx + pos, w, blend, fixed: fixed != null };
+// 1年の中の位置 y（0 春のはじめ・0.25 夏至・0.5 秋のはじめ・0.75 冬至）。fix：{ year 0〜1 } か { season 0〜3 → y＝0・0.25・0.5・0.75 }（確かめ用）
+export function yearAt(nowMs, model, fix = {}) {
+  if (fix.year != null && Number.isFinite(fix.year)) return frac(fix.year);
+  if (fix.season != null && Number.isFinite(fix.season)) return frac(fix.season / 4);
+  return frac((dayCount(nowMs, model) + dayPhase(nowMs, model)) / YEAR_DAYS);
 }
 
-// 季節の見た目の強さ（a＝窓の地域の季節の強さ）：雪・岸の氷・色・落葉・花・落ち葉・常夏の雨季と乾季
-export function seasonLook(S, a, model) {
-  const [sp, su, au, wi] = S.w, tT = model.tT ?? 15, hot = (model.temp ?? 15) > 60;
-  const trop = cl(1 - a * 4), wet = trop * (sp * 0.4 + su - au * 0.4 - wi);
-  const cold = cl((34 - tT) / 20); // 雪の量は季節の強さで・暑い窓ほど少なく（とても暑い所は雪なし）
-  const melt = S.idx === 0 ? cl(1 - S.pos * SEASON_DAYS * 3) : 0; // 春の朝のうちに のこりの雪がとける（雪どけ）
-  const snow = hot ? 0 : cl(a * cold * 1.25 * (wi + sp * melt));
-  const ice = a >= 0.45 && !hot ? cl(a * cl((26 - tT) / 18) * 1.6 * (wi + sp * melt * 0.6)) : 0;
-  const k = {
-    a, w: S.w, y: S.y, idx: S.idx, pos: S.pos, snow, ice, wet, trop,
-    spring: a * sp, summer: a * su, autumn: a * au, winter: a * wi,
-    leaf: 1 - cl(a * 1.2) * (au * 0.35 + wi), // 落葉樹の葉の量（秋にへり、冬はほとんどなし）
-    flowers: cl(a * 1.6) * (sp + su * 0.25) + trop * Math.max(0, wet) * 0.3,
-    falling: a * au * ((model.ground?.vegNear ?? 0) > 0.08 ? 1 : 0),
+// 季節のきびしい時期（冬ごもりと渡りの暦）：寒い時期 t < -COLD・かわく時期 wet < -DRY
+export const COLD = 0.35, DRY = 0.4;
+const yearMemo = new Map();
+function yearShape(orb) { // 1年の形のまとめ（とっておく）：寒さの深さ・かわきの深さ
+  let s = yearMemo.get(orb.key);
+  if (!s) {
+    let lo = 0, wlo = 0;
+    for (let i = 0; i < 24; i++) { const c = seasonCurve(orb.planet, orb.region, (i + 0.5) / 24, orb.lat); lo = Math.min(lo, c.t); wlo = Math.min(wlo, c.wet); }
+    s = { cold: -lo, dry: -wlo };
+    if (yearMemo.size > 32) yearMemo.clear();
+    yearMemo.set(orb.key, s);
+  }
+  return s;
+}
+// y のまわりの曲線：t・wet・day と、その動きの向き（位相 th＝0 上がりはじめ・π/2 いちばん高い・π 下がりはじめ・3π/2 いちばん低い）と大きさ A
+const H = 0.01;
+export function seasonState(y, orb) {
+  const f = (yy) => seasonCurve(orb.planet, orb.region, frac(yy), orb.lat);
+  const c = f(y), p = f(y + H), m = f(y - H);
+  const st = (p.t - m.t) / (2 * H * TAU), sw = (p.wet - m.wet) / (2 * H * TAU);
+  const ys = yearShape(orb);
+  return {
+    y, t: c.t, wet: c.wet, day: c.day, A: Math.hypot(c.t, st), th: frac(Math.atan2(c.t, st) / TAU) * TAU, Aw: Math.hypot(c.wet, sw), thw: frac(Math.atan2(c.wet, sw) / TAU) * TAU,
+    harsh: (yy) => { const q = f(yy); return q.t < -COLD || q.wet < -DRY; }, dryHarsh: ys.dry > ys.cold + 0.05 && ys.dry > DRY, harshYear: ys.cold > COLD || ys.dry > DRY,
   };
-  const q = (x) => Math.round(x * 12);
+}
+
+// 季節の見た目（雪・岸の氷・色・落葉・花・落ち葉・雨季と乾季・春の子どもの時期）
+const bump = (d) => { const x = Math.cos(d); return x > 0 ? x * x : 0; }; // 90度ずつの4つの山（足すと1）
+const KID0 = 0.19, KID1 = 1.5 * Math.PI;
+export function seasonLook(S, model) {
+  const tT = model.tT ?? 15, hot = (model.temp ?? 15) > 60, a = cl(S.A * 1.6), wet = cl(S.wet, -1, 1); // a：見た目の季節の強さ（温帯のよく傾いた星で t は ±0.5 ほど）
+  const raw = [bump(S.th), bump(S.th - Math.PI / 2), bump(S.th - Math.PI), bump(S.th - 1.5 * Math.PI)], w = raw.map((x) => x * a); // 春・夏・秋・冬
+  const snow = hot ? 0 : cl(-S.t * 1.8 - 0.3) * cl((34 - tT) / 20); // 雪の量は寒さの深さ（暑い窓ほど少なく・とても暑い所は雪なし）
+  const ice = hot ? 0 : cl((-S.t - 0.4) * 2) * cl((26 - tT) / 18); // 寒さが深いと、水が岸から凍る
+  const wslope = S.Aw > 0.05 ? Math.cos(S.thw) : 0; // 雨の動きの向き（＋ 雨季へ・－ 乾季へ）
+  const veg = (model.ground?.vegNear ?? 0) > 0.08 ? 1 : 0;
+  // 春の子ども：気温の上がりはじめから（雨季と乾季の方が大きい窓は、雨季のはじめから）。夏の終わり（下がりはじめ）に大きさがそろう
+  const useW = S.Aw > S.A * 1.2, ph = useW ? S.thw : S.th, amp = useW ? S.Aw : S.A;
+  const k = {
+    y: S.y, t: S.t, day: S.day, a, snow, ice, wet,
+    spring: w[0], summer: w[1], autumn: w[2], winter: w[3],
+    leaf: cl(1 - cl(a * 1.2) * (raw[2] * 0.35 + raw[3]) - cl(-wet - 0.3) * 0.5), // 落葉樹の葉の量（秋にへり・冬と きびしい乾季はほとんどなし）
+    flowers: cl(a * 1.6) * (raw[0] + raw[1] * 0.25) + cl(wet) * cl(wslope * 2) * 0.4, // 春の花・雨季のはじめの花
+    falling: (w[2] + cl(-wet - 0.2) * cl(-wslope * 2) * 0.5) * veg,
+    kid: amp > 0.2 && ph >= KID0 && ph < KID1 ? cl((ph - KID0) / (Math.PI - KID0)) : null,
+    harsh: S.harsh, dryHarsh: S.dryHarsh, harshYear: S.harshYear,
+  };
+  const q = (x) => Math.round(x * 10);
   k.tone = [k.spring, k.summer, k.autumn, k.winter, wet].map(q).join(',');
   k.key = `${k.tone}|${q(snow)}|${q(ice)}|${q(k.leaf)}|${q(k.flowers)}`;
   return k;
 }
+// いちばん最近の窓の季節（ホログラムの「冬のすごし方」が、寒い時期とかわく時期のどちらがきびしいかを見る）
+let last = null;
+export const lastSeason = () => last;
+export function seasonNow(nowMs, model, orb, fix = {}) { return (last = seasonLook(seasonState(yearAt(nowMs, model, fix), orb), model)); }
+export function seasonAtMs(nowMs, model, orb, fix = {}) { return seasonLook(seasonState(yearAt(nowMs, model, fix), orb), model); }
 
 // ---- 色：草木の色を季節で（春 若葉・夏 濃い緑・秋 暖色へ・冬 枯れ色）----
 function rgb2hsl(c) {
@@ -67,7 +96,7 @@ export function tone(c, k) {
   l -= 5 * k.summer; s += 8 * k.summer;
   turn(28, 0.95 * k.autumn); s += 10 * k.autumn; l += 3 * k.autumn;
   turn(40, 0.45 * k.winter); s *= 1 - 0.6 * k.winter; l -= 6 * k.winter;
-  if (k.wet > 0) { s += 10 * k.wet; l += 2 * k.wet; } else if (k.wet < 0) { turn(50, -k.wet * 0.12); s += 16 * k.wet; l -= 4 * k.wet; } // 乾季：色があせて明るく（色相はほとんど回さない＝緑がこくならない）
+  if (k.wet > 0) { s += 12 * k.wet; l -= 3 * k.wet; } else if (k.wet < 0) { turn(45, -k.wet * 0.7); s += 22 * k.wet; l -= 5 * k.wet; } // 雨季：緑がこい／乾季：黄色く・色があせて明るく
   return hsl(h, cl(s, 0, 100), cl(l, 0, 100));
 }
 const SNOW = [236, 241, 250], SNOW_D = [200, 212, 234], ICE = [206, 222, 242], ICE_C = [170, 192, 222];
@@ -82,8 +111,15 @@ function groundHist(g) {
   return { h, n };
 }
 const thrOf = (H, f) => { if (f <= 0 || !H.n) return -1; const want = f * H.n; for (let k = 0; k < 256; k++) if (H.h[k] >= want) return k; return 255; };
+export const needSeasonLand = (g, k) => !!g.cls && g.seasonKey !== k.key;
 export function seasonLand(g, model, k) {
-  if (!g.cls || g.seasonKey === k.key) return false;
+  if (!needSeasonLand(g, k)) return false;
+  const it = seasonLandSteps(g, model, k);
+  while (!it.next().done);
+  return true;
+}
+// 少しずつ（8千ドットごとに一休み・scene.js が1こま数ms ずつ進める）
+export function* seasonLandSteps(g, model, k) {
   g.seasonKey = k.key;
   if (!g.alb0) g.alb0 = g.alb.slice();
   if (!g.hist) g.hist = groundHist(g);
@@ -93,6 +129,7 @@ export function seasonLand(g, model, k) {
   let smask = null;
   if (!g.snowy) g.snowy = new Uint8Array(n); else g.snowy.fill(0);
   for (let i = 0; i < n; i++) {
+    if ((i & 8191) === 8191) yield;
     const c = cls[i];
     if (!c) continue;
     const o = i * 3;
@@ -116,7 +153,6 @@ export function seasonLand(g, model, k) {
     al[o] = r; al[o + 1] = gg; al[o + 2] = b;
   }
   g.smask = smask;
-  return true;
 }
 
 // ---- 絵（植物・建物）の季節の形：草木の色・落葉・雪のかさ ----

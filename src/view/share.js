@@ -20,6 +20,8 @@ export function yearsText(ticks) {
   return `${oku >= 10 ? Math.round(oku) : Math.round(oku * 10) / 10}億年`;
 }
 
+// 季節の形（しくみの planet.seasonKind・12/9）：ふつうの四季とおだやかな星は出さない。漢字はフォントにある物だけ
+export const SEASONN = { none: 'きせつのない星', polar: 'しずまない たいようの星', orbit: 'ながい ふゆの星', wetdry: '雨とかわきの星' };
 // 特徴（ことばだけ・4つまで）：材料・景色・浮く島・町・命の数
 export function shareFacts(v, seed) {
   const p = v.planet, out = [];
@@ -31,6 +33,7 @@ export function shareFacts(v, seed) {
   // 生まれかけのスパイスで目立つ所（ルール版3）：衝突でふえた月・大きな傾き・湯気の雲
   const nm = skyBodies(`${seed}:${p.name}`, p.moons || []).moons.length;
   if ((p.moons || []).length && nm >= 2) out.push(`月が${nm}つの星`);
+  else if (SEASONN[p.seasonKind]) out.push(SEASONN[p.seasonKind]); // 季節の形（白夜と極夜・長い冬・雨季と乾季・季節なし）
   else if ((p.tilt ?? 0) >= 45) out.push('かたむいた星');
   else if ((p.steam || 0) >= 0.1) out.push('雲の多い星');
   if (model?.terrain.floatIslands && model.rare !== 'floatRocks') out.push('浮く島');
