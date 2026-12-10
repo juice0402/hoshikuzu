@@ -47,7 +47,7 @@ function steer(w, tx, t) {
 // 12/10 泳ぐ（しょーくん「泳ぐ動きを豊かに」）：よく泳ぐ子は ときどき もぐって 少しはなれた所に出てくる・脚のない子は 水からはねる
 //   1体ずつの周期（こまの速さによらない）。d：もぐり 0〜1・jump：はねる高さ 0〜1・ring：波紋の年（秒）・splash：しぶきの年
 function swimPhase(rnd, id, i, t, deep, leap) {
-  const P = 15 + rnd(id, `sw${i}`) * 12, u = ((t + rnd(id, `sp${i}`) * P) % P) / P, JL = 0.9 / P;
+  const P = 15 + rnd(id, `sw${i}`) * 12, u = ((t + rnd(id, `sp${i}`) * P) % P) / P, JL = 1.4 / P; // はねるのは1.4秒（1こま3ドットより速く動かない）
   let d = 0, jump = 0, ring = null, splash = null;
   if (deep && u >= 0.62 && u < 0.86) d = u < 0.67 ? (u - 0.62) / 0.05 : u > 0.81 ? (0.86 - u) / 0.05 : 1;
   if (leap && u >= 0.3 && u < 0.3 + JL) jump = Math.sin((Math.PI * (u - 0.3)) / JL);
@@ -315,11 +315,13 @@ export function drawCritters(b, list, g, cam, model, v, L, t, info, h, quiet) {
       if (digF < 1) pose = 'dig';
       else if (act && still) pose = act.k === 'rest' ? 'rest' : act.k === 'drink' && i === 0 ? 'drink' : act.k === 'eat' && l.traits.meat < 0.3 ? 'eat' : act.k === 'build' && i === 0 && act.at ? 'build' : null;
       const img = pose ? poseImg(memo, key, simg, pose, t, i, l.dna.bodyPlan === 'quad') : simg;
-      const bob = fly ? Math.round(Math.sin(t * 1.3 + j + i) * 3 * sci) : 0, sink = Math.round(w.sink + (swim ? goP * mi * 0.6 : 0));
+      const sw = swim ? swimPhase(rnd, id, i, t, deep, leap) : null, swk = cl(1 - Math.abs(w.sink - m * 0.38) / (m * 0.5)) * (1 - goP); // 水から来たばかり（うきあがる間）と出ていく間は 少しずつ小さく
+      if (sw) { sw.d *= swk; sw.jump *= swk; }
+      const wob = swim ? Math.sin(t * 1.7 + j + i * 1.3) * 0.8 : 0; // 水面で小さくゆれる・もぐる・はねる
+      const bob = fly ? Math.round(Math.sin(t * 1.3 + j + i) * 3 * sci) : 0, sink = Math.round(w.sink + (swim ? goP * mi * 0.6 : 0) + wob + (sw ? sw.d * mi * 0.72 - sw.jump * mi * 0.6 : 0)); // まとめて1回だけ丸める（別々に丸めると 同じこまで4ドットとんだ）
       const drop = w.drop != null ? Math.round(-(1 - cl((t - w.drop) / 4)) * g.H * 0.22) : 0; // 新しい空の子は、空から降りてくる
       const lift = fly && goP > 0 ? Math.round(-goP * g.H * 0.3) : 0, hp = hop && i <= 1 ? -Math.max(1, Math.round(2 * sci)) : 0;
-      const sw = swim ? swimPhase(rnd, id, i, t, deep, leap) : null, wob = swim ? Math.round(Math.sin(t * 1.7 + j + i * 1.3) * 0.8) : 0; // 水面で小さくゆれる
-      const top = y0 - mi + 1 + bob + sink + drop + lift + hp + wob + (sw ? Math.round(sw.d * mi * 0.72) - Math.round(sw.jump * mi * 0.75) : 0);
+      const top = y0 - mi + 1 + bob + sink + drop + lift + hp;
       const it = { wid: `${id}:${i}`, lid: l.id, y: ground, kind: 'cr', img, gx: x, top, z: zi, flip: !dir, fly, swim, wy: swim ? y0 - 1 : Infinity, fade: Math.min(fade, fv, digF) };
       if (mi > w.ms) w.ms = mi;
       list.push(it); w.last.push(it);
