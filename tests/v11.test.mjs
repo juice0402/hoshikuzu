@@ -32,6 +32,7 @@ test('見た目が環境に合っていく：向きどおりに変わり、系�
     frill: (g) => part(g, 'frill') > part(g0, 'frill'), shell: (g) => part(g, 'shell') > part(g0, 'shell'), spikes: (g) => part(g, 'spike') > part(g0, 'spike'),
     horns: (g) => part(g, 'horn') > part(g0, 'horn'), eyes: (g) => part(g, 'eye') > part(g0, 'eye'), fins: (g) => part(g, 'fin') > part(g0, 'fin'), legs: (g) => part(g, 'leg') > part(g0, 'leg'),
     neck: (g) => part(g, 'neck') > part(g0, 'neck'), beak: (g) => part(g, 'beak') > part(g0, 'beak'), // ルール版13
+    plates: (g) => part(g, 'plate') > part(g0, 'plate'), lamp: (g) => part(g, 'lamp') > part(g0, 'lamp'), // ルール版14
   };
   for (const k of ADAPT_KINDS) { const g = adaptGenome(g0, k); assert.ok(want[k](g), k); assert.equal(g.dna.ad, (d0.ad || 0) + 1, k); assert.equal(g.dna.seed, d0.seed, '絵の seed はそのまま'); }
   const reg = s.planet.regions[0];

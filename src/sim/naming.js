@@ -5,6 +5,9 @@
 // 名前はしくみに使わない（見た目だけ）。乱数は使わず seed のハッシュだけ（ほかの乱数の並びを変えない）
 import { hashString } from '../core/rng.js';
 import { traits } from './genome.js';
+import { frogOf, butterflyOf } from '../art/creature.js';
+const NECKY = ['quad', 'biped', 'avian', 'serpent', 'theropod'];
+const syncDevsLite = (d) => ({ wing: (d.wingDev ?? 0) >= 0.15 ? Math.round(3 + d.wingDev * 6) : 0 }); // 絵の dims の翼の大きさ（creature.js と同じ式）
 
 // 部品の並び（この順につなぐ）。長すぎる時は TRIM の順に落とす
 const ORDER = ['kind', 'size', 'doku', 'where', 'color', 'mark', 'feat', 'stem', 'suf'];
@@ -13,9 +16,9 @@ const MAX = 11; // カタカナの数（スマホのホログラムに1行で入
 
 const WHERE = { r0: 'ユキ', r1: 'ノ', r2: 'ミナミ', r3: 'ウミ', r4: 'イソ', r5: 'イソ', r6: 'イソ', r7: 'シンカイ' };
 const RARE_W = { crystalForest: 'ヒカリ', mushroomValley: 'タニ', floatRocks: 'ソラ', glowLake: 'ミズウミ' };
-const FEAT = { horn: 'ツノ', wing: 'ハネ', tentacle: 'ヒモ', spike: 'トゲ', shell: 'ヨロイ', frill: 'エリ', tail: 'オナガ', antenna: 'ヒゲ', fin: 'ヒレ', arm: 'テナガ', neck: 'クビナガ', beak: 'ハシ' }; // neck・beak：ルール版13
-const FEAT_W = { horn: 1.4, wing: 1.3, frill: 1.3, tentacle: 1.2, spike: 1.2, shell: 1.2, tail: 1, antenna: 1, fin: 0.9, arm: 0.8, neck: 1.6, beak: 1.1 };
-const FEATS = new Set([...Object.values(FEAT), 'ミツメ', 'ヨツメ', 'タアシ']);
+const FEAT = { horn: 'ツノ', wing: 'ハネ', tentacle: 'ヒモ', spike: 'トゲ', shell: 'ヨロイ', frill: 'エリ', tail: 'オナガ', antenna: 'ヒゲ', fin: 'ヒレ', arm: 'テナガ', neck: 'クビナガ', beak: 'ハシ', plate: 'ケン', lamp: 'ホタル' }; // plate・lamp：ルール版14 // neck・beak：ルール版13
+const FEAT_W = { horn: 1.4, wing: 1.3, frill: 1.3, tentacle: 1.2, spike: 1.2, shell: 1.2, tail: 1, antenna: 1, fin: 0.9, arm: 0.8, neck: 1.6, beak: 1.1, plate: 1.3, lamp: 1.5 };
+const FEATS = new Set([...Object.values(FEAT), 'ミツメ', 'ヨツメ', 'タアシ', 'チョウチン', 'フタクビ']);
 const frac = (seed, k) => (hashString(`${seed}:name:${k}`) % 1000) / 1000;
 
 function colorOf(d, g) {
@@ -40,6 +43,16 @@ function stemOf(d, t) {
   if (d.bodyPlan === 'floater') return 'クラゲ';
   if (d.bodyPlan === 'serpent') return t.buoyancy >= 0.55 ? 'リュウ' : 'ヘビ'; // ルール版13：空を飛ぶヘビは竜
   if (d.bodyPlan === 'fish') return 'ウオ';
+  // ルール版14：体型 その2（虫は光ると ホタル・翼が大きいと チョウ・ほかは コガネ／はねる子は カエルか ウサギ）
+  const lampTail = (d.parts || []).some((x) => x.t === 'lamp' && x.at !== 'head' && x.s >= 0.3);
+  if (d.bodyPlan === 'insect') return lampTail ? 'ホタル' : butterflyOf(syncDevsLite(d)) ? 'チョウ' : 'コガネ';
+  if (d.bodyPlan === 'theropod') return 'キョウリュウ';
+  if (d.bodyPlan === 'hopper') return frogOf(d) ? 'ガエル' : 'ウサギ';
+  if (d.bodyPlan === 'digger') return 'モグラ';
+  if (d.bodyPlan === 'bat') return 'コウモリ';
+  if (d.bodyPlan === 'fluff') return 'ケダマ';
+  if (d.bodyPlan === 'quad' && (t.plate ?? 0) >= 0.35) return 'ケンリュウ'; // 背中の板の四足（剣竜）
+  if (d.bodyPlan === 'quad' && (d.hornDev ?? 0) >= 0.5 && (d.parts || []).some((x) => x.t === 'frill' && x.s >= 0.5)) return 'ツノリュウ'; // 角と えりの四足（角竜）
   if (t.buoyancy >= 0.55 || d.bodyPlan === 'avian') return 'ドリ';
   if (t.aquatic >= 0.6) return shell >= 0.5 ? 'ガイ' : 'ウオ';
   if (d.bodyPlan === 'blob') return 'ムシ';
@@ -52,12 +65,14 @@ function featOf(d, stem) {
   const all = (k) => P.filter((x) => x.t === k).reduce((a, x) => a + x.n * (x.sym ? 2 : 1), 0);
   let best = '', v = 0.25;
   for (const [k, w] of Object.entries(FEAT_W)) {
-    if ((k === 'fin' && stem === 'ウオ') || (k === 'wing' && stem === 'ドリ') || (k === 'shell' && stem === 'ガイ')) continue;
+    if ((k === 'fin' && stem === 'ウオ') || (k === 'wing' && (stem === 'ドリ' || stem === 'チョウ' || stem === 'コウモリ')) || (k === 'shell' && stem === 'ガイ') || (k === 'plate' && stem === 'ケンリュウ') || (k === 'lamp' && stem === 'ホタル')) continue;
     if ((sc[k] || 0) * w > v) { v = (sc[k] || 0) * w; best = FEAT[k]; }
   }
   const eyes = all('eye');
   if (eyes >= 3 && v < 0.9) best = eyes >= 4 ? 'ヨツメ' : 'ミツメ';
-  if (all('leg') >= 6 && v < 0.6) best = 'タアシ';
+  if (all('leg') >= 6 && v < 0.6 && stem !== 'コガネ' && stem !== 'ホタル') best = 'タアシ';
+  if (best === 'ホタル' && P.some((x) => x.t === 'lamp' && x.at === 'head' && x.s >= sc.lamp / 2)) best = 'チョウチン'; // 頭の光は ちょうちん
+  if (P.filter((x) => x.t === 'neck').reduce((a, x) => a + x.n, 0) >= 2 && NECKY.includes(d.bodyPlan)) best = 'フタクビ'; // 頭が2つ（ルール版14）
   return best;
 }
 

@@ -91,8 +91,8 @@ export const cycleOf = (v) => Math.max(0, Number(v?.cycle ?? v?.planet?.cycle) |
 export const shatterOf = (v) => v?.planet?.shatter || null;
 export const debugContract = cdbg;
 
-// 夜に動く子：目の大きい子・光る体の子
+// 夜に動く子：目の大きい子・光る体の子（ルール版14：コウモリ・光る器官の子）
 export function nocturnal(L) {
   const d = L.dna || {}, t = L.traits || {};
-  return (t.detect ?? 0) >= 0.78 || (d.eyeDev ?? 0) >= 0.85 || d.bodyPlan === 'crystal';
+  return (t.detect ?? 0) >= 0.78 || (d.eyeDev ?? 0) >= 0.85 || d.bodyPlan === 'crystal' || d.bodyPlan === 'bat' || (t.lamp ?? 0) >= 0.3; // ルール版14：コウモリ・光る器官の子も
 }

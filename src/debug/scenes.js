@@ -4,6 +4,7 @@
 import { createUniverse, act, step, runFor, canAct, colonyOf } from '../sim/world.js';
 import { shownLineages, adaptLineage } from '../sim/pulse.js';
 import { COEF } from '../sim/params.js';
+import { syncDevs } from '../sim/body.js';
 
 // すぐ終わる下ごしらえ（集める・引き寄せる・材料）。のこりの ticks は呼ぶ側が進める（デバッグでは少しずつ）
 export function prepare(seed, { gather = 0, collectors = 0, form = null, pick = null, first = null, spices = [], ticks = 0, then = null, calm = false } = {}) {
@@ -32,9 +33,18 @@ export function rule11Flow(s, then) {
   const [, what, arg = ''] = then.split(':'), p = s.planet, col = colonyOf(p), g = p.regions.find((x) => x.id === col.region);
   const W = { id: g.id, kind: g.kind || (g.ocean ? 'sea' : 'land'), band: g.band || null };
   if (what === 'adapt') { const L = shownLineages(s, W)[0]; if (L) for (const k of arg.split(',')) adaptLineage(s, L, g, k, true, 'scene'); }
+  if (what === 'body') shownLineages(s, W).forEach((L, i) => { const tok = arg.split(',')[i]; if (tok) L.genome = sceneBody(L.genome, tok); }); // ルール版14：窓の系統の体型を見るため（場面だけ・しくみは変えない）
   if (what === 'clim') for (const c of s.civs) if (c.state === 'alive') c.clim = arg;
   if (what === 'dormant') for (const c of s.civs) if (c.state === 'alive') { c.dormant = s.tick; c.buildings = 1; }
   return s;
+}
+// 場面の体：'insect+wing'｜'bat+wing'｜'quad+plate'｜'fish+lamp'｜'quad+neck2'（体型＋足す部位）。歩く体型には脚も
+const SCENE_PART = { wing: { t: 'wing', n: 1, s: 0.9, at: 'back', sym: 1 }, plate: { t: 'plate', n: 2, s: 0.8, at: 'top', sym: 0 }, lamp: { t: 'lamp', n: 1, s: 0.8, at: 'head', sym: 0 }, neck2: { t: 'neck', n: 2, s: 0.8, at: 'front', sym: 0 } };
+function sceneBody(g, tok) {
+  const [plan, ...adds] = tok.split('+'), parts = (g.dna.parts || []).filter((x) => !(adds.includes('neck2') && x.t === 'neck')).map((x) => ({ ...x }));
+  if (!['blob', 'floater', 'plantoid', 'crystal', 'serpent', 'fish'].includes(plan) && !parts.some((x) => x.t === 'leg')) parts.push({ t: 'leg', n: 2, s: 0.5, at: 'under', sym: 1 });
+  for (const k of adds) if (SCENE_PART[k]) parts.push({ ...SCENE_PART[k], at: k === 'lamp' && plan === 'insect' ? 'tail' : SCENE_PART[k].at });
+  return { ...g, dna: syncDevs({ ...g.dna, bodyPlan: plan, parts, ad: (g.dna.ad || 0) + 1 }) };
 }
 // ルール版9 の2回め：星の危機 → くだける → 星屑 → 生まれかけ → 生まれかわった星（then＝'shatter'｜'late'｜'dust'｜'forming'｜'reborn'）
 //   危機の山場の終わりにして、しくみをふつうに進めるだけ（しくみは変えない）。ルール版10：生きている町のある星で使う（町がないと危機は止まって待つ）
@@ -207,4 +217,9 @@ export const SCENES = [
   sc('町の前の文明（かしこい命）', 'window', 'a3', { gather: 300, form: 'rock', ticks: 4000 }, { time: 0.3 }),
   sc('町の前の文明を開いた所', 'window', 'a3', { gather: 300, form: 'rock', ticks: 4000 }, { time: 0.3, menu: 'civ' }),
   sc('町の前の知恵の手ごたえ', 'window', 'a3', { gather: 300, form: 'rock', ticks: 4000 }, { time: 0.3, menu: 'civ', wx: 'wisdom', wait0: 1800 }),
+  // 138〜（12/10・ルール版14）：体型 その2・背中の板・光る器官・頭が2つ（窓にいる系統の体を かえて見る）
+  sc('はねる子・もぐる子・虫', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000, then: 'v11:body:hopper,digger,insect' }, { time: 0.4, season: 1 }),
+  sc('ちょうちょ・コウモリ・けだま', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000, then: 'v11:body:insect+wing,bat+wing,fluff' }, { time: 0.4, season: 1 }),
+  sc('夜：コウモリ・ホタル・ちょうちん', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000, then: 'v11:body:bat+wing,insect+lamp,quad+lamp' }, { time: 0.85, season: 1 }),
+  sc('恐竜：二足・背中の板・頭が2つ', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000, then: 'v11:body:theropod,quad+plate,quad+neck2' }, { time: 0.4, season: 1 }),
 ];

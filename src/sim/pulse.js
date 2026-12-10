@@ -53,14 +53,16 @@ export function envOf(L, g, ctx) {
     tall: !g.ocean && t.meat < 0.5 ? clamp((g.tall || 0) * (1 - reachOf(t)) * 1.6, 0, 1) : 0, thorn: !g.ocean && t.meat < 0.5 ? clamp((g.thorn || 0) * (1 - thornOk(t)) * 1.6, 0, 1) : 0,
   };
 }
+const PRESSED = ['plates', 'lamp'];
 // どの向きに変わりやすいか（余地のない物は 0）
 export function adaptWeights(L, e) {
   const w = {
     big: e.cold * 1.2, frill: e.cold * 0.8, pale: e.cold * e.snow * 1.1, slim: e.hot * 1.2, bright: e.hot * 0.5 + (1 - e.dark) * 0.1,
     shell: e.dry * 0.5 + e.prey * 0.6, spikes: e.prey * 0.8, horns: e.prey * 0.4, camo: e.prey * 0.6, eyes: e.dark * 1.0 + e.hunter * 0.4,
     fins: e.water * 0.8, legs: e.land * (e.hunter * 0.6 + e.prey * 0.4 + 0.1), neck: e.tall * 1.2, beak: e.thorn * 0.9 + e.hunter * e.land * 0.15,
+    plates: e.land * (e.hot * 0.7 + e.prey * 0.3), lamp: e.dark * (e.water ? 0.9 : 0.35), // ルール版14：暑い陸は背中の板・暗い海は光る器官
   };
-  for (const k of ADAPT_KINDS) w[k] = adaptRoom(L.genome, k) ? w[k] + 0.04 : 0;
+  for (const k of ADAPT_KINDS) w[k] = adaptRoom(L.genome, k) ? w[k] + (PRESSED.includes(k) ? 0 : 0.04) : 0; // ルール版14：板と光る器官は 暑さ・暗さが ある時だけ
   return w;
 }
 const pickW = (r, w) => { let x = r.next() * Object.values(w).reduce((a, v) => a + v, 0); for (const k of Object.keys(w)) { x -= w[k]; if (x <= 0 && w[k] > 0) return k; } return Object.keys(w).find((k) => w[k] > 0) || null; };

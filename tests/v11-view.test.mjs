@@ -16,7 +16,7 @@ import { landModel } from '../src/view/land/model.js';
 
 const born = (seed, choice = 'rock') => { const s = createUniverse(seed); for (let i = 0; i < 300; i++) act(s, 'gather'); step(s); act(s, 'form', choice); step(s); return s; };
 const stars = ['v11v-a', 'v11v-b'].map((seed, i) => { const s = born(seed, i ? 'ice' : 'rock'); for (let j = 0; j < 250; j++) step(s, 12); return s; });
-const KEY = { big: '大きく', slim: 'ほっそり', frill: 'えり', pale: 'しろっぽく', bright: 'あざやか', camo: 'まぎれ', shell: '殻', spikes: 'とげ', horns: '角', eyes: '目', fins: 'ヒレ', legs: 'あし', neck: 'くびが', beak: 'くちばし' };
+const KEY = { big: '大きく', slim: 'ほっそり', frill: 'えり', pale: 'しろっぽく', bright: 'あざやか', camo: 'まぎれ', shell: '殻', spikes: 'とげ', horns: '角', eyes: '目', fins: 'ヒレ', legs: 'あし', neck: 'くびが', beak: 'くちばし', plates: 'いた', lamp: 'ひか' };
 const rgbOf = (c) => (Array.isArray(c) ? c : [c.r, c.g, c.b]);
 const hsl = ([r, g, b]) => { r /= 255; g /= 255; b /= 255; const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn; return { s: d ? d / (1 - Math.abs(2 * l - 1)) : 0, l }; };
 function stats(img) { // 色のあるドットの数・明るさとあざやかさの平均・はば と 高さ

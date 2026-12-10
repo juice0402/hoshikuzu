@@ -319,14 +319,14 @@ function castShadow(b, vm, img, x, y, L, flip, flat, fade = 1) {
 }
 // 絵を置く（左上 x, y・画面の座標）。rim：日の向きのふちを光らせる。waterY より下は水につかる
 // 色のあるドットだけを回る。ふちの色・水の色は配列を作らずにその場で（12/9：絵は同じ）
-function blit(b, img, pal, x, y, flip, L, rim, waterY = Infinity, wcol = null, fade = 1, wk = 0.85) {
+function blit(b, img, pal, x, y, flip, L, rim, waterY = Infinity, wcol = null, fade = 1, wk = 0.85, cutY = Infinity) { // cutY：その行より下は描かない（ルール版14 もぐる子）
   const n = img.pixels.length, d = b.d, W = b.W, H = b.H, side = L.dir > 0.15 ? 1 : L.dir < -0.15 ? -1 : 0, rk = rim ? (0.35 + L.twi * 0.9) * Math.abs(L.dir) : 0;
   const q = opsOf(img), qc = q.c, qr = q.r, qv = q.v, qe = q.e;
   // 日の向きのとなり：左右反転しない時は side の向き、反転する時は絵の上で反対の向き（もとの nx の計算と同じ）
   const eb = !(rk && side) ? 0 : flip ? (side > 0 ? 1 : 2) : side > 0 ? 2 : 1, r0 = L.key[0] * 90 * rk, r1 = L.key[1] * 90 * rk, r2 = L.key[2] * 90 * rk;
   for (let j = 0; j < q.k; j++) {
     const Y = y + qr[j];
-    if (Y < 0 || Y >= H) continue;
+    if (Y < 0 || Y >= H || Y > cutY) continue;
     const c = pal[qv[j]];
     if (!c) continue;
     const X = x + (flip ? n - 1 - qc[j] : qc[j]);
@@ -459,7 +459,7 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
     const pal = litPalette(s.img.palette, L, hz(s.z), glowRoles, s.ruin), x = cam.x(s.gx, s.z);
     if (s.kind === 'bd' && !s.ruin && ENERGY_COL[s.energy] && glowRoles.includes(B_ROLE.WIN)) pal[B_ROLE.WIN] = ENERGY_COL[s.energy]; // 夜の窓の明かりは、エネルギーの道の色
     if (!s.fly && !s.swim) castShadow(b, vm, s.img, x, s.top + (s.lift || 0), L, s.flip, !!s.lift, s.fade ?? 1);
-    blit(b, s.img, pal, x, s.top, s.flip, L, !s.ruin, s.wy, wcol, s.fade ?? 1, s.wk);
+    blit(b, s.img, pal, x, s.top, s.flip, L, !s.ruin, s.wy, wcol, s.fade ?? 1, s.wk, s.cut ?? Infinity);
     if (s.fx) townFx(b, s, x, t, L, info); // 胞子・泡（town.js）
     if (s.scaf != null) drawScaffold(b, s, x, L); // 新しい発明の足場（events.js）
     if (s.kind === 'bd' && !s.ruin) {

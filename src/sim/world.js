@@ -354,7 +354,8 @@ function plantEvolve(s, g, press, d, gens) {
 function fitPre(g, t, d, p, regs, F) {
   for (let ri = 0; ri < regs.length; ri++) {
     const reg = regs[ri];
-    F.temp[ri] = clamp(1 - Math.abs(reg.temperature - g.tempCenter) / (g.tempWidth * (1 + 0.6 * g.brainPotential * (0.5 + g.cooperation)) * (0.85 + 0.3 * t.size)), 0, 1); // 知恵と協力・大きな体で暑さ寒さをしのぐ
+    const ins = reg.temperature < g.tempCenter ? 1 + 0.5 * (t.fur || 0) + 0.2 * (t.burrow || 0) : 1 + 0.35 * (t.plate || 0) + 0.2 * (t.burrow || 0); // ルール版14：毛は寒さ・背中の板は暑さ・土の中は どちらも（ない子は 1）
+    F.temp[ri] = clamp(1 - Math.abs(reg.temperature - g.tempCenter) / (g.tempWidth * (1 + 0.6 * g.brainPotential * (0.5 + g.cooperation)) * (0.85 + 0.3 * t.size) * ins), 0, 1); // 知恵と協力・大きな体で暑さ寒さをしのぐ
     F.hab[ri] = habitatFit(t, reg, g, p); // 12/9：物を作らずに同じ式で（同じ値）
     F.reach[ri] = plantReach(t, reg);
     F.sun[ri] = t.photo * clamp(d.light * 1.2 * regionLight(p, reg), 0, 1);
