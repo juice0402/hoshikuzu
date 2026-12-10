@@ -6,15 +6,39 @@
 //   ・年表：投影機をタップすると、星の歩みを古い順に（小さな絵＋短い文・「むかし」「すこしまえ」「さいきん」）
 //   ・星の危機（12/9 夜・ルール版9 の2回め）：予兆（種類ごと）・山場・防いだ・くだける前「ここを はなれるよ」・宇宙で「また 星を つくろう」
 //     生まれかわった星に降りたら、前の星の子のもどり（wild・vault）・前の星の遺跡から よみがえった発明。危機の話は つながりの間かくとは別（同じ話は1回）
+//   ・12/10 ルール版14 のあと：どの話も 3〜6通り（talk-lines.js）。新しい体が窓に来た時（体型ごと1回）・ときどき窓のつぶやき（3分以上だまっていた時・2分半に1回まで）
 //   漢字はフォントにある物だけ（TALK_KANJI＝tools/font_subset.py の TALK・ほかは KANJI・SHARE・INFO）
 import { eventIcon } from './ui.js';
-import { causeOf, eraOf } from './land/life.js';
+import { causeOf, eraOf, nocturnal } from './land/life.js';
 import { ACT_COL } from './land/touch.js';
 import { INFO_KANJI } from './creature-info.js';
+import { WELCOME, CONNECT, ERA, CRISIS_SAY, CRISIS_PEAK, CRISIS_AVERT, CRISIS_LEAVE, RETURN_VAULT, RETURN_WILD, REDISCOVER, DUST_SAY, WISE_SAY,
+  ADAPT_SAY, BEHAVE_SAY, PLANT_SAY, RESTYLE_SAY, TOWN_SAY, ARRIVE_SAY, INHERIT_SAY, PLAN_LIKE, NEWBODY_SAY, MURMUR } from './talk-lines.js';
+export { CRISIS_SAY, DUST_SAY, WISE_SAY, ADAPT_SAY, BEHAVE_SAY, PLANT_SAY, RESTYLE_SAY, TOWN_SAY, MURMUR };
 
 export const TALK_KANJI = '時季節新育繁探求子';
 export const ACTN = { nurture: '育む', spread: '広げる', wisdom: '知恵', prosper: '繁栄', explore: '探求', warm: '温める', cool: '冷やす', rain: '雨', mutate: 'ゆらぎ' };
 export const TALK_GAP = 90e3, SAME_GAP = 300e3, ERA_GAP = 20e3, ERA_SETTLE = 3000, TALK_MS = 7000, CHANGE_GAP = 150e3, CHANGE_KEEP = 90e3; // 見える変化の話は2分半に1回まで・言えなかった話は1分半まで待つ // つながりは90秒に1回まで・同じ話は5分あける・時代は3秒おちついてから
+export const MURMUR_QUIET = 180e3, MURMUR_JITTER = 120e3, MURMUR_RECENT = 600e3; // 窓のつぶやき：3〜5分だまっていた時だけ（2分半に1回より少ない）・同じつぶやきは10分あける
+// 言い方のえらび方：pick(list) → list の1つ。はじめの1つ（first）が これまでのことば（テストと関数の既定）。
+//   makeAssistant に rand を わたすと、ことばごとに袋から引く（ぜんぶ出るまで同じ言い方は出ない・前の袋の最後と次の袋のはじめも ちがう）
+export const first = (list) => list[0];
+export function makeBag(rand) {
+  if (!rand) return first;
+  const bags = new Map(), last = new Map();
+  return (list) => {
+    if (!Array.isArray(list) || list.length < 2) return Array.isArray(list) ? list[0] : list;
+    let bag = bags.get(list);
+    if (!bag || !bag.length) {
+      bag = list.map((_, i) => i);
+      for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; }
+      if (bag[bag.length - 1] === last.get(list)) [bag[0], bag[bag.length - 1]] = [bag[bag.length - 1], bag[0]]; // 袋の さかいめで 同じ言い方が つづかない
+      bags.set(list, bag);
+    }
+    const i = bag.pop(); last.set(list, i); return list[i];
+  };
+}
+export const fill = (s, o = {}) => s.replace(/\{(n|nm|like)\}/g, (_, k) => o[k] ?? '');
 
 // 新しいできごとの見分け（12/9 夕）：しくみの history は 80 件をこえると古い物から消えて、長さが変わらない（町のある星はいつも 80）。
 //   長さではなく「最後に見たできごと」（時刻・種類・相手）を覚えて、そのあとの物を新しいとする（見つからない時は時刻で）
@@ -32,105 +56,139 @@ export function snapOf(v) {
   return { tick: v.tick, lin: (v.lineages || []).length, civ: (v.civs || []).filter((c) => c.state === 'alive').length, ext: v.extinctCount || 0, tech: Math.max(0, ...(v.civs || []).map((c) => c.techLevel || 0)), hist: H.length,
     cycle: v.cycle || 0, crisis: v.crisis?.kind || null, stage: v.crisis?.stage || null, avert: n('avert'), back: n('return'), mk: histMark(H) };
 }
-// おかえり（1〜3行）
-export function welcomeLines(a, b, awayMs, yearMs = 20 * 60e3) {
-  const out = [];
-  if ((b.cycle || 0) > (a.cycle || 0)) { out.push(b.planet ? '星が くだけて、あたらしい 星に なったよ' : '星が くだけて、星屑に もどったよ'); if ((b.back || 0) > (a.back || 0)) out.push('前の星の 子も 生きのびてたよ'); return out.slice(0, 3); }
-  if ((b.avert || 0) > (a.avert || 0)) out.push('あぶない ときを、町の 知恵で のりこえたよ');
+// おかえり（1〜3行）。pick：言い方のえらび方（既定は はじめの1つ）
+export function welcomeLines(a, b, awayMs, yearMs = 20 * 60e3, pick = first) {
+  const out = [], W = WELCOME;
+  if ((b.cycle || 0) > (a.cycle || 0)) { out.push(pick(b.planet ? W.rebornPlanet : W.rebornDust)); if ((b.back || 0) > (a.back || 0)) out.push(pick(W.back)); return out.slice(0, 3); }
+  if ((b.avert || 0) > (a.avert || 0)) out.push(pick(W.avert));
   else if (b.crisis && b.stage === 'peak' && (a.stage !== 'peak' || a.crisis !== b.crisis)) { // 12/10：留守のあいだに山場になった
-    if (a.crisis !== b.crisis && CRISIS_SAY[b.crisis]) out.push(CRISIS_SAY[b.crisis][0]);
-    out.push('いよいよ せまってきたよ');
+    if (a.crisis !== b.crisis && CRISIS_SAY[b.crisis]) out.push(pick(CRISIS_SAY[b.crisis])[0]);
+    out.push(pick(W.peak));
   }
-  else if (b.crisis && !a.crisis && CRISIS_SAY[b.crisis]) out.push(CRISIS_SAY[b.crisis][0]);
-  if (a.lin === 0 && b.lin > 0) out.push('はじめての 命が うまれたよ');
-  else if (b.lin > a.lin) out.push('あたらしい 命が ふえたよ');
-  if (a.civ === 0 && b.civ > 0) out.push('町が できたよ');
-  else if (b.civ > a.civ) out.push('町が ふえたよ');
-  else if (b.tech > a.tech) out.push('町が あたらしい ものを 作ったよ');
-  if (b.ext > a.ext) out.push('いなくなった 命も いるよ');
-  if (b.civ < a.civ) out.push('町が ひとつ しずかに なったよ');
-  if (awayMs >= yearMs * 0.9) out.push('季節が ひとめぐり したよ');
-  else if (awayMs >= yearMs * 0.3) out.push('季節が すこし うつったよ');
-  if (!out.length) out.push('しずかな じかんだったよ');
+  else if (b.crisis && !a.crisis && CRISIS_SAY[b.crisis]) out.push(pick(CRISIS_SAY[b.crisis])[0]);
+  if (a.lin === 0 && b.lin > 0) out.push(pick(W.firstLife));
+  else if (b.lin > a.lin) out.push(pick(W.moreLife));
+  if (a.civ === 0 && b.civ > 0) out.push(pick(W.firstTown));
+  else if (b.civ > a.civ) out.push(pick(W.moreTown));
+  else if (b.tech > a.tech) out.push(pick(W.tech));
+  if (b.ext > a.ext) out.push(pick(W.ext));
+  if (b.civ < a.civ) out.push(pick(W.townQuiet));
+  if (awayMs >= yearMs * 0.9) out.push(pick(W.yearRound));
+  else if (awayMs >= yearMs * 0.3) out.push(pick(W.seasonShift));
+  if (!out.length) out.push(pick(W.quiet));
   return out.slice(0, 3);
 }
 // つながり（きっかけのあるできごと → 1行）
-export function connectLine(ev) {
+//   12/10 しょーくん：効き目は1分くらいで出るので「あの時の」（ずっと前のよう）ではなく「〇〇の ききめが でてきて」（かぎかっこは なし）
+const CONNECT_OF = { speciation: 'speciation', life: 'life', revival: 'life', civ: 'civ', tech: 'tech', float: 'float', extinct: 'extinct', climate: 'climate', oxygen: 'oxygen' };
+export function connectLine(ev, pick = first) {
   const c = causeOf(ev), n = c && ACTN[c.act];
   if (!n) return null;
-  switch (ev.type) {
-    // 12/10 しょーくん：効き目は1分くらいで出るので「あの時の」（ずっと前のよう）ではなく「〇〇の ききめが でてきて」（かぎかっこは なし）
-    case 'speciation': return `${n}の ききめが でてきて、あたらしい 命が うまれたよ`;
-    case 'life': case 'revival': return `${n}の ききめが でてきて、命が うまれたよ`;
-    case 'civ': return `${n}の ききめが でてきて、町が できたよ`;
-    case 'tech': return `${n}の ききめが でてきて、町が 新しい ものを 作ったよ`;
-    case 'float': return `${n}の ききめが でてきて、町が 空に うかんだよ`;
-    case 'extinct': return `${n}の あとで、いなくなった 命も いるよ`;
-    case 'climate': return `${n}の ききめが でてきて、星の 気温が かわってきたよ`;
-    case 'oxygen': return `${n}の ききめが でてきて、空気に 酸素が ふえてきたよ`;
-    default: return `${n}の ききめが でてきたよ`;
-  }
+  return fill(pick(CONNECT[CONNECT_OF[ev.type] || 'other']), { n });
 }
-// 星の危機（予兆は種類ごと）・山場・防いだ・くだける・もどり・遺跡の発明
-export const CRISIS_SAY = {
-  sun: ['空の 色が おかしいね', 'たいようが まぶしすぎるよ'], asteroid: ['空に ちかづいてくる 星が あるよ'], core: ['星の なかの 力が よわってるみたい', 'オーロラが 消えたね'],
-  hot: ['星が どんどん 暑く なってるね'], ice: ['星が どんどん 寒く なってるね'],
-};
-export function crisisLines(ev) {
-  const g = ev.tags || {};
+// 星の危機（予兆は種類ごと）・山場・防いだ・くだける・もどり・遺跡の発明（どれも1〜2行）
+export function crisisLines(ev, pick = first) {
+  const g = ev.tags || {}, one = (L) => [...pick(L)];
   switch (ev.type) {
-    case 'crisis': return g.stage === 'peak' ? ['いよいよ せまってきたよ', '町の 知恵で ふせげるかも'] : CRISIS_SAY[g.kind] || null;
-    case 'avert': return ['ふせげたよ', '空が はれてきたね'];
-    case 'collapse': return ['ここを はなれるよ'];
-    case 'return': return [g.how === 'vault' ? 'あずかってた 前の星の 子が かえったよ' : '前の星の 子が 生きのびてたよ'];
-    case 'rediscover': return g.old != null ? ['前の星の 遺跡から むかしの 知恵が よみがえったよ'] : null;
+    case 'crisis': return g.stage === 'peak' ? one(CRISIS_PEAK) : CRISIS_SAY[g.kind] ? one(CRISIS_SAY[g.kind]) : null;
+    case 'avert': return one(CRISIS_AVERT);
+    case 'collapse': return one(CRISIS_LEAVE);
+    case 'return': return one(g.how === 'vault' ? RETURN_VAULT : RETURN_WILD);
+    case 'rediscover': return g.old != null ? one(REDISCOVER) : null;
     default: return null;
   }
 }
-export const DUST_SAY = ['また 星を つくろう'];
 export const PLAN_TL = { serpent: 'ヘビのような 命が わかれた', avian: 'とりのような 命が わかれた', fish: 'さかなのような 命が わかれた', // ルール版13（年表）
   insect: 'むしのような 命が わかれた', theropod: 'きょうりゅうのような 命が わかれた', hopper: 'ぴょんと はねる 命が わかれた', digger: 'つちに もぐる 命が わかれた', bat: 'こうもりのような 命が わかれた', fluff: 'けだまのような 命が わかれた' }; // ルール版14
-export const WISE_SAY = 'かしこそうな 命が でてきたね'; // ルール版12：町の前の 文明（知恵）が出た時
+export const NEW_PLANS = new Set(Object.keys(PLAN_TL)); // 進化でだけ出る体型（はじめの星の6つの体型のほか）
 // ルール版11（12/10）：窓で見える変化のことば（しくみの できごとの tags.watch＝窓に出ている系統・町・草木の物だけ）
 //   ことばと窓の絵が合っているか：tests/v11-view.test.mjs（見た目の変わり方ごとに、絵のどこが変わったかを数えて確かめる）
-export const ADAPT_SAY = {
-  big: 'からだが 大きく なってきたね', slim: 'からだが ほっそり してきたね', frill: 'くびの まわりに えりが できてきたね',
-  pale: '色が しろっぽく なってきたね', bright: '色が あざやかに なってきたね', camo: '色が まわりに まぎれてきたね',
-  shell: 'せなかに 殻が できてきたね', spikes: 'とげが ふえてきたね', horns: '角が のびてきたね',
-  eyes: '目が 大きく なってきたね', fins: 'ヒレが のびてきたね', legs: 'あしが ながく なってきたね',
-  neck: 'くびが ながく なってきたね', beak: 'くちばしが できてきたね', // ルール版13
-  plates: 'せなかに いたが ならんできたね', lamp: 'からだが ひかるように なってきたね', // ルール版14
-};
-export const BEHAVE_SAY = { sleep: 'が ふゆごもりを おぼえたみたい', migrate: 'が 季節で わたるように なったみたい', herd: 'が 群れで くらすように なったね', pair: 'が つがいで くらすように なったね', colony: 'が すを つくって くらしはじめたね', solo: 'が ひとりで くらすように なったね' };
-export const PLANT_SAY = { thorn: '草に とげが ふえてきたね', toxin: '草の 色が かわってきたね。毒かも', tall: 'きが たかく のびてきたね' };
-export const RESTYLE_SAY = { hot: '町が 暑さに あわせた いえに たてかえたよ', cold: '町が 寒さに あわせた いえに たてかえたよ', wet: '町が 雨に あわせた いえに たてかえたよ', dry: '町が かわきに あわせた いえに たてかえたよ', mild: '町の いえが おだやかな つくりに もどったよ' };
-export const TOWN_SAY = { dig: '町が 地下に もぐったよ', dormant: '町が ちいさく なって、しずかに くらしてるよ', revive: '町が また にぎやかに なってきたよ', move: '町が となりへ うつったよ', ruin: '町が 遺跡に なったよ', invent: '町に あたらしい ものが できたよ' };
-export function changeLine(ev, v) {
+export function changeLine(ev, v, pick = first) {
   const g = ev.tags || {}, nm = (v?.lineages || []).find((l) => l.id === (ev.type === 'inherit' ? g.to : ev.target))?.name;
   switch (ev.type) {
-    case 'adapt': return ADAPT_SAY[g.kind] ? (nm ? `${nm}の ${ADAPT_SAY[g.kind]}` : `あの子たちの ${ADAPT_SAY[g.kind]}`) : null;
-    case 'arrive': return nm ? `${nm}が となりから やってきたよ` : 'となりから あたらしい 子が やってきたよ';
-    case 'behave': return BEHAVE_SAY[g.how] ? `${nm || 'あの子たち'}${BEHAVE_SAY[g.how]}` : null;
-    case 'plantGrow': return PLANT_SAY[g.kind] || null;
-    case 'restyle': return RESTYLE_SAY[g.to] || null;
-    case 'inherit': return nm ? `${nm}が 町を うけついだよ` : '町を あたらしい 子たちが うけついだよ';
-    case 'migrate': return g.fate === 'move' ? TOWN_SAY.move : null;
-    case 'dig': case 'dormant': case 'revive': case 'ruin': case 'invent': return TOWN_SAY[ev.type];
+    case 'adapt': return ADAPT_SAY[g.kind] ? `${nm || 'あの子たち'}の ${pick(ADAPT_SAY[g.kind])}` : null;
+    case 'arrive': return nm ? fill(pick(ARRIVE_SAY.named), { nm }) : pick(ARRIVE_SAY.none);
+    case 'behave': return BEHAVE_SAY[g.how] ? `${nm || 'あの子たち'}${pick(BEHAVE_SAY[g.how])}` : null;
+    case 'plantGrow': return PLANT_SAY[g.kind] ? pick(PLANT_SAY[g.kind]) : null;
+    case 'restyle': return RESTYLE_SAY[g.to] ? pick(RESTYLE_SAY[g.to]) : null;
+    case 'inherit': return nm ? fill(pick(INHERIT_SAY.named), { nm }) : pick(INHERIT_SAY.none);
+    case 'migrate': return g.fate === 'move' ? pick(TOWN_SAY.move) : null;
+    case 'dig': case 'dormant': case 'revive': case 'ruin': case 'invent': return pick(TOWN_SAY[ev.type]);
     default: return null;
   }
 }
+// 新しい体（ルール版13・14）が はじめて窓に来た時：名前と体型の たとえ
+export function newBodyLine(l, pick = first) {
+  const plan = l?.dna?.bodyPlan, nm = l?.name;
+  if (!nm || !NEW_PLANS.has(plan)) return null;
+  if (plan === 'hopper' || plan === 'digger') return fill(pick(NEWBODY_SAY[plan]), { nm });
+  return fill(pick(NEWBODY_SAY.like), { nm, like: PLAN_LIKE[plan] });
+}
 // 時代のかわり目
-export function eraLine(prev, next) {
+export function eraLine(prev, next, pick = first) {
   if (prev === next || !prev) return null;
-  if (next === 'life') return prev === 'planet' ? '命が うまれたよ' : '町が しずかに なったよ';
-  if (next === 'civ') return '町が できたよ';
-  return '命が いなくなったよ';
+  if (next === 'life') return pick(prev === 'planet' ? ERA.life : ERA.quietTown);
+  if (next === 'civ') return pick(ERA.civ);
+  return pick(ERA.noLife);
+}
+
+// ---- 窓のつぶやき（12/10）：いま窓に見えている物だけ。ほかに話す事がない時に ときどき ----
+// 窓の様子のまとめ（main.js が 毎こまの info〈scene.js の drawWindow〉と 窓に描いた生き物〈things.js の castNow〉から作る）
+export function windowLook(info, cast = []) {
+  if (!info || info.boot) return null;
+  const se = info.season || {}, wx = info.wx || {}, L = info.L || {};
+  return {
+    night: L.night ?? 0, under: !!info.under, day: se.day ?? 0.5, aurora: info.aurora || 0, moon: (info.moons || []).length > 0,
+    rain: wx.rain || 0, snow: wx.snow || 0, fog: wx.fog || 0, heat: wx.heat || 0,
+    spring: se.spring || 0, summer: se.summer || 0, autumn: se.autumn || 0, winter: se.winter || 0, a: se.a || 0, harshYear: !!se.harshYear,
+    snowLand: se.snow || 0, ice: se.ice || 0, wet: se.wet || 0, flowers: se.flowers || 0, falling: se.falling || 0, kid: se.kid ?? null, cast: [...cast],
+  };
+}
+// いま つぶやける話の一覧 { key（同じ話を あける）, list（言い方）, nm?, w（えらばれやすさ）}
+export function murmurTopics(lk, v) {
+  const out = [], add = (topic, w = 1, l = null) => out.push({ key: l ? `${topic}:${l.id}` : topic, list: MURMUR[topic], nm: l?.name || null, w });
+  const P = v?.planet;
+  if (!lk || !P || P.forming != null || P.shatter || v.crisis || v.wreck) return out; // 生まれかけ・危機・くだける間は つぶやかない
+  const night = lk.night > 0.6, lin = v.lineages || [], alive = (v.civs || []).filter((c) => c.state === 'alive');
+  if (!lin.length) add('empty');
+  if (lk.under) add('sea', 1.2);
+  else {
+    if (night) { if (lk.aurora > 0.2) add('aurora', 2); else if (lk.moon) add('moon'); add('night', 0.8); }
+    if (lk.day < 0.06 && night) add('polarNight', 1.5); else if (lk.day > 0.94) add('whiteNight', 1.5);
+    if (lk.rain > 0.4) add('rain', 2); else if (lk.snow > 0.4) add('snowing', 2); else if (lk.fog > 0.5) add('fog', 1.5); else if (lk.heat > 0.5 && !night) add('heat');
+    const S = [['spring', lk.spring], ['summer', lk.summer], ['autumn', lk.autumn], ['winter', lk.winter]].sort((x, y) => y[1] - x[1])[0];
+    if (lk.a > 0.25 && S[1] > 0.2) {
+      if (S[0] === 'spring' && lk.flowers > 0.3) add('spring', 1.5);
+      else if (S[0] === 'summer' && !night) add('summer');
+      else if (S[0] === 'autumn' && lk.falling > 0.25) add('autumn', 1.5);
+      else if (S[0] === 'winter' && lk.snowLand > 0.3) add('winterSnow', 1.5);
+    }
+    if (lk.ice > 0.3) add('ice');
+    if (lk.wet > 0.5) add('wetSeason'); else if (lk.wet < -0.5) add('drySeason');
+    if (lk.a < 0.08 && !lk.harshYear && Math.abs(lk.wet) < 0.1 && lin.length) add('calm', 0.5);
+  }
+  if (lk.kid != null && lk.kid < 0.6 && lk.cast.length) add('kids');
+  if (alive.some((c) => c.dormant == null)) add(night ? 'townNight' : 'town', 1.2); else if (alive.length) add('village');
+  if ((v.civs || []).some((c) => c.state === 'ruin')) add('ruin', 0.5);
+  for (const id of lk.cast.slice(0, 3)) { // 窓の子（名前つき）
+    const l = lin.find((x) => x.id === id); if (!l?.name) continue;
+    const plan = l.dna?.bodyPlan, t = l.traits || {};
+    if (night && (t.lamp ?? 0) >= 0.3) add('glow', 1.5, l);
+    else if (night && nocturnal(l)) add('nightOwl', 1.2, l);
+    if (plan === 'avian' || plan === 'insect' || (plan === 'bat' && night)) add('flyer', 1.2, l);
+    else if (plan === 'fish' || (t.aquatic ?? 0) > 0.55) add('swimmer', 1.2, l);
+    else if (plan === 'hopper' || plan === 'fluff') add(plan, 1.2, l);
+    if (t.social === 'herd' || t.social === 'colony') add('herd', 0.8, l);
+    add('critter', 1, l);
+  }
+  return out;
 }
 
 // 年表：星の歩みを古い順に（同じ種類がつづく時は1行に・数字なし）
 const TL = {
   planet: () => '星が うまれた', life: (g) => (g.deep ? '深い海の そこで はじめての 命' : '海で はじめての 命'), revival: () => 'ふたたび 命が うまれた',
-  speciation: (g) => PLAN_TL[g?.plan] || 'あたらしい 命が わかれた', // ルール版13：新しい体型が分かれた時は その形で extinct: () => 'いなくなった 命が いた', climate: (g) => (g.dir > 0 ? '星が あたたかく なった' : '星が ひえて いった'),
+  speciation: (g) => PLAN_TL[g?.plan] || 'あたらしい 命が わかれた', // ルール版13：新しい体型が分かれた時は その形で
+  extinct: () => 'いなくなった 命が いた', climate: (g) => (g.dir > 0 ? '星が あたたかく なった' : '星が ひえて いった'), // 12/10：ルール版13 で上の行のコメントに入って消えていた
   civ: () => '町が できた', tech: () => '町が あたらしい ものを 作った', float: () => '町が 空に うかんだ', ruin: () => '町が 遺跡に なった',
   oxygen: () => '空気に 酸素が ふえた', comet: () => '彗星の 水が ふりそそいだ', impact: (g) => (g.natural ? '星の かけらが ぶつかった' : '大きな 星が ぶつかり 月が うまれた'),
   tilt: () => '星が かたむいた', volcano: () => '火山が 火を ふいた', war: () => '町と 町が あらそった', contact: () => '町と 町が であった', rebirth: () => '星が うまれかわった',
@@ -189,59 +247,84 @@ export const fontOK = (s) => { for (const ch of s) if (!KANA_OK.test(ch) && !FON
 
 // 話す役（main.js から毎こま tick）：holo は holo.js の makeHolo（talk・timeline・busy）
 //   inWindow：部屋から窓を見ているか（宇宙では「ここを はなれるよ」「また 星を つくろう」だけ・もどりの話は降りてから）
-const HELLO_WAIT = 60e3;
-export function makeAssistant(holo, clock = () => performance.now()) {
+//   opts.rand：言い方をえらぶ乱数（なければ いつも はじめの言い方・テスト用）・opts.look：窓の様子（windowLook）を返す関数（なければ つぶやかない・新しい体も言わない）
+const HELLO_WAIT = 60e3, BODY_CHECK = 1000;
+export function makeAssistant(holo, clock = () => performance.now(), opts = {}) {
+  const rand = opts.rand || null, look = opts.look || null, pick = makeBag(rand);
   let seenEv = null; // 歴史に残らない 小さなできごと（枝分かれなど・v.events）の最後に見た物（12/9 夜：ゆらぎ の つながりが言えなかった）
   let era = null, seen = null, lastTalk = -1e12, lastEra = -1e12, cycle = null, wreck = null, later = [], hello = null; // seen：最後に見たできごと（histMark）・hello：生き物を見ている間に待たせた おかえり
   let toldEra = null, eraAt = -1e12, lastChange = -1e12, pendingChange = null; // 見える変化の話（12/10） // 12/10：最後に話した時代（20秒以内の2回めは すてずに待って、そのとき まだ変わっていたら言う）
-  const said = new Map();
+  let calmFrom = -1e12, murmurWait = MURMUR_QUIET, lastBody = -1e12; // 窓のつぶやき：だまりはじめ（開いた時から数える）・次のつぶやきまでの間・新しい体を見た時刻
+  const said = new Map(), plans = new Set(), mumbled = new Map(); // plans：この回に もう言った（か 前からいた）体型・mumbled：つぶやいた話の時刻
   const say = (title, lines, now) => { if (holo.busy) return false; holo.talk(title, lines, TALK_MS); lastTalk = now; return true; };
+  const knowPlans = (v, cy) => { for (const l of v.lineages || []) if (NEW_PLANS.has(l.dna?.bodyPlan)) plans.add(`${cy}:${l.dna.bodyPlan}`); };
   return {
     tick(v, quiet = false, inWindow = true) {
       const now = clock(), e = eraOf(v), H = v.history || [], cy = v.cycle || 0, wr = !!v.wreck;
       const E = v.events || [];
-      if (!seen || quiet) { if (v.wise) said.set(`wise:${cy}`, now); seen = histMark(H); seenEv = histMark(E); era = toldEra = e; cycle = cy; wreck = wr; later = []; return; } // 開いた時・早回しの間は話さない（あとで おかえり）
+      if (!seen || quiet) { if (v.wise) said.set(`wise:${cy}`, now); seen = histMark(H); seenEv = histMark(E); era = toldEra = e; cycle = cy; wreck = wr; later = []; calmFrom = now; knowPlans(v, cy); return; } // 開いた時・早回しの間は話さない（あとで おかえり）
       if (cy !== cycle || v.planet?.shatter || wr || !inWindow) era = toldEra = e; // くだける・生まれかわり・宇宙にいる間は、時代のかわり目は言わない（12/10：宇宙で「命が うまれたよ」と言っていた）
-      if (wr && !wreck && say('', DUST_SAY, now)) lastTalk = now; // 星屑にもどった
+      if (wr && !wreck && say('', pick(DUST_SAY), now)) lastTalk = now; // 星屑にもどった
       cycle = cy; wreck = wr;
       if (hello && now - hello.at > HELLO_WAIT) hello = null; // 長く待ったら言わない
       if (hello && inWindow && !holo.busy) { holo.talk('おかえり', hello.lines, TALK_MS + 2000); hello = null; lastTalk = now; return; }
       if (inWindow && later.length && !holo.busy && now - lastTalk > TALK_MS + 800) { say('', later.shift(), now); return; } // 待っていた話（前の話が消えてから）
       if (e !== era) { era = e; eraAt = now; }
       if (toldEra !== era && now - lastEra > ERA_GAP && now - eraAt > ERA_SETTLE) { // 変わったまま少し落ちついたら言う・前の話から20秒あける（行ってもどった時は言わない）
-        const line = eraLine(toldEra, era);
+        const line = eraLine(toldEra, era, pick);
         if (!line) toldEra = era; else if (now - lastTalk > 2500 && say('', [line], now)) { lastEra = now; toldEra = era; }
       }
       // ルール版12：町の前に かしこい命が出た（下の壁に 文明＝知恵 が出る時）。1つの星の回に1回・時代のことばと20秒あける
-      if (v.wise && e === 'life' && inWindow && !said.has(`wise:${cy}`) && now - lastEra > ERA_GAP && now - lastTalk > 2500 && say('', [WISE_SAY], now)) { said.set(`wise:${cy}`, now); lastEra = now; }
+      if (v.wise && e === 'life' && inWindow && !said.has(`wise:${cy}`) && now - lastEra > ERA_GAP && now - lastTalk > 2500 && say('', [pick(WISE_SAY)], now)) { said.set(`wise:${cy}`, now); lastEra = now; }
       const fresh = freshSince(H, seen); seen = histMark(H);
       const freshE = freshSince(E, seenEv); seenEv = histMark(E);
       const small = freshE.filter((ev) => !ev.major && ev.cause); // 押した操作がきっかけの 小さなできごと（つながりの話だけに使う）
-      for (const ev of [...freshE].reverse()) { if (!ev.tags?.watch || !inWindow) continue; const line = changeLine(ev, v); if (line) { pendingChange = { line, at: now, cause: !!ev.cause, type: ev.type }; break; } } // 窓で見える変化（新しい物を1つ）
+      for (const ev of [...freshE].reverse()) { if (!ev.tags?.watch || !inWindow) continue; const line = changeLine(ev, v, pick); if (line) { pendingChange = { line, at: now, cause: !!ev.cause, type: ev.type }; break; } } // 窓で見える変化（新しい物を1つ）
+      // 新しい体（ルール版13・14）が はじめて窓に来た：体型ごとに この回で1回（開いた時に もういた体型は言わない）。見える変化と同じ 2分半の間かく
+      if (look && inWindow && now - lastBody > BODY_CHECK) {
+        lastBody = now; const lk = look();
+        for (const id of lk?.cast || []) {
+          const l = (v.lineages || []).find((x) => x.id === id), k = `${cy}:${l?.dna?.bodyPlan}`;
+          if (!l || !NEW_PLANS.has(l.dna?.bodyPlan) || plans.has(k)) continue;
+          plans.add(k); const line = newBodyLine(l, pick); if (line) pendingChange = { line, at: now, cause: false, type: 'body' };
+          break;
+        }
+      }
       if (fresh.length || small.length) {
         let spoke = false;
         for (const ev of fresh) { // 危機の話は かならず（同じ話は1回・もどりと遺跡は窓で見ている時に）
-          const cl = crisisLines(ev); if (!cl) continue;
+          if (!crisisLines(ev)) continue;
           const key = `c:${ev.type}:${ev.tags?.kind}:${ev.tags?.stage}:${ev.t}`; if (said.has(key)) continue; said.set(key, now);
+          const cl = crisisLines(ev, pick);
           if ((ev.type === 'return' || ev.type === 'rediscover') && !inWindow) { if (later.length < 3) later.push(cl); continue; }
           if (!spoke && now - lastTalk > 2500 && say('', cl, now)) spoke = true; else if (later.length < 3) later.push(cl);
         }
         if (fresh.some((ev) => crisisLines(ev))) return;
         for (const ev of [...small, ...fresh].sort((x, y) => (y.t ?? 0) - (x.t ?? 0))) { // 新しい物から1つだけ（大きなできごとと小さなできごとをまぜて）
-          const line = connectLine(ev), key = `${causeOf(ev)?.act}:${ev.type}`;
-          if (!line || now - lastTalk < TALK_GAP || now - (said.get(key) ?? -1e12) < SAME_GAP) continue;
-          if (say('', [line], now)) { said.set(key, now); if (pendingChange?.cause) pendingChange = null; }
+          const key = `${causeOf(ev)?.act}:${ev.type}`;
+          if (!connectLine(ev) || now - lastTalk < TALK_GAP || now - (said.get(key) ?? -1e12) < SAME_GAP) continue;
+          if (say('', [connectLine(ev, pick)], now)) { said.set(key, now); if (pendingChange?.cause) pendingChange = null; }
           break;
         }
       }
       if (pendingChange && (now - pendingChange.at > CHANGE_KEEP || (pendingChange.type === 'ruin' && now - lastEra < 30e3))) pendingChange = null; // 遺跡は 時代のことば（町が しずかに なったよ）と重ねない
       if (pendingChange && inWindow && now - lastChange > CHANGE_GAP && now - lastTalk > TALK_MS + 1500 && say('', [pendingChange.line], now)) { lastChange = now; pendingChange = null; }
+      // 窓のつぶやき（12/10）：3〜5分だまっていた時だけ・いま窓に見える物から1つ（同じ話は10分あける・同じ子の話が つづかない）
+      if (look && inWindow && !holo.busy && !pendingChange && !later.length && now - Math.max(lastTalk, calmFrom) > murmurWait) {
+        const tops = murmurTopics(look(), v).filter((x) => x.list && now - (mumbled.get(x.key) ?? -1e12) > MURMUR_RECENT);
+        calmFrom = now; murmurWait = MURMUR_QUIET + (rand ? rand() * MURMUR_JITTER : 0); // 話す物がなくても 次は また3〜5分あとに見る
+        if (tops.length) {
+          let r = rand ? rand() * tops.reduce((a, x) => a + x.w, 0) : 0, top = tops[0];
+          for (const x of tops) { r -= x.w; if (r < 0) { top = x; break; } }
+          if (say('', [fill(pick(top.list), { nm: top.nm })], now)) mumbled.set(top.key, now);
+        }
+      }
     },
     welcome(a, b, awayMs) { // 生き物や年表を見ている時は、閉じてから（12/9 早回しの間にさわった生き物が おかえりで消えていた）
       // b は窓の view（main.js）→ 留守のまえと同じ形（snapOf）にしてくらべる（12/9 夕：view のままだと 命・町の数が読めず、危機の最中は止まっていた）
       const now = clock(), H = b.history || [], sb = { ...snapOf(b), planet: b.planet ?? null };
       if (a.mk) { const fr = freshSince(H, a.mk); sb.avert = (a.avert || 0) + fr.filter((ev) => ev.type === 'avert').length; sb.back = (a.back || 0) + fr.filter((ev) => ev.type === 'return').length; } // 80件で古い物が消えても数えられるように
-      const lines = welcomeLines(a, sb, awayMs); era = eraOf(b); seen = histMark(H); seenEv = histMark(b.events || []);
+      const lines = welcomeLines(a, sb, awayMs, undefined, pick); era = eraOf(b); seen = histMark(H); seenEv = histMark(b.events || []);
       if (holo.busy) { hello = { lines, at: now }; return; }
       holo.talk('おかえり', lines, TALK_MS + 2000); lastTalk = now;
     },

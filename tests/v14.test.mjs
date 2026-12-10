@@ -99,7 +99,7 @@ test('板と光る器官は 変異では生えない（暑さ・暗さに合っ�
 test('板と光る器官への変わり方：AIのことばとホログラムがあり、虫は おしりが光る', () => {
   for (const k of ['plates', 'lamp']) {
     assert.ok(ADAPT_KINDS.includes(k));
-    for (const s of [ADAPT_SAY[k], ADAPT_INFO[k]]) assert.ok(s && fontOK(s) && !/[0-9]/.test(s), s);
+    for (const s of [...ADAPT_SAY[k], ADAPT_INFO[k]]) assert.ok(s && fontOK(s) && !/[0-9]/.test(s), s);
   }
   const bug = adaptGenome(G(make('insect', 'ad')), 'lamp');
   assert.ok(bug.dna.parts.some((x) => x.t === 'lamp' && x.at === 'tail'));
