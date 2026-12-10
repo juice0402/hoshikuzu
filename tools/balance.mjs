@@ -36,7 +36,7 @@ function planShare(Ls) { // 数で重みをつけた体型の割合（いちば�
 function run(i) {
   const seed = `${TAG}-${i}`, { s, spices } = born(seed), pr = makeRng('bal-player', seed, PLAYER);
   const o = { seed, spices: spices.length, cooled: null, life: null, land: null, wise: null, civ: null, crisis: null, end: null, presses: 0 };
-  let next = EVERY, dom = 0, samples = 0; const seenPlans = new Set(), winPlans = new Set();
+  let next = EVERY, dom = 0, samples = 0, wSame = 0, wN = 0; const seenPlans = new Set(), winPlans = new Set();
   const t0 = performance.now();
   while (s.tick < TICKS) {
     if (PLAYER !== 'none' && s.planet && !isForming(s) && s.tick >= next) {
@@ -59,7 +59,9 @@ function run(i) {
       for (const L of A) seenPlans.add(L.genome.dna.bodyPlan);
       const sh = planShare(A); samples++; if (sh.share >= 0.7) dom++;
       const col = colonyOf(p), g = col && p.regions.find((x) => x.id === col.region);
-      if (g) for (const L of shownLineages(s, { id: g.id, kind: g.kind || (g.ocean ? 'sea' : 'land'), band: g.band || null })) winPlans.add(L.genome.dna.bodyPlan);
+      const shown = g ? shownLineages(s, { id: g.id, kind: g.kind || (g.ocean ? 'sea' : 'land'), band: g.band || null }) : [];
+      for (const L of shown) winPlans.add(L.genome.dna.bodyPlan);
+      if (shown.length >= 2) { wN++; if (new Set(shown.map((L) => L.genome.dna.bodyPlan)).size === 1) wSame++; } // 窓の多い2〜3つが みな同じ体型
     }
   }
   const v = view(s), A = alive(s), sh = planShare(A);
@@ -71,8 +73,10 @@ function run(i) {
   }
   Object.assign(o, {
     kind: v.planet?.seasonKind, under: !!v.planet?.under, alive: A.length, plans: sh.plans, top: sh.top, topShare: +sh.share.toFixed(2),
-    domFrac: samples ? +(dom / samples).toFixed(2) : 0, seenPlans: seenPlans.size, winPlans: winPlans.size,
+    domFrac: samples ? +(dom / samples).toFixed(2) : 0, winSame: wN ? +(wSame / wN).toFixed(2) : 0, seenPlans: seenPlans.size, winPlans: winPlans.size,
     civsAlive: s.civs.filter((c) => c.state === 'alive').length, civsEver: s.nextCiv - 1,
+    civLife: (() => { const e = s.civs.filter((c) => c.ended != null && c.born != null).map((c) => c.ended - c.born).sort((a, b) => a - b); return e.length ? e[(e.length - 1) >> 1] : null; })(), // 終わった町の長さ（tick・中央値）
+    villages: s.civs.filter((c) => c.state === 'alive' && c.dormant != null).length,
     strong: strong[1] > 20 ? +(strong[0] / strong[1]).toFixed(2) : null, eq: eq[1] > 20 ? +(eq[0] / eq[1]).toFixed(2) : null,
     saveKB: Math.round(JSON.stringify(s).length / 1024), sec: +((performance.now() - t0) / 1000).toFixed(1),
   });
@@ -89,7 +93,7 @@ const med = (a) => { const b = a.filter((x) => x != null).sort((x, y) => x - y);
 const n = rows.length, civ = rows.filter((o) => o.civ != null), mm = (k) => { const m = med(rows.map((o) => o[k])); return m == null ? '-' : (m / 60).toFixed(0); };
 console.log(`\n${PLAYER}・${n}星・${TICKS} tick：町ができた星 ${civ.length}（はじめの町の中央値 ${mm('civ')}分）・かしこい命 ${rows.filter((o) => o.wise != null).length}（${mm('wise')}分）・陸 ${rows.filter((o) => o.land != null).length}（${mm('land')}分）・命 ${mm('life')}分・できあがり ${mm('cooled')}分`);
 const topC = {}; for (const o of rows) if (o.top) topC[o.top] = (topC[o.top] || 0) + 1;
-console.log(`体型：星ごとの数の中央値 ${med(rows.map((o) => o.plans))}・窓に出た体型 ${med(rows.map((o) => o.winPlans))}・1つの体型が7割以上の時間の中央値 ${med(rows.map((o) => o.domFrac))}・7割以上が半分より長い星 ${rows.filter((o) => o.domFrac > 0.5).length}・いちばん多い体型 ${Object.entries(topC).sort((a, b) => b[1] - a[1]).map(([k, x]) => `${k}${x}`).join(' ')}`);
+console.log(`体型：星ごとの数の中央値 ${med(rows.map((o) => o.plans))}・窓に出た体型 ${med(rows.map((o) => o.winPlans))}・1つの体型が7割以上の時間の中央値 ${med(rows.map((o) => o.domFrac))}・7割以上が半分より長い星 ${rows.filter((o) => o.domFrac > 0.5).length}・窓の2〜3つが同じ体型の時間 中央値 ${med(rows.map((o) => o.winSame))}・それが半分より長い星 ${rows.filter((o) => o.winSame > 0.5).length}・いちばん多い体型 ${Object.entries(topC).sort((a, b) => b[1] - a[1]).map(([k, x]) => `${k}${x}`).join(' ')}`);
 const both = rows.filter((o) => o.strong != null && o.eq != null);
-console.log(`季節：両方に命 ${both.length}星・強い地域が高い ${both.filter((o) => o.strong > o.eq).length}・平均 ${(both.reduce((a, o) => a + o.strong, 0) / Math.max(1, both.length)).toFixed(2)} と 赤道 ${(both.reduce((a, o) => a + o.eq, 0) / Math.max(1, both.length)).toFixed(2)}・セーブ中央値 ${med(rows.map((o) => o.saveKB))}KB・1星 ${med(rows.map((o) => o.sec))}秒`);
+console.log(`季節：両方に命 ${both.length}星・強い地域が高い ${both.filter((o) => o.strong > o.eq).length}・平均 ${(both.reduce((a, o) => a + o.strong, 0) / Math.max(1, both.length)).toFixed(2)} と 赤道 ${(both.reduce((a, o) => a + o.eq, 0) / Math.max(1, both.length)).toFixed(2)}・終わった町の長さ 中央値 ${mm('civLife')}分・セーブ中央値 ${med(rows.map((o) => o.saveKB))}KB・1星 ${med(rows.map((o) => o.sec))}秒`);
 if (JSONOUT) await writeFile(JSONOUT, JSON.stringify(rows));
