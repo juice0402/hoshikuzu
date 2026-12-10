@@ -2,7 +2,7 @@
 import { makeRng, clamp } from '../core/rng.js';
 import { COEF, REGIONS, NEIGHBORS, RULE_VERSION, SCHEMA_VERSION } from './params.js';
 import { relationsIx } from './ecology.js';
-import { firstGenome, mutateGenome, fuseGenome, takeoverGenome, traits, withGenes } from './genome.js';
+import { firstGenome, mutateGenome, fuseGenome, takeoverGenome, traits, withGenes, reachOf, thornOk } from './genome.js';
 import { regionGeo, rollRare, lookMaps, rareBandOf, LAND, COAST, TW, TH, lowElev, colonySpot } from './geo.js';
 import { updateCivs, compactRuins } from './civ.js';
 import { addEvent, eventText, markOf, markPower, milestonesFromHistory, milestoneText } from './events.js';
@@ -328,9 +328,9 @@ function habitatFit(t, reg, g, p) {
   return land;
 }
 // 植物にとどくか（ルール版5）：とげは守りの強い体なら平気・高い木は大きな体か飛ぶ体ならとどく
+// ルール版13：首が長いと高い木にとどく（キリンのように）・くちばしは とげの草もついばめる（genome.js の reachOf・thornOk）
 function plantReach(t, reg) {
-  const reach = clamp(t.size * 1.1 + t.buoyancy * 0.9 + (t.legs > 0.6 ? 0.15 : 0), 0, 1);
-  return (1 - (reg.thorn || 0) * 0.6 * (1 - clamp(t.defense * 1.3, 0, 1))) * (1 - (reg.tall || 0) * 0.7 * (1 - reach));
+  return (1 - (reg.thorn || 0) * 0.6 * (1 - thornOk(t))) * (1 - (reg.tall || 0) * 0.7 * (1 - reachOf(t)));
 }
 
 // 植物の進化（ルール版5・地域ごと・世代ごと）：食べられるほど、とげ・毒・高い木 のどれかがのびる（どれがのびるかは運と

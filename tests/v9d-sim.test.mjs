@@ -80,7 +80,7 @@ test('酸素のできごと：しきいのまわりのゆれでは1回だけ・�
   const ox = () => s.events.filter((e) => e.type === 'oxygen').length;
   delete p.o2Low;
   const seq = [], old = COEF.photosynthesis;
-  COEF.photosynthesis *= 40; // 12/10 ルール版11：星の様子が変わったので、1 tick で 0.12 をこえるように光合成を強く（見るのは できごとの出方だけ）
+  COEF.photosynthesis *= 400; // 12/10 ルール版11・13：星の様子が変わったので、1 tick で 0.12 をこえるように光合成を強く（見るのは できごとの出方だけ）
   try { for (const r of [0.1199, 0.1199, 0.1199, 0.05, 0.1199]) { setR(r); const n0 = ox(); step(s); seq.push(ox() - n0); } } finally { COEF.photosynthesis = old; }
   assert.ok(derive(p).o2ratio >= 0.12, 'この星は1 tick で 0.12 をこえる');
   assert.deepEqual(seq, [1, 0, 0, 0, 1]);

@@ -5,13 +5,14 @@
 //   どの体がよいかは決めない（場所と、まわりの命との関係が選ぶ）。絵は前の器官の値（armDev など）にも写すので、前の絵の道具でも描ける
 import { makeRng, clamp } from '../core/rng.js';
 
-export const PART_TYPES = ['leg', 'arm', 'wing', 'fin', 'tentacle', 'eye', 'horn', 'tail', 'spike', 'shell', 'antenna', 'frill'];
+export const PART_TYPES = ['leg', 'arm', 'wing', 'fin', 'tentacle', 'eye', 'horn', 'tail', 'spike', 'shell', 'antenna', 'frill', 'neck', 'beak']; // neck・beak：ルール版13
 export const ANCHORS = ['head', 'front', 'mid', 'back', 'top', 'under', 'tail'];
-const DEV = { leg: 'legDev', arm: 'armDev', wing: 'wingDev', fin: 'finDev', tentacle: 'tentacleDev', eye: 'eyeDev', horn: 'hornDev', tail: 'tailDev' };
-const HOME = { leg: 'under', arm: 'front', wing: 'back', fin: 'mid', tentacle: 'under', eye: 'head', horn: 'head', tail: 'tail', spike: 'top', shell: 'top', antenna: 'head', frill: 'head' };
-const MAXN = { leg: 8, arm: 6, wing: 4, fin: 6, tentacle: 6, eye: 8, horn: 4, tail: 3, spike: 6, shell: 1, antenna: 2, frill: 1 };
-const UPKEEP = { leg: 0.6, arm: 0.7, wing: 1.2, fin: 0.5, tentacle: 0.6, eye: 0.5, horn: 0.5, tail: 0.4, spike: 0.3, shell: 0.8, antenna: 0.2, frill: 0.3 };
-const LEGLESS = ['blob', 'floater', 'plantoid', 'crystal'];
+const DEV = { leg: 'legDev', arm: 'armDev', wing: 'wingDev', fin: 'finDev', tentacle: 'tentacleDev', eye: 'eyeDev', horn: 'hornDev', tail: 'tailDev', neck: 'neckDev' };
+const HOME = { leg: 'under', arm: 'front', wing: 'back', fin: 'mid', tentacle: 'under', eye: 'head', horn: 'head', tail: 'tail', spike: 'top', shell: 'top', antenna: 'head', frill: 'head', neck: 'front', beak: 'head' };
+const MAXN = { leg: 8, arm: 6, wing: 4, fin: 6, tentacle: 6, eye: 8, horn: 4, tail: 3, spike: 6, shell: 1, antenna: 2, frill: 1, neck: 1, beak: 1 };
+const UPKEEP = { leg: 0.6, arm: 0.7, wing: 1.2, fin: 0.5, tentacle: 0.6, eye: 0.5, horn: 0.5, tail: 0.4, spike: 0.3, shell: 0.8, antenna: 0.2, frill: 0.3, neck: 0.5, beak: 0.15 };
+export const LEGLESS = ['blob', 'floater', 'plantoid', 'crystal', 'serpent', 'fish']; // ルール版13：ヘビ・魚も脚で歩かない
+const NECKY = ['quad', 'biped', 'avian', 'serpent'], BEAKLESS = ['plantoid', 'crystal']; // 首が描かれる体型・くちばしが描かれない体型（描かれない部位は働かない）
 const r2 = (v) => Math.round(v * 100) / 100;
 
 // 前の DNA（器官の値だけ）から、同じ見た目になる部位のリストを作る
@@ -43,20 +44,23 @@ export function syncDevs(d) {
   return o;
 }
 
+// ルール版13：首（描かれる体型だけ）→ 高い木にとどく reach・遠くが見える／くちばし → ついばむ（とげの草を食べやすい・つかむ）
+//   ヘビの体 → 草にまぎれる hide・少し泳げる／鳥の体 → かるくて飛びやすい／魚の体 → よく泳ぐ
 // 部位から働きを数える（genome.js の traits が使う）。前の器官の値の式と同じ見た目なら同じくらいの働きになるよう合わせ、
 // 数がふえるほど少しずつ強く（脚がふえると歩きやすい・目がふえると見つけやすい・角がふえると守りやすい）
 export function partTraits(d, size) {
   const P = d.parts, legless = LEGLESS.includes(d.bodyPlan), big = (t) => biggest(P, t), cnt = (t) => count(P, t);
   const shell = clamp(amount(P, 'shell'), 0, 1);
   const legs = legless ? 0 : clamp(big('leg') * (0.85 + 0.075 * Math.min(6, cnt('leg'))), 0, 1);
-  const buoyancy = clamp(d.bodyPlan === 'floater' ? 0.85 : big('wing') * 0.7 * (1 + 0.075 * Math.max(0, cnt('wing') - 2)) * (1.05 / (0.55 + size + shell * 0.8)), 0, 1); // 体と殻が重いほど飛びにくい
-  const aquatic = clamp(Math.max(big('fin') * (0.9 + 0.05 * Math.min(4, cnt('fin'))), d.bodyPlan === 'blob' ? 0.35 : 0, big('tentacle') * 0.3), 0, 1);
-  const grip = Math.max(big('arm') * clamp(cnt('arm') / 2, 0.5, 1.3), big('tentacle') * 0.8 * (0.8 + 0.07 * Math.min(6, cnt('tentacle'))));
-  const eyes = cnt('eye'), detect = clamp(big('eye') * (0.6 + 0.2 * Math.min(3, eyes)) + Math.max(0, eyes - 3) * 0.04 + amount(P, 'antenna') * 0.2, 0, 1);
+  const plan = d.bodyPlan, neck = NECKY.includes(plan) ? big('neck') : 0, beak = BEAKLESS.includes(plan) ? 0 : big('beak');
+  const buoyancy = clamp(plan === 'floater' ? 0.85 : big('wing') * 0.7 * (1 + 0.075 * Math.max(0, cnt('wing') - 2)) * (1.05 / (0.55 + size + shell * 0.8)) * (plan === 'avian' ? 1.35 : 1), 0, 1); // 体と殻が重いほど飛びにくい・鳥はかるい
+  const aquatic = clamp(Math.max(big('fin') * (0.9 + 0.05 * Math.min(4, cnt('fin'))), plan === 'blob' ? 0.35 : plan === 'fish' ? 0.7 : plan === 'serpent' ? 0.4 : 0, big('tentacle') * 0.3), 0, 1);
+  const grip = Math.max(big('arm') * clamp(cnt('arm') / 2, 0.5, 1.3), big('tentacle') * 0.8 * (0.8 + 0.07 * Math.min(6, cnt('tentacle'))), beak * 0.55);
+  const eyes = cnt('eye'), detect = clamp(big('eye') * (0.6 + 0.2 * Math.min(3, eyes)) + Math.max(0, eyes - 3) * 0.04 + amount(P, 'antenna') * 0.2 + neck * 0.15, 0, 1);
   const defense = clamp(big('horn') * 0.55 * (1 + 0.1 * Math.max(0, cnt('horn') - 1)) + amount(P, 'spike') * 0.15 + shell * 0.55, 0, 1);
   const show = clamp(amount(P, 'frill') * 0.4, 0, 0.4), tail = clamp(big('tail') * (1 + 0.1 * Math.max(0, cnt('tail') - 1)), 0, 1);
   const upkeep = 0.85 * P.reduce((a, x) => a + x.n * (x.sym ? 2 : 1) * x.s * UPKEEP[x.t], 0); // 部位が多く大きいほどエネルギーがいる
-  return { legs, buoyancy, aquatic, fin: big('fin'), grip: clamp(grip, 0, 1), detect, defense, show, tail, shell, upkeep, count: P.reduce((a, x) => a + x.n * (x.sym ? 2 : 1), 0) };
+  return { legs, buoyancy, aquatic, fin: big('fin'), grip: clamp(grip, 0, 1), detect, defense, show, tail, shell, upkeep, count: P.reduce((a, x) => a + x.n * (x.sym ? 2 : 1), 0), neck, beak, hide: plan === 'serpent' ? 0.2 : 0 };
 }
 // ルール版11：部位を1つ育てる（環境に合っていく向き・genome.js の adaptGenome）。いちばん大きい物を by だけ大きく、なければ小さく生やす
 export const partSize = (parts, t) => biggest(parts, t);

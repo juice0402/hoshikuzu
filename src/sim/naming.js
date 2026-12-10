@@ -13,8 +13,8 @@ const MAX = 11; // カタカナの数（スマホのホログラムに1行で入
 
 const WHERE = { r0: 'ユキ', r1: 'ノ', r2: 'ミナミ', r3: 'ウミ', r4: 'イソ', r5: 'イソ', r6: 'イソ', r7: 'シンカイ' };
 const RARE_W = { crystalForest: 'ヒカリ', mushroomValley: 'タニ', floatRocks: 'ソラ', glowLake: 'ミズウミ' };
-const FEAT = { horn: 'ツノ', wing: 'ハネ', tentacle: 'ヒモ', spike: 'トゲ', shell: 'ヨロイ', frill: 'エリ', tail: 'オナガ', antenna: 'ヒゲ', fin: 'ヒレ', arm: 'テナガ' };
-const FEAT_W = { horn: 1.4, wing: 1.3, frill: 1.3, tentacle: 1.2, spike: 1.2, shell: 1.2, tail: 1, antenna: 1, fin: 0.9, arm: 0.8 };
+const FEAT = { horn: 'ツノ', wing: 'ハネ', tentacle: 'ヒモ', spike: 'トゲ', shell: 'ヨロイ', frill: 'エリ', tail: 'オナガ', antenna: 'ヒゲ', fin: 'ヒレ', arm: 'テナガ', neck: 'クビナガ', beak: 'ハシ' }; // neck・beak：ルール版13
+const FEAT_W = { horn: 1.4, wing: 1.3, frill: 1.3, tentacle: 1.2, spike: 1.2, shell: 1.2, tail: 1, antenna: 1, fin: 0.9, arm: 0.8, neck: 1.6, beak: 1.1 };
 const FEATS = new Set([...Object.values(FEAT), 'ミツメ', 'ヨツメ', 'タアシ']);
 const frac = (seed, k) => (hashString(`${seed}:name:${k}`) % 1000) / 1000;
 
@@ -38,7 +38,9 @@ function stemOf(d, t) {
   if (d.bodyPlan === 'plantoid') return 'グサ';
   if (d.bodyPlan === 'crystal') return 'イシ';
   if (d.bodyPlan === 'floater') return 'クラゲ';
-  if (t.buoyancy >= 0.55) return 'ドリ';
+  if (d.bodyPlan === 'serpent') return t.buoyancy >= 0.55 ? 'リュウ' : 'ヘビ'; // ルール版13：空を飛ぶヘビは竜
+  if (d.bodyPlan === 'fish') return 'ウオ';
+  if (t.buoyancy >= 0.55 || d.bodyPlan === 'avian') return 'ドリ';
   if (t.aquatic >= 0.6) return shell >= 0.5 ? 'ガイ' : 'ウオ';
   if (d.bodyPlan === 'blob') return 'ムシ';
   return d.bodyPlan === 'biped' ? 'アルキ' : 'ケモノ';
