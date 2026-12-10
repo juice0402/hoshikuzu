@@ -56,7 +56,7 @@ export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick
     c.low = popHi < 40 * (1 - 0.4 * Math.min(1, (hs) / 4)) ? (c.low || 0) + k : 0; // 数が少ない日がつづいたら、ほろびる（すぐにはほろびない・治す／すみかの発明で少し強い）
     if (!L || L.extinct) { // ルール版11：系統がいなくなっても、子や親の系統・その地域で多い手のある命が町を うけつぐ（なければ遺跡に）
       const heir = heirOf(s, c, ctx);
-      if (heir) { const from = c.lineageId; c.lineageId = heir.id; c.low = 0; c.dormant = null; addEvent(s, 'inherit', c.id, { from, to: heir.id, watch: shownTown(s, c) }, false); continue; }
+      if (heir) { const from = c.lineageId; c.lineageId = heir.L.id; c.low = 0; c.dormant = null; addEvent(s, 'inherit', c.id, { from, to: heir.L.id, kin: heir.kin, watch: shownTown(s, c) }, false); continue; } // ルール版15：kin＝家族（子・親・きょうだい・まとまった先）がうけついだ（AI は言わない）
     }
     // ルール版11：しずかな村（数がもどるのを待つ）・消える前に うつる／もぐる／しずかな村になる（どれになるかは町と系統と土地の様子しだい）
     if (c.dormant != null) {
@@ -275,16 +275,16 @@ function civFate(s, c, L, ctx, room = true) { // room：しずかな村をつく
 function heirOf(s, c, ctx) {
   const gone = s.lineages.find((x) => x.id === c.lineageId), kin = new Set([c.lineageId, gone?.parentId, gone?.mergedInto].filter(Boolean));
   const busy = new Set(s.civs.filter((o) => o !== c && o.state === 'alive').map((o) => o.lineageId));
-  let best = null, bw = 0;
+  let best = null, bw = 0, bf = 1;
   for (const L of ctx.alive) {
     if (L.extinct) continue;
     const t = ctx.traits.get(L.id); if (!t) continue;
     const here = L.pops[c.home] || 0, family = L.id === gone?.mergedInto ? 4 : kin.has(L.parentId) || kin.has(L.id) ? 2 : 1;
     if (here < 10 || (family === 1 && t.manipulation < 0.12 && t.sapience < 0.3)) continue;
     const w = here * family * (busy.has(L.id) ? 0.5 : 1); // 町のある系統も うけつげる（ひとつの種に町がいくつか）
-    if (w > bw) { best = L; bw = w; }
+    if (w > bw) { best = L; bw = w; bf = family; }
   }
-  return best;
+  return best && { L: best, kin: bf > 1 };
 }
 
 // ルール版11：窓に出る町か（src/view/land/town.js と同じ：生きている大きな町3つ＋いちばん新しい遺跡）→ AI が話すか
