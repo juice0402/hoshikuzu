@@ -63,6 +63,36 @@ export function sparkleAt(b, info, x, y, m, age, col = null) { // col：きっ�
     if (k < 3 && info.lights.length < (col ? 76 : 50)) info.lights.push([Math.round(sx), Math.round(sy), col ? `${col[0]},${col[1]},${col[2]}` : '255,240,190', col ? 2.4 : 1.6, (col ? 0.5 : 0.35) * a * (1 - ph), col ? 1 : 0]);
   }
 }
+// 12/10 泳ぐ：水面の光（水を切るあと・波紋・しぶき・あわ）。色は水の色を白くよせて、日の光で
+const foamC = (water, L) => water.map((v, q) => (v * 0.25 + 240 * 0.75) * (0.3 + 0.7 * Math.min(1.2, L.amb[q] + L.key[q] * 0.8)));
+export function wakeAt(b, x, fx, y, m, back, t, L, water) { // 水を切るあと：体のうしろへ のびる2本（ゆらぐ）＋前のはしの小さな波。x＝うしろのはし・fx＝前のはし・back＝うしろの向き（-1 左・1 右）
+  const c = foamC(water, L), n = Math.max(4, Math.round(m * 0.7));
+  for (let k = 0; k < n; k++) {
+    const a = 0.85 * (1 - k / n) ** 0.8 * (0.75 + 0.25 * Math.sin(t * 8 + k * 1.7));
+    put(b, x + back * k, y, c, a);
+    if (k > 1 && (k + Math.floor(t * 6)) % 3) put(b, x + back * (k + 1), y + 1 + (k > n * 0.6 ? 1 : 0), c, a * 0.65);
+  }
+  const f = -back, up = Math.floor(t * 7) % 2;
+  put(b, fx + f, y, c, 0.9); put(b, fx + f * 2, y, c, 0.6); put(b, fx + f, y - 1 - up, c, 0.55);
+}
+export function ringAt(b, x, y, m, age, L, water) { // 波紋：水面に広がる だ円（もぐる・出てくる・はねる）
+  if (age < 0 || age > 1.4) return;
+  const c = foamC(water, L), rx = m * (0.2 + age * 0.55), ry = Math.max(1, rx * 0.22), a = 0.6 * (1 - age / 1.4), n = Math.max(10, Math.round(rx * 2.6));
+  for (let k = 0; k < n; k++) { const th = (k / n) * Math.PI * 2; put(b, x + Math.cos(th) * rx, y + Math.sin(th) * ry, c, a); }
+}
+export function splashAt(b, x, y, m, age, L, water) { // しぶき：小さな粒が上へ出て、水へ落ちる
+  if (age < 0 || age > 0.7) return;
+  const c = foamC(water, L);
+  for (let k = 0; k < 6; k++) {
+    const vx = (hash(k, 7) - 0.5) * m * 1.1, vy = m * (0.3 + hash(k, 8) * 0.35), yy = y - vy * age * 2.4 + m * 2.6 * age * age;
+    if (yy <= y) put(b, x + vx * age * 1.6, yy, c, 0.9 * (1 - age / 0.7));
+  }
+}
+export function bubblesAt(b, x, y0, y1, t, L, water, n = 3) { // あわ：y0（体）から y1 へ のぼる
+  if (y1 >= y0) return;
+  const c = foamC(water, L);
+  for (let k = 0; k < n; k++) { const ph = (t * 0.6 + k / n) % 1; put(b, x + Math.sin(t * 3 + k * 2.3) * 1.2 + (k - 1) * 1.5, y0 + (y1 - y0) * ph, c, 0.7 * (1 - ph * 0.5)); }
+}
 // 冬ごもりの穴（雪の上の小さな穴）
 export function holeAt(b, x, y, m, L) {
   const w = Math.max(1, Math.round(m * 0.14)), dark = [38, 34, 40].map((v, q) => v * (L.amb[q] + L.key[q] * 0.6));
