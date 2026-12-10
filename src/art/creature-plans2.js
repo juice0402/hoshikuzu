@@ -94,7 +94,7 @@ function theropod({ g, dna, d, p }) {
 //   どのこまも足は地面（とぶ高さは窓が決める・critters.js）。泳ぐこまは うしろ脚で水をける
 function hopper({ g, dna, d, p }) {
   const frog = frogOf(dna), sw = p.swim || 0, hp = p.swim != null ? (sw ? 2 : 0) : p.hop || 0;
-  const rx = frog ? 3.5 + dna.bodyW * 2 : 3.5 + dna.bodyW * 2.5, ry = frog ? 2.2 + dna.bodyH * 1.3 : 2.5 + dna.bodyH * 1.8, cxx = 14;
+  const rx = frog ? 4.5 + dna.bodyW * 2.5 : 3.5 + dna.bodyW * 2.5, ry = frog ? 2.8 + dna.bodyH * 1.5 : 2.5 + dna.bodyH * 1.8, cxx = 14;
   const cy = GROUND - R(ry) - 1 + (hp === 1 ? 1 : 0) - (hp === 2 ? 2 : 0), bk = cxx - rx * 0.45;
   let head, eye;
   if (!frog) ellipse(g, cxx - rx + 0.5, cy - R(ry * 0.3), 1.3, 1.3, L); // ウサギの まるい しっぽ
@@ -102,16 +102,21 @@ function hopper({ g, dna, d, p }) {
   else line(g, bk - 1, GROUND, bk + 3 + R(dna.bodyW), GROUND, M); // 地面にそった 長い足
   if (d.tail && !frog) line(g, cxx - rx + 1, cy, cx(cxx - rx - d.tail * 0.4), cy - 1, M);
   ellipse(g, cxx, cy, rx, ry, M);
-  if (hp !== 2) ellipse(g, bk, cy + ry * 0.35, 2.2, Math.max(1.8, ry * 0.6), M); // もも
+  if (hp !== 2) { // もも（カエルは大きく・前と上のふちに すじ）
+    const tr = frog ? 2.8 : 2.2, ty = cy + ry * 0.35;
+    ellipse(g, bk, ty, tr, Math.max(1.8, ry * 0.6), M);
+    if (frog) for (let a = -150; a <= -20; a += 12) put(g, bk + Math.cos((a * Math.PI) / 180) * (tr - 0.4), ty + Math.sin((a * Math.PI) / 180) * (Math.max(1.8, ry * 0.6) - 0.4), S);
+  }
   const fx = cxx + rx * 0.6;
   line(g, fx, cy + R(ry * 0.4), fx + (hp === 3 ? 1.5 : hp === 2 ? 1 : 0), hp === 2 ? GROUND - 1 : GROUND, M); // 前脚
   if (frog) {
     const hrx = 2.8 + dna.headSize * 1.2, hry = 2 + dna.headSize * 0.5, hx = Math.min(R(cxx + rx * 0.5 + hrx * 0.5), Math.floor(29.5 - hrx)), hy = R(cy - ry * 0.1);
     const { o } = fitHorn({ horn: d.horn, crest: d.crest, side: true }, hrx, hry, hy - 4);
     headStack(g, hx, hy, hrx, hry, o);
-    for (const dx of [-0.8, 1.2]) ellipse(g, hx + dx, hy - hry, 1.4, 1.4, M); // 目の こぶ（上に2つ）
+    for (const dx of [-0.8, 1.2]) ellipse(g, hx + dx, hy - hry - 0.4, 1.6, 1.5, M); // 目の こぶ（上に2つ・とびだす）
+    line(g, R(cxx - rx) + 2, R(cy + ry) - 1, hx + R(hrx) - 2, R(cy + ry) - 1, L); // 明るい おなか
     const my = hy + R(hry * 0.45); line(g, hx - R(hrx * 0.2), my, hx + R(hrx) - 1, my - 1, S); // ひろい口
-    head = [hx, hy, hrx, hry, o]; eye = [hx + 0.2, hy - hry - 0.4, 1.2];
+    head = [hx, hy, hrx, hry, o]; eye = [hx + 0.2, hy - hry - 0.6, 1.2];
   } else {
     const hr = 1.9 + dna.headSize * 1.1, hx = Math.min(R(cxx + rx * 0.7 + hr * 0.5), Math.floor(29.5 - hr)), hy = R(cy - ry * 0.55 - hr * 0.35);
     const el = 3 + R(dna.bodyH * 2 + dna.headSize), bkk = hp === 2 ? 2 : 0; // 耳：長さ・けりだす時は うしろへ
