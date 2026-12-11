@@ -10,7 +10,7 @@ import { createUniverse, step, act } from '../src/sim/world.js';
 import { ADAPT_SAY, PLAN_TL, fontOK } from '../src/view/assistant.js';
 import { ADAPT_INFO } from '../src/view/creature-info.js';
 
-test('ルール版は13', () => assert.equal(RULE_VERSION, 13));
+test('ルール版は13より新しい', () => assert.ok(RULE_VERSION >= 13)); // 12/10 ルール版14
 
 const P = (t, o = {}) => ({ t, n: 1, s: 0.7, at: { neck: 'front', beak: 'head', wing: 'back', leg: 'under' }[t] || 'mid', sym: ['leg', 'wing'].includes(t) ? 1 : 0, ...o });
 const make = (plan, seed, extra = []) => {

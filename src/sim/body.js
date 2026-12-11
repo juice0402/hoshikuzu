@@ -1,19 +1,22 @@
-// 体の部位（ルール版7）：体を「部位のリスト」で遺伝させる。部位ごとに 種類 t・数 n・大きさ s・つく場所 at・左右の対 sym
+// 体の部位（ルール版7・14）：体を「部位のリスト」で遺伝させる。部位ごとに 種類 t・数 n・大きさ s・つく場所 at・左右の対 sym
 //   変異：大きく／小さく・ふえる（複製）・分かれる（分裂）・まとまる（結合）・つく場所が変わる・左右が変わる・なくなる・まれに新しい部位
 //   働きとコスト：脚→歩く・翼→飛ぶ（体と殻が重いほど飛びにくい）・ヒレ→泳ぐ・腕と触手→つかむ・目と触角→見つける
 //                 角・とげ・殻→守る（殻は重く遅い）・しっぽ→速さ・えり→目立つ。部位が多く大きいほど、生きるためのエネルギーがいる
 //   どの体がよいかは決めない（場所と、まわりの命との関係が選ぶ）。絵は前の器官の値（armDev など）にも写すので、前の絵の道具でも描ける
 import { makeRng, clamp } from '../core/rng.js';
 
-export const PART_TYPES = ['leg', 'arm', 'wing', 'fin', 'tentacle', 'eye', 'horn', 'tail', 'spike', 'shell', 'antenna', 'frill', 'neck', 'beak']; // neck・beak：ルール版13
+export const PART_TYPES = ['leg', 'arm', 'wing', 'fin', 'tentacle', 'eye', 'horn', 'tail', 'spike', 'shell', 'antenna', 'frill', 'neck', 'beak', 'plate', 'lamp']; // neck・beak：ルール版13・plate 背中の板・lamp 光る器官：ルール版14
 export const ANCHORS = ['head', 'front', 'mid', 'back', 'top', 'under', 'tail'];
+const OLD_TYPES = PART_TYPES.slice(0, 14); // ルール版14：背中の板・光る器官は 変異では生えず、暑さ・暗さに合っていく時だけ（pulse.js）。腕や触手が生える割合は前と同じ（100星で町がへった）
 const DEV = { leg: 'legDev', arm: 'armDev', wing: 'wingDev', fin: 'finDev', tentacle: 'tentacleDev', eye: 'eyeDev', horn: 'hornDev', tail: 'tailDev', neck: 'neckDev' };
-const HOME = { leg: 'under', arm: 'front', wing: 'back', fin: 'mid', tentacle: 'under', eye: 'head', horn: 'head', tail: 'tail', spike: 'top', shell: 'top', antenna: 'head', frill: 'head', neck: 'front', beak: 'head' };
-const MAXN = { leg: 8, arm: 6, wing: 4, fin: 6, tentacle: 6, eye: 8, horn: 4, tail: 3, spike: 6, shell: 1, antenna: 2, frill: 1, neck: 1, beak: 1 };
-const UPKEEP = { leg: 0.6, arm: 0.7, wing: 1.2, fin: 0.5, tentacle: 0.6, eye: 0.5, horn: 0.5, tail: 0.4, spike: 0.3, shell: 0.8, antenna: 0.2, frill: 0.3, neck: 0.5, beak: 0.15 };
+const HOME = { leg: 'under', arm: 'front', wing: 'back', fin: 'mid', tentacle: 'under', eye: 'head', horn: 'head', tail: 'tail', spike: 'top', shell: 'top', antenna: 'head', frill: 'head', neck: 'front', beak: 'head', plate: 'top', lamp: 'head' };
+const MAXN = { leg: 8, arm: 6, wing: 4, fin: 6, tentacle: 6, eye: 8, horn: 4, tail: 3, spike: 6, shell: 1, antenna: 2, frill: 1, neck: 2, beak: 1, plate: 4, lamp: 2 }; // 首は2つまで（ルール版14：ふえると頭が2つ＝ヒドラ）
+const UPKEEP = { leg: 0.6, arm: 0.7, wing: 1.2, fin: 0.5, tentacle: 0.6, eye: 0.5, horn: 0.5, tail: 0.4, spike: 0.3, shell: 0.8, antenna: 0.2, frill: 0.3, neck: 0.5, beak: 0.15, plate: 0.3, lamp: 0.15 };
 export const LEGLESS = ['blob', 'floater', 'plantoid', 'crystal', 'serpent', 'fish']; // ルール版13：ヘビ・魚も脚で歩かない
-const NECKY = ['quad', 'biped', 'avian', 'serpent'], BEAKLESS = ['plantoid', 'crystal']; // 首が描かれる体型・くちばしが描かれない体型（描かれない部位は働かない）
+const NECKY = ['quad', 'biped', 'avian', 'serpent', 'theropod'], BEAKLESS = ['plantoid', 'crystal']; // 首が描かれる体型・くちばしが描かれない体型（描かれない部位は働かない）
 const r2 = (v) => Math.round(v * 100) / 100;
+// ルール版14：体型の はたらき（体型 その2）。LIGHT 翼で浮きやすい・HIDE まぎれる（ヘビは草に・もぐる子は土に）・FUR 毛（寒さに強い）
+const LIGHT = { avian: 1.35, bat: 1.4, insect: 1.6 }, HIDE = { serpent: 0.2, digger: 0.35 }, FUR = { fluff: 0.9, digger: 0.45, bat: 0.35, hopper: 0.25 };
 
 // 前の DNA（器官の値だけ）から、同じ見た目になる部位のリストを作る
 export function partsFromDna(d) {
@@ -53,20 +56,22 @@ export function partTraits(d, size) {
   const shell = clamp(amount(P, 'shell'), 0, 1);
   const legs = legless ? 0 : clamp(big('leg') * (0.85 + 0.075 * Math.min(6, cnt('leg'))), 0, 1);
   const plan = d.bodyPlan, neck = NECKY.includes(plan) ? big('neck') : 0, beak = BEAKLESS.includes(plan) ? 0 : big('beak');
-  const buoyancy = clamp(plan === 'floater' ? 0.85 : big('wing') * 0.7 * (1 + 0.075 * Math.max(0, cnt('wing') - 2)) * (1.05 / (0.55 + size + shell * 0.8)) * (plan === 'avian' ? 1.35 : 1), 0, 1); // 体と殻が重いほど飛びにくい・鳥はかるい
-  const aquatic = clamp(Math.max(big('fin') * (0.9 + 0.05 * Math.min(4, cnt('fin'))), plan === 'blob' ? 0.35 : plan === 'fish' ? 0.7 : plan === 'serpent' ? 0.4 : 0, big('tentacle') * 0.3), 0, 1);
+  const buoyancy = clamp(plan === 'floater' ? 0.85 : big('wing') * 0.7 * (1 + 0.075 * Math.max(0, cnt('wing') - 2)) * (1.05 / (0.55 + size + shell * 0.8)) * (LIGHT[plan] || 1), 0, 1); // 体と殻が重いほど飛びにくい・鳥・コウモリ・虫はかるい
+  const aquatic = clamp(Math.max(big('fin') * (0.9 + 0.05 * Math.min(4, cnt('fin'))), plan === 'blob' ? 0.35 : plan === 'fish' ? 0.7 : plan === 'serpent' ? 0.4 : plan === 'hopper' ? 0.3 : 0, big('tentacle') * 0.3), 0, 1); // ルール版14：はねる子（カエル）も少し泳ぐ
   const grip = Math.max(big('arm') * clamp(cnt('arm') / 2, 0.5, 1.3), big('tentacle') * 0.8 * (0.8 + 0.07 * Math.min(6, cnt('tentacle'))), beak * 0.55);
-  const eyes = cnt('eye'), detect = clamp(big('eye') * (0.6 + 0.2 * Math.min(3, eyes)) + Math.max(0, eyes - 3) * 0.04 + amount(P, 'antenna') * 0.2 + neck * 0.15, 0, 1);
-  const defense = clamp(big('horn') * 0.55 * (1 + 0.1 * Math.max(0, cnt('horn') - 1)) + amount(P, 'spike') * 0.15 + shell * 0.55, 0, 1);
+  const heads = neck > 0 && cnt('neck') >= 2 ? 2 : 1, lamp = big('lamp'), plate = clamp(amount(P, 'plate') * 0.5, 0, 1); // ルール版14：頭が2つ・光る器官・背中の板
+  const eyes = cnt('eye'), detect = clamp(big('eye') * (0.6 + 0.2 * Math.min(3, eyes)) + Math.max(0, eyes - 3) * 0.04 + amount(P, 'antenna') * 0.2 + neck * 0.15 + (heads - 1) * 0.12 + (plan === 'bat' ? 0.2 : 0), 0, 1); // コウモリは耳で さがす
+  const defense = clamp(big('horn') * 0.55 * (1 + 0.1 * Math.max(0, cnt('horn') - 1)) + amount(P, 'spike') * 0.15 + shell * 0.55 + plate * 0.25, 0, 1);
   const show = clamp(amount(P, 'frill') * 0.4, 0, 0.4), tail = clamp(big('tail') * (1 + 0.1 * Math.max(0, cnt('tail') - 1)), 0, 1);
-  const upkeep = 0.85 * P.reduce((a, x) => a + x.n * (x.sym ? 2 : 1) * x.s * UPKEEP[x.t], 0); // 部位が多く大きいほどエネルギーがいる
-  return { legs, buoyancy, aquatic, fin: big('fin'), grip: clamp(grip, 0, 1), detect, defense, show, tail, shell, upkeep, count: P.reduce((a, x) => a + x.n * (x.sym ? 2 : 1), 0), neck, beak, hide: plan === 'serpent' ? 0.2 : 0 };
+  const upkeep = 0.85 * P.reduce((a, x) => a + x.n * (x.sym ? 2 : 1) * x.s * UPKEEP[x.t], 0) * (plan === 'insect' ? 0.75 : 1); // 部位が多く大きいほどエネルギーがいる・虫の体は少なくてすむ
+  return { legs, buoyancy, aquatic, fin: big('fin'), grip: clamp(grip, 0, 1), detect, defense, show, tail, shell, upkeep, count: P.reduce((a, x) => a + x.n * (x.sym ? 2 : 1), 0), neck, beak,
+    hide: HIDE[plan] || 0, jump: plan === 'hopper' ? 1 : 0, fur: FUR[plan] || 0, burrow: plan === 'digger' ? 0.7 : 0, plate, lamp, heads };
 }
 // ルール版11：部位を1つ育てる（環境に合っていく向き・genome.js の adaptGenome）。いちばん大きい物を by だけ大きく、なければ小さく生やす
 export const partSize = (parts, t) => biggest(parts, t);
 export function growPart(parts0, t, by) {
   const P = parts0.map((x) => ({ ...x })), xs = P.filter((x) => x.t === t);
-  if (xs.length) { const x = xs.reduce((a, y) => (y.s > a.s ? y : a)); x.s = r2(clamp(x.s + by, 0.15, 1)); if (x.s >= 1 && x.n < MAXN[t] && t !== 'shell') { x.n++; x.s = 0.85; } }
+  if (xs.length) { const x = xs.reduce((a, y) => (y.s > a.s ? y : a)); x.s = r2(clamp(x.s + by, 0.15, 1)); if (x.s >= 1 && x.n < MAXN[t] && t !== 'shell' && t !== 'neck') { x.n++; x.s = 0.85; } } // 首は のびるだけ（頭が2つになるのは変異だけ）
   else if (by > 0) P.push({ t, n: 1, s: r2(clamp(0.3 + by * 0.5, 0.15, 1)), at: HOME[t], sym: ['leg', 'arm', 'wing', 'fin'].includes(t) ? 1 : 0 });
   return P;
 }
@@ -76,8 +81,8 @@ export function mutateParts(parts0, key, boost = 1) {
   const ops = r.int(1, 2);
   for (let i = 0; i < ops; i++) {
     const roll = r.next(), x = P.length ? P[r.int(0, P.length - 1)] : null;
-    if (!x || roll < 0.06 * boost) { // 新しい部位（まれ）：小さく生える
-      const t = r.pick(PART_TYPES);
+    if (!x || roll < 0.06 * boost) { // 新しい部位（まれ）：小さく生える（ルール版13までの部位から）
+      const t = r.pick(OLD_TYPES);
       P.push({ t, n: 1, s: r2(r.range(0.15, 0.35)), at: r.chance(0.7) ? HOME[t] : r.pick(ANCHORS), sym: ['leg', 'arm', 'wing', 'fin'].includes(t) ? 1 : 0 });
     } else if (roll < 0.5) x.s = r2(clamp(x.s + r.range(-0.22, 0.22) * boost, 0, 1)); // 大きく・小さく
     else if (roll < 0.62) x.n = Math.min(MAXN[x.t], x.n + 1); // ふえる（複製）

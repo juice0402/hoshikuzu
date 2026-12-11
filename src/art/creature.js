@@ -3,7 +3,11 @@
 // 体型ごとの描き方は creature-plans.js。ここは DNA・遺伝・動きの種類・検査
 import { makeRng, clamp } from '../core/rng.js';
 import { ROLE, makePalette, hsl as hsl0 } from './palette.js';
-import { SIZE, GROUND, VISIBLE, PLANS, grid, put, line, ellipse, poly, finish, spread } from './creature-plans.js';
+import { SIZE, GROUND, VISIBLE, PLANS as PLANS1, grid, put, line, ellipse, poly, finish, spread } from './creature-plans.js';
+import { PLANS2, frogOf, butterflyOf } from './creature-plans2.js';
+import { plateX, lampX, headsX } from './creature-parts2.js';
+const PLANS = { ...PLANS1, ...PLANS2 }; // ルール版14：体型 その2（creature-plans2.js）
+export { frogOf, butterflyOf };
 
 export { SIZE, GROUND, VISIBLE };
 // なくてよいキー（シミュレーションがつける）：leaf 光合成 0〜1・warn 警告色（毒×目立ちやすさ）0〜1・parts 体の部品。ないときは前と同じ絵
@@ -11,7 +15,7 @@ export const LEAF_MIN = 0.35, MEMBRANE_MIN = 0.6, WARN_MIN = 0.35;
 // 葉／葉の明るい面（leaf のときだけ palette に入る）・甲羅／奥の差し色（parts のときだけ palette に入る）
 export const C_ROLE = { LEAF: 8, LEAF_L: 9, SHELL: 10, ACC_D: 11 };
 export const BODY_PLANS = ['biped', 'quad', 'blob', 'floater', 'plantoid', 'crystal']; // 1から作る時（randomDNA）の体型
-export const NEW_PLANS = ['serpent', 'avian', 'fish']; // ルール版13：進化でだけ出る体型（ヘビ・鳥・魚）
+export const NEW_PLANS = ['serpent', 'avian', 'fish', 'insect', 'theropod', 'hopper', 'digger', 'bat', 'fluff']; // 進化でだけ出る体型：ルール版13 ヘビ・鳥・魚／ルール版14 虫・恐竜の二足・はねる子・もぐる子・コウモリ・けだま
 export const ALL_PLANS = [...BODY_PLANS, ...NEW_PLANS];
 export const PATTERNS = ['none', 'spots', 'stripe'];
 export const HEAD_SHAPES = ['round', 'long', 'flat', 'crest'];
@@ -22,8 +26,9 @@ const NEW_KEYS = { finDev: 0, hornDev: 0, headShape: 'round', armCount: 2 };
 
 // ---- 動き（体型ごとに共通のモーション。同じ DNA・同じこまなら同じ絵） ----
 export const FRAMES = 4;
-export const MOTIONS = ['walk', 'crawl', 'float', 'sway', 'pulse', 'swim', 'slither', 'flap'];
-const MOTION_OF = { biped: 'walk', quad: 'walk', blob: 'crawl', floater: 'float', plantoid: 'sway', crystal: 'pulse', serpent: 'slither', avian: 'walk', fish: 'swim' };
+export const MOTIONS = ['walk', 'crawl', 'float', 'sway', 'pulse', 'swim', 'slither', 'flap', 'hop']; // hop：ルール版14 はねる子
+const MOTION_OF = { biped: 'walk', quad: 'walk', blob: 'crawl', floater: 'float', plantoid: 'sway', crystal: 'pulse', serpent: 'slither', avian: 'walk', fish: 'swim',
+  insect: 'walk', theropod: 'walk', hopper: 'hop', digger: 'walk', bat: 'walk', fluff: 'crawl' };
 const planOf = (dna) => (PLANS[dna?.bodyPlan] ? dna.bodyPlan : 'floater');
 export function motionOf(dna) { return MOTION_OF[planOf(dna)]; }
 export function isGrounded(dna) { return planOf(dna) !== 'floater'; }
@@ -36,6 +41,7 @@ function poseOf(motion, f) {
   // ルール版13：くねる（ヘビ・波がうしろへ流れる）・はばたく（鳥が空を飛ぶ時：脚をたたむ）
   if (motion === 'slither') return { bob: 0, step: 0, squash: 0, sway: w, flap: 0, lean: 0, glow: 1, ph: f };
   if (motion === 'flap') return { bob: 0, step: 0, squash: 0, sway: w, flap: w, lean: 0, glow: 1, air: 1, ph: f };
+  if (motion === 'hop') return { bob: 0, step: 0, squash: 0, sway: 0, flap: 0, lean: 0, glow: 1, hop: f, ph: f }; // ルール版14：0 すわる・1 かがむ・2 けりだす・3 着地（とぶ高さは窓）
   return {
     ph: f,
     bob: motion === 'walk' ? -Math.abs(w) : motion === 'float' ? -w : 0, // 上下（walk は足を出すこまで 1 上がる）
@@ -219,7 +225,7 @@ function warnPattern(g, dna, area, k) {
 // ---- 体の部品（parts・なくてよい）：シミュレーションが作る [{ t 種類, n 数, s 大きさ, at 場所, sym 1=左右の対 }] ----
 // 前のキー（armDev など＝種類ごとのいちばん大きい s）で描ける分は、体型がそのまま描く。ここで足すのは、前のキーで描けない分
 // （脚の数・体の目・2対めの翼・何本もの尾と角・触手の数）と、新しい部品（とげ・甲羅・触角・えり）。腕とヒレは前のキーのまま
-export const PART_TYPES = ['leg', 'arm', 'wing', 'fin', 'tentacle', 'eye', 'horn', 'tail', 'spike', 'shell', 'antenna', 'frill', 'neck', 'beak'];
+export const PART_TYPES = ['leg', 'arm', 'wing', 'fin', 'tentacle', 'eye', 'horn', 'tail', 'spike', 'shell', 'antenna', 'frill', 'neck', 'beak', 'plate', 'lamp']; // plate・lamp：ルール版14
 export const PART_AT = ['head', 'front', 'mid', 'back', 'top', 'under', 'tail'];
 const { MAIN: M, LIGHT: LI, SHADOW: SH, ACCENT: AC, GLOW: GW } = ROLE;
 const BODY_R = [M, LI, SH]; // 体の役わり（差し色の翼・ヒレ・光る芯は体に数えない）
@@ -278,7 +284,7 @@ function rowPts(g, a, at, cnt) {
 // 脚：体型が描く本数（二足2・四足4）より多い分を、虫のように細く（ぜんぶで8本まで）。外の脚ほど高くから出て遠くへ（交差しない）
 // 歩く・はうこまで交互に上げる。横向きで対（sym）なら1本おきに奥（1段暗く）
 function legX(ly, { a, p, k, q, plan }) {
-  const E = Math.min(8, q.k) - a.legs, sc = SC[k], s = q.s, far = q.list.some((e) => e.sym), st = p.step || p.squash;
+  const E = Math.min(plan === 'serpent' ? 4 : 8, q.k) - a.legs, sc = SC[k], s = q.s, far = q.list.some((e) => e.sym), st = p.step || p.squash; // ルール版14：ヘビの脚は4本まで（ムカデに見えすぎない）
   const [bx, by, brx, bry] = a.body, rim = (deg) => [bx + Math.cos(rad(deg)) * Math.max(0, brx - 1), by + Math.sin(rad(deg)) * Math.max(0, bry - 1)];
   // 四足：前と後ろへ開く（ひざから地面へ）。腹のまん中は、もとの脚のすきまが広いときだけ
   const quad = ['f0', 'b0', ...(brx * 0.7 >= 5 ? ['m'] : []), 'f1', 'b1'];
@@ -309,11 +315,12 @@ function legX(ly, { a, p, k, q, plan }) {
       if (!pt) break;
       const [x0, y0, r0] = pt, back = i % 2, t = back ? ly.far : ly.near;
       line(t, x0 + (back ? 1 : 0), Math.round(y0 + r0 - 1), x0 + (back ? 1 : 0) + (st && i % 2 === (st > 0 ? 0 : 1) ? 1 : 0), GROUND, back ? SH : M);
-    } else if (plan === 'avian' || plan === 'fish') { // 鳥：うしろに細い脚をたす・魚：腹の下に短い脚（歩く魚）
+    } else if (plan === 'avian' || plan === 'fish' || plan === 'theropod') { // 鳥・恐竜の二足：うしろに細い脚をたす・魚：腹の下に短い脚（歩く魚）
       if (a.air) break;
       const xs = bx + (r % 2 ? -1 : 1) * brx * (0.25 + 0.2 * (r >> 1)) + (sd > 0 ? 0 : -1), y0 = by + bry - 1, back = sd < 0, t = back ? ly.far : ly.near;
       line(t, xs, y0, xs + (st && sd === st ? 1 : 0), GROUND, back ? SH : M);
-    } else { // 結晶：台座のわきから細い破片の脚（光は左上）
+    } else if (plan !== 'crystal') break; // ルール版14 の体型は 体型が描く脚だけ（虫・はねる子・もぐる子・コウモリ・けだま）
+    else { // 結晶：台座のわきから細い破片の脚（光は左上）
       const y0 = GROUND - 3 - 2 * r;
       two(ly.near, bx + sd * (a.base - 1), y0, bx + sd * (brx + (1 + 1.5 * r) * sc), y0 - 1 - r, bx + sd * (brx + (2 + 2 * r) * sc), GROUND, sd < 0 ? LI : SH);
     }
@@ -404,6 +411,7 @@ function spikeX(ly, { g, a, k, q }) {
 
 // 触角：頭から1〜2本・長さは s・先に小さな玉（0.7 からは光る）。先は動きにあわせてゆれる
 function antX(ly, { g, a, p, k, q }) {
+  if (a.bug) return; // 虫は体型が触角を描く
   const c = Math.min(2, q.k), len = (3 + q.s * 5) * SC[k], wob = p.sway || p.lean || p.step || p.squash || 0, tip = q.s >= 0.7 ? GW : AC;
   const one = (t, deg, d1, d2, tv) => {
     const [x0, y0] = surf(g, a.head[0], a.head[1], deg), mx = x0 + Math.cos(rad(d1)) * len * 0.55, my = y0 + Math.sin(rad(d1)) * len * 0.55;
@@ -449,7 +457,9 @@ function beakX(ly, { a, k, q, plan }) {
   if (a.side) { const x0 = Math.round(hx + hrx) - 1, y0 = Math.round(hy); poly(ly.front, [[x0, y0 - 1], [x0, y0 + 1], [x0 + len, y0 + (q.s > 0.6 ? 1 : 0)]], AC); }
   else { const y0 = Math.round(hy + hry * 0.35); poly(ly.front, [[hx - 1.5, y0], [hx + 1.5, y0], [hx, y0 + len]], AC); }
 }
-const PART_DRAW = [['tentacle', tentX], ['antenna', antX], ['horn', hornX], ['spike', spikeX], ['leg', legX], ['tail', tailX], ['wing', wingX], ['frill', frillX], ['beak', beakX]];
+const H2 = { rowPts, surf, SC, EYE_AT: null, NECKY: ['quad', 'biped', 'avian', 'serpent', 'theropod'] }; // creature-parts2.js へわたす道具（EYE_AT は下で）
+const PART_DRAW = [['tentacle', tentX], ['antenna', antX], ['horn', hornX], ['spike', spikeX], ['leg', legX], ['tail', tailX], ['wing', wingX], ['frill', frillX], ['beak', beakX],
+  ['plate', (ly, c) => plateX(ly, c, H2)], ['neck', (ly, c) => headsX(ly, c, H2)], ['lamp', (ly, c) => lampX(ly, c, H2)]]; // ルール版14：背中の板・頭2つ・光る器官
 // 4こまの体型の絵（shots）で、部品ごとに枠に入る段を決めてから、こま f に重ねる
 function addParts(g, P, shots, f, plan) {
   const LAYERS = ['near', 'far', 'mid', 'front'], mk = () => Object.assign(grid(g.floor), { box: true, miss: 0 });
@@ -496,6 +506,7 @@ const EYE_AT = {
   side: { front: [0.55, -0.15], mid: [0, 0], back: [-0.5, -0.15], top: [0, -0.6], under: [0.1, 0.55], tail: [-0.75, 0.05] },
   front: { front: [0, 0.1], mid: [0.6, 0], back: [0, -0.5], top: [0, -0.65], under: [0, 0.55], tail: [-0.55, 0.4] },
 };
+H2.EYE_AT = EYE_AT;
 function moreEyes(g, q, a, eye, dna) {
   const taken = eyePts(...eye, dna), cand = [];
   for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) cand.push([dx, dy, dx * dx + 2 * dy * dy + (dy > 0 ? 0.5 : 0) + (dx > 0 ? 0.01 : 0)]);
@@ -565,7 +576,7 @@ export function drawCreature(dna, frame = 0, motion = null) {
   const palette = makePalette(dna);
   if (warn >= WARN_MIN) warnPalette(palette, dna, wk);
   if (leaf >= LEAF_MIN) leafPalette(palette, dna);
-  if (P) partsPalette(palette);
+  if (P || PLANS2[plan]) partsPalette(palette); // ルール版14：体型 その2 も奥の差し色を使う（部位のない前の絵の色の表は前と同じ）
   return { pixels: finish(g), palette };
 }
 

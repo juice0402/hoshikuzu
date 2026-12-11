@@ -19,6 +19,9 @@ import { poseImg, grassAt, dustAt, sparkleAt, holeAt, printsAt, wakeAt, ringAt, 
 import { causeColor } from './touch.js';
 
 const cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+// ルール版14：はばたく体型・頭を下げる時に横向きの体型・もぐる子の もぐる／土の中／出てくる 秒
+const FLAPPERS = ['avian', 'bat', 'insect'], SIDE_BOW = ['quad', 'theropod', 'hopper', 'digger', 'insect'];
+const MOLE_D = 0.9, MOLE_H = 2.6, MOLE_U = 0.7;
 // 冬のくらしの暦（12/9 夜：季節の形から）：きびしい時期＝寒い時期（気温の動き t が深い）か かわく時期（wet が深い）＝season.js の se.harsh(y)
 //   その少し前に出ていく・もぐる（LEAD は1年のうち）・きびしい間はいない・あけたら出てくる／帰ってくる。どちらの時期もない窓では、みんなふつうに暮らす
 const LEAD_SLEEP = 0.07, LEAD_MIG = 0.1, WAKE_Y = 0.03;
@@ -152,7 +155,8 @@ export function drawCritters(b, list, g, cam, model, v, L, t, info, h, quiet) {
     // 12/10 泳ぐこま：水面の子と、海の底の窓で水の中をおよぐ子（浮く体・翼の子はのぞく）。よく泳ぐ子は もぐる・脚のない子は はねる
     const paddle = swim || (fly && info.under && l.traits.aquatic > 0.45 && l.traits.buoyancy <= 0.5 && l.dna.bodyPlan !== 'floater');
     const deep = swim && l.traits.aquatic > 0.7, leap = swim && l.traits.aquatic > 0.65 && (l.traits.legs ?? 0) < 0.2;
-    const flap = !paddle && fly && l.dna.bodyPlan === 'avian', fishy = l.dna.bodyPlan === 'fish'; // ルール版13：空の鳥は はばたくこま・魚は水に深く（背びれと背中が見える）
+    const plan = l.dna.bodyPlan, bouncy = plan === 'hopper' || plan === 'fluff'; // ルール版14：はねる子・けだま
+    const flap = !paddle && fly && FLAPPERS.includes(plan), fishy = plan === 'fish'; // ルール版13：空の鳥は はばたくこま（ルール版14：コウモリ・虫も）・魚は水に深く（背びれと背中が見える）
     const motion = paddle ? 'swim' : flap ? 'flap' : null;
     // 巣と塚（この系統の）：colony はそのまわり・巣づくりはそこへ。巣の行のすぐ手前を歩く
     const myNests = fly || swim ? [] : nests.filter((s) => s.seed.startsWith(`${l.dna.seed}:`));
@@ -304,7 +308,20 @@ export function drawCritters(b, list, g, cam, model, v, L, t, info, h, quiet) {
       }
       const moving = Math.abs((w.lx[i] ?? x) - (i ? w.fx[i] : w.x)) > 0.01; w.lx[i] = i ? w.fx[i] : w.x;
       const grounded = isGrounded(l.dna), still = !moving && grounded && !fly && !swim;
-      const f = still ? 0 : Math.floor(t * (paddle ? 4 : flap ? 6 : 5) + j + i * 2) % FRAMES;
+      // ルール版14：はねる子は ぴょんぴょん（こまと高さを はねの位相から・とぶ間は けりだす こま）・けだまは ぽよんと小さく
+      let jy = 0, fj = null;
+      if (bouncy && moving && !fly && !swim && wp === 'out' && !ghost) {
+        const P = plan === 'hopper' ? 0.85 : 0.6, ph = ((t + rnd(id, `hp${i}`) * P) / P) % 1, air = ph < 0.5 ? Math.sin((ph / 0.5) * Math.PI) : 0;
+        jy = -Math.round(air * mi * (plan === 'hopper' ? 0.3 : 0.12));
+        fj = plan === 'hopper' ? (air > 0 ? 2 : ph < 0.62 ? 3 : ph < 0.85 ? 0 : 1) : air > 0.15 ? 3 : 1;
+      }
+      // もぐる子：しばらく歩くと 地面にもぐり（下から消える）、少し先で 顔を出す（穴と土ぼこり）
+      let mole = 0;
+      if (plan === 'digger' && !fly && !swim && wp === 'out' && !ghost && w.dg[i] == null) {
+        const C = 15, ph = (t + rnd(id, `mo${i}`) * C) % C, t0 = C - MOLE_D - MOLE_H - MOLE_U, q = ph - t0;
+        if (q > 0) mole = q < MOLE_D ? q / MOLE_D : q < MOLE_D + MOLE_H ? 1 : 1 - (q - MOLE_D - MOLE_H) / MOLE_U;
+      }
+      const f = fj ?? (still ? 0 : Math.floor(t * (paddle ? 4 : flap ? 6 : 5) + j + i * 2) % FRAMES);
       // 群れの子が歩けない所（水・崖）にいる時と、窓の生き物が10体をこえた時は、少しずつ消える（ぱっと消えない）
       const cell = g.mask[ground * g.W + Math.min(g.W - 1, Math.max(0, x + (mi >> 1)))];
       const inNest = colony && w.cs[i] === 'in';
@@ -318,18 +335,20 @@ export function drawCritters(b, list, g, cam, model, v, L, t, info, h, quiet) {
       let pose = null;
       if (digF < 1) pose = 'dig';
       else if (act && still) pose = act.k === 'rest' ? 'rest' : act.k === 'drink' && i === 0 ? 'drink' : act.k === 'eat' && l.traits.meat < 0.3 ? 'eat' : act.k === 'build' && i === 0 && act.at ? 'build' : null;
-      const img = pose ? poseImg(memo, key, simg, pose, t, i, l.dna.bodyPlan === 'quad') : simg;
+      const img = pose ? poseImg(memo, key, simg, pose, t, i, SIDE_BOW.includes(plan)) : simg;
       const sw = swim ? swimPhase(rnd, id, i, t, deep, leap) : null, swk = cl(1 - Math.abs(w.sink - m * (fishy ? 0.5 : 0.38)) / (m * 0.5)) * (1 - goP); // 水から来たばかり（うきあがる間）と出ていく間は 少しずつ小さく
       if (sw) { sw.d *= swk; sw.jump *= swk; }
       const wob = swim ? Math.sin(t * 1.7 + j + i * 1.3) * 0.8 : 0; // 水面で小さくゆれる・もぐる・はねる
       const bob = fly ? Math.round(Math.sin(t * 1.3 + j + i) * 3 * sci) : 0, sink = Math.round(w.sink + (swim ? goP * mi * 0.6 : 0) + wob + (sw ? sw.d * mi * 0.72 - sw.jump * mi * 0.6 : 0)); // まとめて1回だけ丸める（別々に丸めると 同じこまで4ドットとんだ）
       const drop = w.drop != null ? Math.round(-(1 - cl((t - w.drop) / 4)) * g.H * 0.22) : 0; // 新しい空の子は、空から降りてくる
       const lift = fly && goP > 0 ? Math.round(-goP * g.H * 0.3) : 0, hp = hop && i <= 1 ? -Math.max(1, Math.round(2 * sci)) : 0;
-      const top = y0 - mi + 1 + bob + sink + drop + lift + hp;
-      const it = { wid: `${id}:${i}`, lid: l.id, y: ground, kind: 'cr', img, gx: x, top, z: zi, flip: !dir, fly, swim, wy: swim ? y0 - 1 : Infinity, fade: Math.min(fade, fv, digF) };
+      const top = y0 - mi + 1 + bob + sink + drop + lift + hp + jy + Math.round(mole * mi);
+      const sx = cam.x(x, zi);
+      if (mole > 0) { holeAt(b, sx + mi / 2, ground, mi, L); if (mole < 1) dustAt(b, sx + mi / 2, ground, t, L, soil); } // もぐる子の穴（もぐる間・出てくる間）
+      if (mole >= 1) continue; // 土の中（窓には出ない）
+      const it = { wid: `${id}:${i}`, lid: l.id, y: ground, kind: 'cr', img, gx: x, top, z: zi, flip: !dir, fly, swim, wy: swim ? y0 - 1 : Infinity, fade: Math.min(fade, fv, digF), cut: mole > 0 ? ground : Infinity };
       if (mi > w.ms) w.ms = mi;
       list.push(it); w.last.push(it);
-      const sx = cam.x(x, zi);
       // 水面：水を切るあと・もぐる／出る／はねる時の波紋としぶき・もぐっている間のあわ（海の底の窓は ときどき あわ）
       if (sw && fade > 0.3) {
         const wc = model.water.col, mx = sx + mi / 2;
@@ -346,7 +365,7 @@ export function drawCritters(b, list, g, cam, model, v, L, t, info, h, quiet) {
       w.pts = w.pts || [];
       if (moving && se && se.snow > 0.05 && !fly && !swim && snowAt(x + (mi >> 1), ground) && t - (w.pts[i] ?? -9) > 0.45) { w.pts[i] = t; prints.push({ gx: x + (mi >> 1) + (Math.floor(t * 2.5) % 2), sx: Math.round(sx + mi / 2) + (Math.floor(t * 2.5) % 2), y: ground, t }); }
       // 共生：小さな系統が、先頭の背に乗る。すみつく系統（ルール版5）は、相手の体のわきに生えるように小さくくっつく（来た時・はなれた時も少しずつ）
-      const rdNow = i === 0 && !ghost ? riders.find((o) => o.host === l.id) : null;
+      const rdNow = i === 0 && !ghost && !bouncy ? riders.find((o) => o.host === l.id) : null; // ルール版14：はねる子・けだまの背には乗らない（はねると とんだ）
       if (i === 0) { if (rdNow) w.rd = rdNow; const want2 = rdNow ? 1 : 0, rv0 = w.rv ?? (prev ? 0 : want2); w.rv = rv0 + Math.max(-dtz * 2, Math.min(dtz * 2, want2 - rv0)); }
       const rd = i === 0 && w.rv > 0.02 && w.rd;
       if (rd) {

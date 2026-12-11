@@ -52,6 +52,27 @@ const GENES = ['tempCenter', 'tempWidth', 'birthRate', 'brainPotential', 'cooper
 const UNIT = ['brainPotential', 'cooperation', 'symbiosis', 'meat', 'toxin', 'photo', 'parasite', 'builder', 'decomp'];
 
 // 親から子へ：多くはそのまま、少しだけ変える（変異は向きを決めずランダム。選ぶのは生き残り）
+// ルール版14：体型の大きな変異の行き先。PLAN_TO はいつも・PLAN_MORE は体の条件（moreOk）がそろった時だけ
+const PLAN_TO = { blob: ['quad', 'floater', 'plantoid', 'fish', 'serpent'], floater: ['blob', 'biped', 'fish'], quad: ['biped', 'blob', 'serpent', 'avian'], biped: ['quad', 'floater', 'avian'], plantoid: ['blob', 'crystal'], crystal: ['plantoid', 'quad'],
+  serpent: ['quad', 'blob', 'fish'], avian: ['biped', 'quad'], fish: ['blob', 'serpent', 'quad'],
+  insect: ['blob', 'quad', 'biped'], theropod: ['biped', 'quad', 'avian'], hopper: ['quad', 'biped', 'fish'], digger: ['quad', 'blob', 'serpent'], bat: ['avian', 'quad', 'floater'], fluff: ['floater', 'quad', 'blob'] };
+const PLAN_MORE = { blob: ['insect', 'digger', 'fluff'], floater: ['bat', 'fluff'], quad: ['insect', 'theropod', 'hopper', 'digger', 'bat', 'fluff'], biped: ['theropod', 'hopper', 'insect'],
+  serpent: ['digger'], avian: ['bat', 'theropod'], fish: ['hopper'] };
+//   虫＝小さい体・恐竜の二足＝大きい体・はねる子＝よく育った脚・もぐる子＝すみか作りが少し強い・コウモリ＝翼がある・けだま＝寒さが好き
+function moreOk(plan, g) {
+  const d = g.dna, sz = ((d.bodyW ?? 0.5) + (d.bodyH ?? 0.5)) / 2, has = (t, v) => partSize(d.parts || [], t) >= v;
+  switch (plan) {
+    case 'insect': return sz <= 0.4;
+    case 'theropod': return sz >= 0.6;
+    case 'hopper': return has('leg', 0.4);
+    case 'digger': return (g.builder ?? 0) >= 0.25;
+    case 'bat': return has('wing', 0.3);
+    case 'fluff': return (g.tempCenter ?? 15) <= 0;
+    default: return false;
+  }
+}
+const WALKERS = { quad: 2, biped: 1, avian: 1, insect: 3, theropod: 1, hopper: 2, digger: 2, fluff: 1 }; // 歩く体になった時に生える脚（対の数）
+
 export function mutateGenome(g0, key, boost = 1) {
   const g = withGenes(g0), r = makeRng('genome-mutate', g.dna.seed, key);
   const c = { ...g, dna: { ...mutateDNA(g.dna, key, boost), parts: mutateParts(g.dna.parts, `${g.dna.seed}.${key}`, boost) } }; // 器官は部位の変異で（mutateDNA の器官の値は下で部位から写しなおす）
@@ -75,11 +96,10 @@ export function mutateGenome(g0, key, boost = 1) {
   // 体型がかわる大きな変異（まれ）：海の軟体から脚のある体・浮く体へ、またその逆へ
   if (r.chance(0.06 * boost)) {
     // ルール版13：ヘビ（脚をなくした体・軟体がのびた体）・鳥（二足や四足が かるくなった体）・魚（軟体・浮く体が泳ぐ体に）へも
-    const to = { blob: ['quad', 'floater', 'plantoid', 'fish', 'serpent'], floater: ['blob', 'biped', 'fish'], quad: ['biped', 'blob', 'serpent', 'avian'], biped: ['quad', 'floater', 'avian'], plantoid: ['blob', 'crystal'], crystal: ['plantoid', 'quad'],
-      serpent: ['quad', 'blob', 'fish'], avian: ['biped', 'quad'], fish: ['blob', 'serpent', 'quad'] }[c.dna.bodyPlan] || ['quad', 'blob'];
-    const plan = r.pick(to);
+    // ルール版14：体型 その2 は 体の条件がそろった時だけ（PLAN_MORE）。もどる道もある
+    const plan = r.pick([...(PLAN_TO[c.dna.bodyPlan] || ['quad', 'blob']), ...(PLAN_MORE[c.dna.bodyPlan] || []).filter((k) => moreOk(k, c))]);
     c.dna = { ...c.dna, bodyPlan: plan };
-    if (['quad', 'biped', 'avian'].includes(plan) && !c.dna.parts.some((x) => x.t === 'leg')) c.dna.parts.push({ t: 'leg', n: plan === 'quad' ? 2 : 1, s: 0.3, at: 'under', sym: 1 }); // 歩く体になると脚が生える
+    if (WALKERS[plan] && !c.dna.parts.some((x) => x.t === 'leg')) c.dna.parts.push({ t: 'leg', n: WALKERS[plan], s: 0.3, at: 'under', sym: 1 }); // 歩く体になると脚が生える
   }
   c.dna = syncDevs(c.dna);
   c.diet = c.meat > 0.3 ? 'omni' : 'plant'; // 前の形の目印（表示用）
@@ -97,11 +117,12 @@ function partBased(g, d) {
   const manipulation = clamp(Math.max(b.grip, g.symbiosis * 0.6), 0, 1);
   const sapience = clamp(g.brainPotential * 0.5 + g.cooperation * 0.25 + manipulation * 0.25, 0, 1);
   const defense = clamp(b.defense + size * 0.25 + (d.bodyPlan === 'crystal' ? 0.35 : 0) + g.builder * 0.2, 0, 1);
-  const speed = clamp(mobility * 0.75 + b.tail * 0.2 + b.buoyancy * 0.15 - b.shell * 0.25, 0, 1);
+  const speed = clamp(mobility * 0.75 + b.tail * 0.2 + b.buoyancy * 0.15 - b.shell * 0.25 + b.jump * 0.15, 0, 1); // ルール版14：はねる子は にげ足が速い
   const colorful = clamp(((d.sat ?? 50) - 30) / 45 * 0.7 + (d.pattern && d.pattern !== 'none' ? 0.3 : 0) + b.show - b.hide, 0, 1);
   return {
     aquatic: b.aquatic, buoyancy: b.buoyancy, legs: b.legs, mobility, manipulation, organCost: b.upkeep, size, sapience, parts: b.count, neck: b.neck, beak: b.beak, // neck・beak：ルール版13
-    detect: b.detect, defense, speed, colorful, camo: 1 - colorful, meat: g.meat, toxin: g.toxin, photo: g.photo, builder: g.builder, decomp: g.decomp ?? 0,
+    detect: clamp(b.detect + (g.meat > 0.5 ? b.lamp * 0.2 : 0), 0, 1), defense, speed, colorful, camo: 1 - colorful, meat: g.meat, toxin: g.toxin, photo: g.photo, builder: g.builder, decomp: g.decomp ?? 0, // 光る器官で えものを さそう（ルール版14）
+    fur: b.fur, burrow: b.burrow, plate: b.plate, lamp: b.lamp, heads: b.heads, // ルール版14：毛（寒さ）・もぐる（土の中は気温が おだやか）・背中の板（暑さ）・光る器官・頭の数
     ...ways(g, speed, b.buoyancy, b.fin),
   };
 }
@@ -208,8 +229,8 @@ export const thornOk = (t) => clamp(t.defense * 1.3 + (t.beak || 0) * 0.8, 0, 1)
 // ---- ルール版11（12/10）：見た目が環境に合っていく（同じ系統のまま・名前も同じ・見た目の DNA の ad をふやす＝窓の絵を描きなおす）----
 //   kind ごとに、見てわかる所（体の大きさ・部位・色）と、はたらき（気温の好み・守り・見つける・泳ぐ・歩く）を同じ向きに少し変える
 //   どれがえらばれるかは pulse.js の adaptWeights（すむ所の寒さ・暑さ・かわき・暗さ・かられる・かる・水）
-export const ADAPT_KINDS = ['big', 'frill', 'pale', 'slim', 'bright', 'shell', 'spikes', 'horns', 'camo', 'eyes', 'fins', 'legs', 'neck', 'beak']; // neck・beak：ルール版13（高い木・とげの草）
-const ADAPT_PART = { frill: 'frill', shell: 'shell', spikes: 'spike', horns: 'horn', eyes: 'eye', fins: 'fin', legs: 'leg', neck: 'neck', beak: 'beak' };
+export const ADAPT_KINDS = ['big', 'frill', 'pale', 'slim', 'bright', 'shell', 'spikes', 'horns', 'camo', 'eyes', 'fins', 'legs', 'neck', 'beak', 'plates', 'lamp']; // neck・beak：ルール版13（高い木・とげの草）・plates・lamp：ルール版14（暑さ・暗さ）
+const ADAPT_PART = { frill: 'frill', shell: 'shell', spikes: 'spike', horns: 'horn', eyes: 'eye', fins: 'fin', legs: 'leg', neck: 'neck', beak: 'beak', plates: 'plate', lamp: 'lamp' };
 export const adaptRoom = (g, kind) => { // まだ その向きに変われる余地があるか
   const d = g.dna;
   switch (kind) {
@@ -249,6 +270,7 @@ export function adaptGenome(g0, kind, T = null) {
     case 'camo': d.sat = Math.round(clamp((d.sat ?? 50) - 20, 8, 95)); d.light = Math.round(clamp((d.light ?? 50) + (50 - (d.light ?? 50)) * 0.5, 20, 84)); break;
     case 'frill': d.parts = growPart(d.parts, 'frill', 0.4); toward(COEF.adaptTemp * 0.5); break;
     case 'eyes': { const e = (d.parts || []).filter((x) => x.t === 'eye' && x.at === 'head').reduce((a, x) => a + x.n, 0); d.parts = partSize(d.parts, 'eye') >= 0.6 && e < 3 ? addEye(d.parts) : growPart(d.parts, 'eye', 0.4); break; } // 目：大きく、大きい時は1つふえる
+    case 'lamp': if (d.bodyPlan === 'insect' && !d.parts.some((x) => x.t === 'lamp')) d.parts.push({ t: 'lamp', n: 1, s: 0.5, at: 'tail', sym: 0 }); else d.parts = growPart(d.parts, 'lamp', 0.45); break; // 虫は おしりが光る（ホタル）・ほかは頭の ちょうちん
     default: d.parts = growPart(d.parts, ADAPT_PART[kind], kind === 'spikes' ? 0.35 : 0.45);
   }
   c.dna = { ...syncDevs(d), ad: (g.dna.ad || 0) + 1 };

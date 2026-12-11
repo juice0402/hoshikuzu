@@ -12,7 +12,7 @@ const hueGap = (a, b) => { const d = Math.abs(((a ?? 0) - (b ?? 0)) % 360); retu
 const mainRegion = (pops) => Object.entries(pops || {}).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
 
 // ルール版11（12/10）：さいきん すむ所に合わせて変わった所（AI のことば ADAPT_SAY と同じ所を言う）
-export const ADAPT_INFO = { big: 'ちかごろ からだが 大きく なった', slim: 'ちかごろ からだが ほっそり した', frill: 'ちかごろ くびに えりが できた', pale: 'ちかごろ 色が しろっぽく なった', bright: 'ちかごろ 色が あざやかに なった', camo: 'ちかごろ 色が まわりに まぎれてきた', shell: 'ちかごろ 殻が できた', spikes: 'ちかごろ とげが ふえた', horns: 'ちかごろ 角が のびた', eyes: 'ちかごろ 目が 大きく なった', fins: 'ちかごろ ヒレが のびた', legs: 'ちかごろ あしが ながく なった' , neck: 'ちかごろ くびが ながく なった', beak: 'ちかごろ くちばしが できた' };
+export const ADAPT_INFO = { big: 'ちかごろ からだが 大きく なった', slim: 'ちかごろ からだが ほっそり した', frill: 'ちかごろ くびに えりが できた', pale: 'ちかごろ 色が しろっぽく なった', bright: 'ちかごろ 色が あざやかに なった', camo: 'ちかごろ 色が まわりに まぎれてきた', shell: 'ちかごろ 殻が できた', spikes: 'ちかごろ とげが ふえた', horns: 'ちかごろ 角が のびた', eyes: 'ちかごろ 目が 大きく なった', fins: 'ちかごろ ヒレが のびた', legs: 'ちかごろ あしが ながく なった' , neck: 'ちかごろ くびが ながく なった', beak: 'ちかごろ くちばしが できた' , plates: 'ちかごろ せなかに いたが ならんだ', lamp: 'ちかごろ からだが ひかるように なった' };
 export function creatureInfo(l, v) {
   const g = l.genome || {}, t = l.traits || {}, d = l.dna || {}, others = (v.lineages || []).filter((o) => o.id !== l.id);
   const nameOf = (id) => others.find((o) => o.id === id)?.name || null;
@@ -40,6 +40,16 @@ export function creatureInfo(l, v) {
   if (d.bodyPlan === 'serpent') add(t.buoyancy >= 0.55 ? 'りゅうのように 空を飛ぶ' : legsN >= 4 ? 'たくさんの あしで\u200bはって すすむ' : 'からだを くねらせて すすむ');
   else if (d.bodyPlan === 'fish') add(legsN ? 'ヒレと あしで\u200b水べを あるく' : '水の なかを すいすい およぐ');
   else if (d.bodyPlan === 'avian' && t.buoyancy < 0.55) add('とべないけれど\u200bはやく あるく');
+  // ルール版14：体型 その2・頭が2つ・光る器官・背中の板
+  else if (d.bodyPlan === 'insect') add(t.buoyancy >= 0.55 ? 'はねで ひらひら とぶ' : 'ちいさな あしで\u200bちょこちょこ あるく');
+  else if (d.bodyPlan === 'theropod') add((g.meat ?? 0) >= 0.5 ? 'おおきな あごで\u200bえものを かむ' : 'ふたつの あしで\u200bどしどし あるく');
+  else if (d.bodyPlan === 'hopper') add('ぴょんぴょん はねて\u200bすすむ');
+  else if (d.bodyPlan === 'digger') add('つちに トンネルを\u200bほって くらす');
+  else if (d.bodyPlan === 'bat') add(t.buoyancy >= 0.55 ? 'よるの 空を\u200bとびまわる' : 'まくの はねを\u200bたたんで くらす');
+  else if (d.bodyPlan === 'fluff') add('ふわふわの けで\u200bさむさに つよい');
+  if ((t.heads ?? 1) >= 2) add('あたまが ふたつ ある');
+  if ((t.lamp ?? 0) >= 0.3) add((d.parts || []).some((x) => x.t === 'lamp' && x.at === 'head' && x.s >= 0.3) ? 'あたまの ひかりで\u200bえものを さそう' : 'くらい ところで\u200bからだが ひかる');
+  if ((t.plate ?? 0) >= 0.2) add('せなかの いたで\u200bあつさを にがす');
   if ((t.neck ?? 0) >= 0.3) add((g.meat ?? 0) < 0.5 ? 'ながい くびで\u200bたかい きの はを 食べる' : 'ながい くびで\u200bとおくまで みわたす');
   if ((t.beak ?? 0) >= 0.3) add('くちばしで ついばむ');
   // 冬のすごし方（ルール版8）

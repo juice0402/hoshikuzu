@@ -10,7 +10,7 @@ export const GROUND = 29; // 接地する体型の足もと（どの体型もこ
 export const VISIBLE = 0.15;
 const M = ROLE.MAIN, A = ROLE.ACCENT, L = ROLE.LIGHT, S = ROLE.SHADOW, GL = ROLE.GLOW;
 const R = Math.round;
-const cx = (x) => clamp(x, 2, SIZE - 3); // 手足の先が枠の外へ出ないように
+export const cx = (x) => clamp(x, 2, SIZE - 3); // 手足の先が枠の外へ出ないように
 
 // ---- 描くための小さな道具 ----
 // floor より下には描かない（接地する体型は GROUND。地面にめりこまない）
@@ -112,7 +112,7 @@ export function headRadii(shape, hr, side = false) {
 }
 
 // 頭（軟体・浮遊は胴が頭がわり）と、その上の物：えらビレ・花びら・角・とさか。最後に頭を描いて根もとを隠す
-function headStack(g, x, y, rx, ry, o = {}) {
+export function headStack(g, x, y, rx, ry, o = {}) {
   const { horn = 0, crest = 0, fin = 0, petals = 0, side = false, leafy = false } = o;
   if (fin) for (const s of [-1, 1]) poly(g, [[x + s * (rx - 1), y - 1], [x + s * (rx - 1), y + 1], [cx(x + s * (rx + fin)), y - R(fin * 0.6)]], A);
   if (petals) {
@@ -152,7 +152,7 @@ function measureUp(o, rx, ry) {
   return 0;
 }
 // 頭の上が limit 行より上へ出るなら、角を短くする（とさか・頭の形はそのまま）
-function fitHorn(o, rx, ry, room) {
+export function fitHorn(o, rx, ry, room) {
   const h = { ...o };
   let up = measureUp(h, rx, ry);
   while (h.horn > 0 && up > room) { h.horn--; up = measureUp(h, rx, ry); }
@@ -160,7 +160,7 @@ function fitHorn(o, rx, ry, room) {
 }
 
 // 葉（光合成）の生えぎわ：だ円の上のふち（t は -1〜1 の横の位置）から1ピクセル内がわ。[x, y, 向き（度・-90 が真上）]
-const rim = (x, y, rx, ry, t, deg) => [x + t * rx, y - ry * Math.sqrt(1 - t * t) + 1, deg];
+export const rim = (x, y, rx, ry, t, deg) => [x + t * rx, y - ry * Math.sqrt(1 - t * t) + 1, deg];
 
 // 2本ずつ扇形に広がる翼（二足・結晶）
 function fanWings(g, x, y, wing) {
