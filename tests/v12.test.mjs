@@ -16,7 +16,7 @@ const wiseStar = (() => {
   throw new Error('町の前に かしこい命がいる星が見つからない');
 })();
 
-test('ルール版は12', () => assert.equal(RULE_VERSION, 12));
+test('ルール版は12より新しい', () => assert.ok(RULE_VERSION >= 12)); // 12/10 ルール版13
 
 test('かしこい命は 町の芽の手前：view に wise・知恵は命の時代でも押せる・繁栄と探求は押せない', () => {
   const s = structuredClone(wiseStar); s.stardust += 500;

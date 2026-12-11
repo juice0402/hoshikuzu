@@ -6,7 +6,7 @@
 //   決まった時間に決まったできごとを出すのではない：どれが起きるかは星の様子（重み）と運。同じ seed・同じ操作なら同じ
 import { COEF, NEIGHBORS } from './params.js';
 import { makeRng, clamp } from '../core/rng.js';
-import { traits, adaptGenome, adaptRoom, ADAPT_KINDS } from './genome.js';
+import { traits, adaptGenome, adaptRoom, ADAPT_KINDS, reachOf, thornOk } from './genome.js';
 import { addEvent } from './events.js';
 import { tryInvent } from './tech.js';
 
@@ -49,6 +49,8 @@ export function envOf(L, g, ctx) {
     T, cold: clamp((tc - T) / 14 + W * 0.6, 0, 1.5), hot: clamp((T - tc) / 14, 0, 1.5), dry: g.ocean ? 0 : clamp(1 - wet, 0, 1),
     dark: clamp(1 - light, 0, 1), prey: clamp(((ctx.hunted?.get(L.id) || 0) / pop) * 25, 0, 1), hunter: t.meat > 0.55 ? 1 : 0,
     water: g.ocean ? 1 : 0, land: g.ocean ? 0 : 1, snow: T < -3 ? 1 : 0,
+    // ルール版13：草を食べる命にとって、とどかない高い木・食べにくい とげの草（首とくちばしの向きに）
+    tall: !g.ocean && t.meat < 0.5 ? clamp((g.tall || 0) * (1 - reachOf(t)) * 1.6, 0, 1) : 0, thorn: !g.ocean && t.meat < 0.5 ? clamp((g.thorn || 0) * (1 - thornOk(t)) * 1.6, 0, 1) : 0,
   };
 }
 // どの向きに変わりやすいか（余地のない物は 0）
@@ -56,13 +58,13 @@ export function adaptWeights(L, e) {
   const w = {
     big: e.cold * 1.2, frill: e.cold * 0.8, pale: e.cold * e.snow * 1.1, slim: e.hot * 1.2, bright: e.hot * 0.5 + (1 - e.dark) * 0.1,
     shell: e.dry * 0.5 + e.prey * 0.6, spikes: e.prey * 0.8, horns: e.prey * 0.4, camo: e.prey * 0.6, eyes: e.dark * 1.0 + e.hunter * 0.4,
-    fins: e.water * 0.8, legs: e.land * (e.hunter * 0.6 + e.prey * 0.4 + 0.1),
+    fins: e.water * 0.8, legs: e.land * (e.hunter * 0.6 + e.prey * 0.4 + 0.1), neck: e.tall * 1.2, beak: e.thorn * 0.9 + e.hunter * e.land * 0.15,
   };
   for (const k of ADAPT_KINDS) w[k] = adaptRoom(L.genome, k) ? w[k] + 0.04 : 0;
   return w;
 }
 const pickW = (r, w) => { let x = r.next() * Object.values(w).reduce((a, v) => a + v, 0); for (const k of Object.keys(w)) { x -= w[k]; if (x <= 0 && w[k] > 0) return k; } return Object.keys(w).find((k) => w[k] > 0) || null; };
-const pressureOf = (e) => Math.max(e.cold, e.hot, e.dry * 0.5, e.dark, e.prey, e.water * 0.4);
+const pressureOf = (e) => Math.max(e.cold, e.hot, e.dry * 0.5, e.dark, e.prey, e.water * 0.4, e.tall, e.thorn * 0.8);
 
 export function adaptLineage(s, L, g, kind, watch, why = 'law') {
   L.genome = adaptGenome(L.genome, kind, g.temperature);

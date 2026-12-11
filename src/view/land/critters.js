@@ -152,6 +152,8 @@ export function drawCritters(b, list, g, cam, model, v, L, t, info, h, quiet) {
     // 12/10 泳ぐこま：水面の子と、海の底の窓で水の中をおよぐ子（浮く体・翼の子はのぞく）。よく泳ぐ子は もぐる・脚のない子は はねる
     const paddle = swim || (fly && info.under && l.traits.aquatic > 0.45 && l.traits.buoyancy <= 0.5 && l.dna.bodyPlan !== 'floater');
     const deep = swim && l.traits.aquatic > 0.7, leap = swim && l.traits.aquatic > 0.65 && (l.traits.legs ?? 0) < 0.2;
+    const flap = !paddle && fly && l.dna.bodyPlan === 'avian', fishy = l.dna.bodyPlan === 'fish'; // ルール版13：空の鳥は はばたくこま・魚は水に深く（背びれと背中が見える）
+    const motion = paddle ? 'swim' : flap ? 'flap' : null;
     // 巣と塚（この系統の）：colony はそのまわり・巣づくりはそこへ。巣の行のすぐ手前を歩く
     const myNests = fly || swim ? [] : nests.filter((s) => s.seed.startsWith(`${l.dna.seed}:`));
     // 奥行き：前のこまに決めた奥行きを先に。巣のある系統は巣の手前。ほとんどは手前〜なかほど、ときどき遠くに小さく
@@ -233,7 +235,7 @@ export function drawCritters(b, list, g, cam, model, v, L, t, info, h, quiet) {
     }
     if (prev && prev.dug != null) hold = true;
     if (target != null && prev) steer(prev, target, t);
-    const w = walk(id, j, lo, hi, hold ? 0 : speed, t, swim ? m * 0.38 : 0, edge);
+    const w = walk(id, j, lo, hi, hold ? 0 : speed, t, swim ? m * (fishy ? 0.5 : 0.38) : 0, edge);
     const rows = () => (fly ? [] : runs(g, rowOf(g, z), kinds));
     // 冬ごもりから出てくる：穴の所から少しずつ（子は穴から歩いて出る）
     const ho = holes.get(l.id);
@@ -269,7 +271,9 @@ export function drawCritters(b, list, g, cam, model, v, L, t, info, h, quiet) {
     if (!ghost && fade > 0.3) drawn.set(l.id, { l, t });
     for (let i = 0; i < Math.max(total, w.fv.length); i++) { // 群れが小さくなった時は、うしろの子から少しずつ消える
       const kid = i >= n && i < total, kk = kid ? ks : 1;
-      const zi0 = fly ? zd : Math.min(1, Math.max(0.26, zd + (i ? ((i % 2 ? 1 : -1) * 0.04 * Math.ceil(i / 2)) : 0) + (life.social === 'pair' && i === 1 ? 0.05 : 0)));
+      const zt = fly ? zd : Math.min(1, Math.max(0.26, zd + (i ? ((i % 2 ? 1 : -1) * 0.04 * Math.ceil(i / 2)) : 0) + (life.social === 'pair' && i === 1 ? 0.05 : 0)));
+      w.fz = w.fz || []; // 12/10：ついていく子の奥行きも ゆっくり（つがい⇔群れが変わった時に、1こまで7行とんでいた）
+      const zi0 = fly || !i ? zt : (w.fz[i] = w.fz[i] == null || !prev ? zt : w.fz[i] + (zt - w.fz[i]) * Math.min(1, dtz * 1.5));
       const zi = fly ? zi0 : Math.max(0.2, zi0 - goP * (swim ? 0.18 : 0.3)), sci = scaleAt(zi), mi = Math.max(4, Math.round(32 * sci * kk * (1 + 0.1 * (l.dna.grow || 0)))), ground = rowOf(g, zi);
       const y0 = fly ? Math.round(g.HZ - (0.12 + (((j + i * 37) * 0.29) % 0.4)) * g.H * 0.9 * sci) : ground; // 遠い空の物は地平に近く見える
       let x = Math.round(w.x), dir = w.dir;
@@ -300,7 +304,7 @@ export function drawCritters(b, list, g, cam, model, v, L, t, info, h, quiet) {
       }
       const moving = Math.abs((w.lx[i] ?? x) - (i ? w.fx[i] : w.x)) > 0.01; w.lx[i] = i ? w.fx[i] : w.x;
       const grounded = isGrounded(l.dna), still = !moving && grounded && !fly && !swim;
-      const f = still ? 0 : Math.floor(t * (paddle ? 4 : 5) + j + i * 2) % FRAMES;
+      const f = still ? 0 : Math.floor(t * (paddle ? 4 : flap ? 6 : 5) + j + i * 2) % FRAMES;
       // 群れの子が歩けない所（水・崖）にいる時と、窓の生き物が10体をこえた時は、少しずつ消える（ぱっと消えない）
       const cell = g.mask[ground * g.W + Math.min(g.W - 1, Math.max(0, x + (mi >> 1)))];
       const inNest = colony && w.cs[i] === 'in';
@@ -309,13 +313,13 @@ export function drawCritters(b, list, g, cam, model, v, L, t, info, h, quiet) {
       const digF = w.dg[i] != null ? 1 - (t - w.dg[i]) / 2 : 1;
       if (want && digF > 0) count++;
       if (fv <= 0.02 || digF <= 0) continue;
-      const key = `cr:${l.dna.seed}:${l.dna.ad || 0}:${f}${paddle ? 's' : ''}`, base = memo(key, () => drawCreature(lookDna(l), f, paddle ? 'swim' : null)), simg = sized(key, base, mi, [ROLE.EYE, ROLE.GLOW]);
+      const key = `cr:${l.dna.seed}:${l.dna.ad || 0}:${f}${paddle ? 's' : flap ? 'f' : ''}`, base = memo(key, () => drawCreature(lookDna(l), f, motion)), simg = sized(key, base, mi, [ROLE.EYE, ROLE.GLOW]);
       // 姿：眠る（体を低く・ゆっくり上下）・食べる（頭を上下）・水を飲む（頭を下げる）・巣づくり・土にもぐる
       let pose = null;
       if (digF < 1) pose = 'dig';
       else if (act && still) pose = act.k === 'rest' ? 'rest' : act.k === 'drink' && i === 0 ? 'drink' : act.k === 'eat' && l.traits.meat < 0.3 ? 'eat' : act.k === 'build' && i === 0 && act.at ? 'build' : null;
       const img = pose ? poseImg(memo, key, simg, pose, t, i, l.dna.bodyPlan === 'quad') : simg;
-      const sw = swim ? swimPhase(rnd, id, i, t, deep, leap) : null, swk = cl(1 - Math.abs(w.sink - m * 0.38) / (m * 0.5)) * (1 - goP); // 水から来たばかり（うきあがる間）と出ていく間は 少しずつ小さく
+      const sw = swim ? swimPhase(rnd, id, i, t, deep, leap) : null, swk = cl(1 - Math.abs(w.sink - m * (fishy ? 0.5 : 0.38)) / (m * 0.5)) * (1 - goP); // 水から来たばかり（うきあがる間）と出ていく間は 少しずつ小さく
       if (sw) { sw.d *= swk; sw.jump *= swk; }
       const wob = swim ? Math.sin(t * 1.7 + j + i * 1.3) * 0.8 : 0; // 水面で小さくゆれる・もぐる・はねる
       const bob = fly ? Math.round(Math.sin(t * 1.3 + j + i) * 3 * sci) : 0, sink = Math.round(w.sink + (swim ? goP * mi * 0.6 : 0) + wob + (sw ? sw.d * mi * 0.72 - sw.jump * mi * 0.6 : 0)); // まとめて1回だけ丸める（別々に丸めると 同じこまで4ドットとんだ）

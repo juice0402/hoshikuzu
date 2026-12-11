@@ -53,11 +53,12 @@ test('生き物をさわる：どの生き物も、体のまん中をさわる�
 
 test('背に乗る子は、相手の背にすわる（浮かない）', () => {
   const sc = SCENES[45], s = grow(sc.seed, sc.opts), v = view(s), b = box();
-  // 12/10 ルール版11：場面の星の様子が変わって 乗る子がいなくなった → いなければ、窓にいる小さい子を大きい子の背に（関係だけ仮に）
-  if (!v.lineages.some((l) => l.host && l.traits.size < 0.45 && v.lineages.some((o) => o.id === l.host && o.traits.size > l.traits.size))) {
-    const big = v.lineages[0], small = v.lineages.find((l) => l !== big && l.traits.size < Math.min(0.45, big.traits.size));
-    if (big && small) small.host = big.id;
-  }
+  // 12/10 ルール版11・13：場面の星の様子が変わって 乗る子がいなくなった → 窓に描かれた いちばん大きい子の背に、小さい子を（関係だけ仮に）
+  { let l0 = []; debugThings.onFrame = (l) => { l0 = l; }; frames(b, v, s.seed, 3); debugThings.onFrame = null;
+    const drawn = new Set(l0.filter((x) => x.lid).map((x) => x.lid)), here = v.lineages.filter((l) => drawn.has(l.id)).sort((a, c) => c.traits.size - a.traits.size);
+    const big = here[0], hosted = big && v.lineages.some((l) => l.host === big.id && l.traits.size < 0.45 && l.traits.size < big.traits.size);
+    const small = big && !hosted && v.lineages.find((l) => l !== big && l.traits.size < Math.min(0.45, big.traits.size));
+    if (small) small.host = big.id; }
   let list = []; debugThings.onFrame = (l) => { list = l; };
   let found = 0;
   T += 20;
@@ -78,10 +79,15 @@ test('背に乗る子は、相手の背にすわる（浮かない）', () => {
 });
 
 test('ほろびた種の最後の1体は一度に3体まで・早回しの こまでは出ない（いない種で窓がうまらない）', () => {
-  const sc = SCENES.find((x) => x.name === '時代のボタン・生命'), s = grow(sc.seed, sc.opts), v = view(s), b = box();
-  let list = []; debugThings.onFrame = (l) => { list = l; };
-  frames(b, v, s.seed, 15);
-  const shown = [...new Set(list.filter((x) => x.lid).map((x) => x.lid))];
+  // 12/10 ルール版13：星の様子が変わったので、窓に4系統より多い場面を さがす
+  let list = [], s, v, b, shown = [];
+  for (const name of ['時代のボタン・生命', '時代のボタン・文明', 'AIのおかえり', '押した手ごたえ・育む', 'しるしの光（夕方）']) {
+    const sc = SCENES.find((x) => x.name === name); if (!sc) continue;
+    s = grow(sc.seed, sc.opts); v = view(s); b = box(); debugThings.onFrame = (l) => { list = l; };
+    frames(b, v, s.seed, 15);
+    shown = [...new Set(list.filter((x) => x.lid).map((x) => x.lid))];
+    if (shown.length >= 4) break;
+  }
   assert.ok(shown.length >= 4, `窓に4系統より多い（${shown.length}）`);
   const gone = { ...v, lineages: v.lineages.filter((l) => !shown.includes(l.id)) };
   drawWindow(b, gone, last + 0.1, s.seed, { now: 1.7e12 + 3100, phase: 0.4 });

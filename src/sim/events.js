@@ -100,7 +100,7 @@ export function milestonesFromHistory(s) {
 const CAUSE = { temp: '気温が合わない', air: '息が苦しい', habitat: '住む場所が合わない', food: '食べ物が足りない', grav: '重力が重い', tox: '汚れ', shock: '急な変化', compete: 'ほかの系統との競争' };
 const CRISIS_N = { sun: '太陽がまぶしくなる危機', asteroid: '大きな小惑星', core: '星の芯が冷えて空気がにげる危機', hot: '星が暑くなりすぎる危機', ice: '星が凍りつく危機' };
 const ENERGYN = { fire: '火', electric: '電気', bio: '命の力', crystal: '結晶の共鳴', geo: '地熱', sun: '光' };
-const ADAPTN = { big: '大きな体', slim: 'ほっそりした体', frill: 'えりのある体', pale: '白っぽい色', bright: 'あざやかな色', camo: 'まわりにとけこむ色', shell: '殻のある体', spikes: 'とげのある体', horns: '角のある体', eyes: '大きな目', fins: 'ヒレの長い体', legs: '脚の長い体' };
+const ADAPTN = { big: '大きな体', slim: 'ほっそりした体', frill: 'えりのある体', pale: '白っぽい色', bright: 'あざやかな色', camo: 'まわりにとけこむ色', shell: '殻のある体', spikes: 'とげのある体', horns: '角のある体', eyes: '大きな目', fins: 'ヒレの長い体', legs: '脚の長い体' , neck: 'ながい くび', beak: 'くちばし' };
 const MAT = { stone: '石の', shell: '殻の', fungus: '菌の', crystal: '結晶の', machine: '機械の' };
 
 // 短い文（シェアの「歴史の短文」と開発者の観測に使う）

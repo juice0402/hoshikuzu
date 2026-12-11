@@ -10,18 +10,20 @@ export { SIZE, GROUND, VISIBLE };
 export const LEAF_MIN = 0.35, MEMBRANE_MIN = 0.6, WARN_MIN = 0.35;
 // 葉／葉の明るい面（leaf のときだけ palette に入る）・甲羅／奥の差し色（parts のときだけ palette に入る）
 export const C_ROLE = { LEAF: 8, LEAF_L: 9, SHELL: 10, ACC_D: 11 };
-export const BODY_PLANS = ['biped', 'quad', 'blob', 'floater', 'plantoid', 'crystal'];
+export const BODY_PLANS = ['biped', 'quad', 'blob', 'floater', 'plantoid', 'crystal']; // 1から作る時（randomDNA）の体型
+export const NEW_PLANS = ['serpent', 'avian', 'fish']; // ルール版13：進化でだけ出る体型（ヘビ・鳥・魚）
+export const ALL_PLANS = [...BODY_PLANS, ...NEW_PLANS];
 export const PATTERNS = ['none', 'spots', 'stripe'];
 export const HEAD_SHAPES = ['round', 'long', 'flat', 'crest'];
 const ORGANS = ['armDev', 'legDev', 'eyeDev', 'wingDev', 'tailDev', 'tentacleDev', 'finDev', 'hornDev'];
-const LEGLESS = ['blob', 'floater', 'plantoid', 'crystal']; // 脚のかわりに 這う・浮く・根・台座
+const LEGLESS = ['blob', 'floater', 'plantoid', 'crystal', 'serpent', 'fish']; // 脚のかわりに 這う・浮く・根・台座・くねる・泳ぐ
 // 新しく足したキー（古い DNA にはない）のふだんの値
 const NEW_KEYS = { finDev: 0, hornDev: 0, headShape: 'round', armCount: 2 };
 
 // ---- 動き（体型ごとに共通のモーション。同じ DNA・同じこまなら同じ絵） ----
 export const FRAMES = 4;
-export const MOTIONS = ['walk', 'crawl', 'float', 'sway', 'pulse', 'swim'];
-const MOTION_OF = { biped: 'walk', quad: 'walk', blob: 'crawl', floater: 'float', plantoid: 'sway', crystal: 'pulse' };
+export const MOTIONS = ['walk', 'crawl', 'float', 'sway', 'pulse', 'swim', 'slither', 'flap'];
+const MOTION_OF = { biped: 'walk', quad: 'walk', blob: 'crawl', floater: 'float', plantoid: 'sway', crystal: 'pulse', serpent: 'slither', avian: 'walk', fish: 'swim' };
 const planOf = (dna) => (PLANS[dna?.bodyPlan] ? dna.bodyPlan : 'floater');
 export function motionOf(dna) { return MOTION_OF[planOf(dna)]; }
 export function isGrounded(dna) { return planOf(dna) !== 'floater'; }
@@ -30,8 +32,12 @@ export function isGrounded(dna) { return planOf(dna) !== 'floater'; }
 function poseOf(motion, f) {
   const w = [0, 1, 0, -1][f];
   // 12/10 泳ぐ（窓の水の中・drawCreature の motion）：脚と腕で水をかく・ヒレ・触手・尾をふる。体は上下しない（水面の高さは窓が決める）
-  if (motion === 'swim') return { bob: 0, step: w, squash: 0, sway: w, flap: w, lean: 0, glow: 1, swim: w };
+  if (motion === 'swim') return { bob: 0, step: w, squash: 0, sway: w, flap: w, lean: 0, glow: 1, swim: w, ph: f };
+  // ルール版13：くねる（ヘビ・波がうしろへ流れる）・はばたく（鳥が空を飛ぶ時：脚をたたむ）
+  if (motion === 'slither') return { bob: 0, step: 0, squash: 0, sway: w, flap: 0, lean: 0, glow: 1, ph: f };
+  if (motion === 'flap') return { bob: 0, step: 0, squash: 0, sway: w, flap: w, lean: 0, glow: 1, air: 1, ph: f };
   return {
+    ph: f,
     bob: motion === 'walk' ? -Math.abs(w) : motion === 'float' ? -w : 0, // 上下（walk は足を出すこまで 1 上がる）
     step: motion === 'walk' ? w : 0, // どちらの足を出すか
     squash: motion === 'crawl' ? w : 0, // 1 つぶれる / -1 のびる
@@ -95,7 +101,7 @@ function dims(dna) {
     bw: 4 + dna.bodyW * 4, bh: 4 + dna.bodyH * 4, hr: 2 + dna.headSize * 3,
     legLen: dev('legDev', 2, 5), arm, arms4: arm > 0 && dna.armCount === 4,
     tail: dev('tailDev', 2, 6), wing: dev('wingDev', 3, 6), tent: dev('tentacleDev', 2, 6),
-    fin: dev('finDev', 2, 4), horn: dev('hornDev', 1, 4),
+    fin: dev('finDev', 2, 4), horn: dev('hornDev', 1, 4), neck: dev('neckDev', 2, 7), // neck：ルール版13（頭が上へ）
     shape, crest: shape === 'crest' ? 3 + Math.round(dna.headSize) : 0,
   };
 }
@@ -213,7 +219,7 @@ function warnPattern(g, dna, area, k) {
 // ---- 体の部品（parts・なくてよい）：シミュレーションが作る [{ t 種類, n 数, s 大きさ, at 場所, sym 1=左右の対 }] ----
 // 前のキー（armDev など＝種類ごとのいちばん大きい s）で描ける分は、体型がそのまま描く。ここで足すのは、前のキーで描けない分
 // （脚の数・体の目・2対めの翼・何本もの尾と角・触手の数）と、新しい部品（とげ・甲羅・触角・えり）。腕とヒレは前のキーのまま
-export const PART_TYPES = ['leg', 'arm', 'wing', 'fin', 'tentacle', 'eye', 'horn', 'tail', 'spike', 'shell', 'antenna', 'frill'];
+export const PART_TYPES = ['leg', 'arm', 'wing', 'fin', 'tentacle', 'eye', 'horn', 'tail', 'spike', 'shell', 'antenna', 'frill', 'neck', 'beak'];
 export const PART_AT = ['head', 'front', 'mid', 'back', 'top', 'under', 'tail'];
 const { MAIN: M, LIGHT: LI, SHADOW: SH, ACCENT: AC, GLOW: GW } = ROLE;
 const BODY_R = [M, LI, SH]; // 体の役わり（差し色の翼・ヒレ・光る芯は体に数えない）
@@ -298,6 +304,15 @@ function legX(ly, { a, p, k, q, plan }) {
       two(ly.near, x0, y0, kx, ky, kx + p.sway, ky + len * 0.6);
     } else if (plan === 'plantoid') { // 茎の根もとから、歩く根
       two(ly.near, 16, GROUND - 2 - 2 * r, 16 + sd * (2 + a.root * 0.3 + 2.5 * r) * sc, GROUND - 4 - 2.5 * r - Math.round(s * 1.5), 16 + sd * (a.root + 1 + 3 * r) * sc, GROUND);
+    } else if (plan === 'serpent') { // ルール版13 ヘビ：腹の下に小さな脚がならぶ（ムカデのよう）
+      const P = a.pts || [], pt = P[Math.min(P.length - 1, Math.round(((i + 0.5) / E) * (P.length - 1)))];
+      if (!pt) break;
+      const [x0, y0, r0] = pt, back = i % 2, t = back ? ly.far : ly.near;
+      line(t, x0 + (back ? 1 : 0), Math.round(y0 + r0 - 1), x0 + (back ? 1 : 0) + (st && i % 2 === (st > 0 ? 0 : 1) ? 1 : 0), GROUND, back ? SH : M);
+    } else if (plan === 'avian' || plan === 'fish') { // 鳥：うしろに細い脚をたす・魚：腹の下に短い脚（歩く魚）
+      if (a.air) break;
+      const xs = bx + (r % 2 ? -1 : 1) * brx * (0.25 + 0.2 * (r >> 1)) + (sd > 0 ? 0 : -1), y0 = by + bry - 1, back = sd < 0, t = back ? ly.far : ly.near;
+      line(t, xs, y0, xs + (st && sd === st ? 1 : 0), GROUND, back ? SH : M);
     } else { // 結晶：台座のわきから細い破片の脚（光は左上）
       const y0 = GROUND - 3 - 2 * r;
       two(ly.near, bx + sd * (a.base - 1), y0, bx + sd * (brx + (1 + 1.5 * r) * sc), y0 - 1 - r, bx + sd * (brx + (2 + 2 * r) * sc), GROUND, sd < 0 ? LI : SH);
@@ -427,7 +442,14 @@ function tentX(ly, { a, p, k, q }) {
 }
 
 // うしろに描く順（先の物ほど手前）
-const PART_DRAW = [['tentacle', tentX], ['antenna', antX], ['horn', hornX], ['spike', spikeX], ['leg', legX], ['tail', tailX], ['wing', wingX], ['frill', frillX]];
+// くちばし（ルール版13）：頭の前（横向きは右へ・正面は目の下から下へ）に差し色の三角。頭のない植物状・結晶にはない
+function beakX(ly, { a, k, q, plan }) {
+  if (plan === 'plantoid' || plan === 'crystal') return;
+  const [hx, hy, hrx, hry] = a.head, len = (1.5 + q.s * 3.5) * SC[k];
+  if (a.side) { const x0 = Math.round(hx + hrx) - 1, y0 = Math.round(hy); poly(ly.front, [[x0, y0 - 1], [x0, y0 + 1], [x0 + len, y0 + (q.s > 0.6 ? 1 : 0)]], AC); }
+  else { const y0 = Math.round(hy + hry * 0.35); poly(ly.front, [[hx - 1.5, y0], [hx + 1.5, y0], [hx, y0 + len]], AC); }
+}
+const PART_DRAW = [['tentacle', tentX], ['antenna', antX], ['horn', hornX], ['spike', spikeX], ['leg', legX], ['tail', tailX], ['wing', wingX], ['frill', frillX], ['beak', beakX]];
 // 4こまの体型の絵（shots）で、部品ごとに枠に入る段を決めてから、こま f に重ねる
 function addParts(g, P, shots, f, plan) {
   const LAYERS = ['near', 'far', 'mid', 'front'], mk = () => Object.assign(grid(g.floor), { box: true, miss: 0 });
@@ -528,6 +550,7 @@ export function drawCreature(dna, frame = 0, motion = null) {
   const f = (((Math.trunc(frame) || 0) % FRAMES) + FRAMES) % FRAMES;
   const plan = planOf(dna), d = dims(dna), leaf = dna.leaf ?? 0, warn = dna.warn ?? 0, P = partsOf(dna);
   if (P?.tentacle) d.tentN = Math.min(6, P.tentacle.k);
+  if (P?.leg) d.legN = Math.min(8, P.leg.k); // ルール版13：脚のある ヘビ・魚は体を少し上げる（脚が見える）
   const shots = P && Array.from({ length: FRAMES }, (_, i) => drawPlan(dna, plan, d, i, motion));
   const { g, eye, area, sprout, an } = shots ? shots[f] : drawPlan(dna, plan, d, f, motion);
   const box = area.map((v) => Math.round(v)), wk = (warn - WARN_MIN) / (1 - WARN_MIN);

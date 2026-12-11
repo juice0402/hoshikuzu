@@ -172,8 +172,9 @@ function biped({ g, d, p }) {
   const ry = Math.min(R(d.bh), 7), bw = d.bw;
   const [hrx, hry] = headRadii(d.shape, d.hr);
   // 頭の中心 = 胴の上 - hry + 1。頭まわりの上が 2 行目より下（歩くと 1 行目）に入る位置まで胴を下げる
-  const { o, up } = fitHorn({ horn: d.horn, crest: d.crest, fin: d.fin }, hrx, hry, GROUND - 2 * ry - R(hry) - 1);
-  const by0 = Math.min(GROUND - ry, Math.max(GROUND - d.legLen - ry, ry + R(hry) + up + 1));
+  const nk = d.neck || 0; // ルール版13：首（頭が上へ）。入らない時は短く
+  const { o, up } = fitHorn({ horn: d.horn, crest: d.crest, fin: d.fin }, hrx, hry, GROUND - 2 * ry - R(hry) - 1 - nk);
+  const base = ry + R(hry) + up + 1, by0 = Math.min(GROUND - ry, Math.max(GROUND - d.legLen - ry, base + nk)), nkU = Math.max(0, Math.min(nk, by0 - base));
   const leg = GROUND - (by0 + ry); // 見えている脚の長さ
   const bob = leg > 0 ? p.bob : 0, x = 16 + (leg > 0 ? 0 : p.step); // 脚がない子は左右にゆれる
   const by = by0 + bob;
@@ -192,7 +193,8 @@ function biped({ g, d, p }) {
     } else line(g, x + s * sx, by - 1, cx(x + s * (sx + d.arm)), by + 2 + sw, M);
   }
   if (d.wing) fanWings(g, x, by - 2, Math.min(d.wing, by0 - 4));
-  const hy = by - ry - R(hry) + 1;
+  const hy = by - ry - R(hry) + 1 - nkU;
+  if (nkU) line(g, x, by - ry + 1, x, hy + R(hry) - 1, M, 2);
   headStack(g, x, hy, hrx, hry, o);
   const sprout = [[x - 1, hy - hry + 1, -115], [x + 1, hy - hry + 1, -65], rim(x, by, bw * 0.75, ry, -0.65, -140), rim(x, by, bw * 0.75, ry, 0.65, -40), [x, hy - hry + 1, -90]];
   const an = { side: false, body: [x, by, bw * 0.75, ry], head: [x, hy, hrx, hry], legs: leg > 0 ? 2 : 0, horns: o.horn ? 2 : 0, hang: [x, hy + R(hry) - 1, hrx * 0.6],
@@ -208,9 +210,10 @@ function quad({ g, dna, d, p }) {
   const bob = legs ? p.bob : 0, cxx = 15 + (legs ? 0 : p.step);
   const cy = cy0 + bob;
   const [hrx, hry] = headRadii(d.shape, d.hr, true);
-  const { o, up } = fitHorn({ horn: d.horn, crest: d.crest, side: true }, hrx, hry, cy0 - ry - 2);
-  const hy = Math.max(cy0 - ry, up + 2) + bob;
-  const hx = Math.min(R(cxx + rx + hrx - 2), Math.floor(29.5 - hrx));
+  const nk = d.neck || 0; // ルール版13：首（頭が上へ・少し前へ。キリンのように）
+  const { o, up } = fitHorn({ horn: d.horn, crest: d.crest, side: true }, hrx, hry, cy0 - ry - 2 - nk);
+  const hy = Math.max(cy0 - ry - nk, up + 2) + bob;
+  const hx = Math.min(R(cxx + rx + hrx - 2 + nk * 0.25), Math.floor(29.5 - hrx));
   if (legs) [-0.7, -0.35, 0.35, 0.7].forEach((f, i) => {
     const off = (i % 2 ? -1 : 1) * p.step;
     line(g, cxx + rx * f, cy + ry - 1, cxx + rx * f + off, off > 0 ? GROUND - 1 : GROUND, M, 2);
@@ -367,4 +370,77 @@ function crystal({ g, dna, d, p }) {
   return { eye: [x, GROUND - R(h * 0.72), Math.max(2, m * 0.6)], area: [x - m, gt, x + m, GROUND], sprout, an };
 }
 
-export const PLANS = { biped, quad, blob, floater, plantoid, crystal };
+// ---- ルール版13（12/10 しょーくん「ヘビでも鳥でもキリンでも架空生物でも」）：ヘビ・鳥・魚。どれも横向きで頭は右 ----
+// ヘビ：長い体が波のようにくねる（こまで波がうしろへ流れる）。しっぽが長いほど体が長い・首があると頭を持ちあげる（コブラのよう）
+//       翼があると背に（竜のよう）・脚の部品があると腹の下に小さな脚がならぶ（ムカデのよう・creature.js の legX）
+function serpent({ g, dna, d, p }) {
+  const r = 1.4 + dna.bodyH * 1.4, x0 = clamp(6 - R((d.tail || 0) * 0.6), 2, 6), x1 = 22 - R(dna.headSize * 2);
+  const ph = ((p.ph || 0) * Math.PI) / 2, amp = 1 + dna.bodyW * 1.2, k = 0.6, N = x1 - x0, lift = d.legN ? 3 : 0; // lift：脚の上に体（ムカデのよう）
+  const rr = (x) => r * (0.4 + 0.6 * Math.min(1, ((x - x0) / N) * 1.7)); // しっぽへ細く
+  const cy = (x) => GROUND + 0.5 - lift - rr(x) - amp * (0.5 + 0.5 * Math.sin(ph - (x - x0) * k)); // 波の谷は地面につく
+  const [hrx, hry] = headRadii(d.shape, 1.7 + dna.headSize * 1.5, true), ye = cy(x1);
+  const { o, up } = fitHorn({ horn: d.horn, crest: d.crest, side: true }, hrx, hry, ye - 3 - (d.neck || 0));
+  const hy = R(Math.max(ye - 1 - (d.neck || 0), up + 2)), hx = Math.min(R(x1 + hrx), Math.floor(29.5 - hrx));
+  const pts = [];
+  if (d.wing) { const xw = R(x0 + N * 0.62), yw = R(cy(xw) - rr(xw)) + 1, w = Math.min(d.wing + 1, yw - 3); if (w > 1) for (let i = 0; i < w; i++) line(g, xw, yw, xw - i, yw - w + i, A); }
+  if (d.fin) { const xf = R(x0 + N * 0.45), yf = R(cy(xf) - rr(xf)) + 1; poly(g, [[xf - 2, yf], [xf + 2, yf], [xf - 2, yf - 1 - R(d.fin * 0.6)]], A); }
+  for (let x = x0; x <= x1; x += 0.5) { ellipse(g, x, cy(x), rr(x), rr(x), M); if (x % 2 === 0) pts.push([x, cy(x), rr(x)]); }
+  line(g, x1, ye, hx - 1, hy + 1, M, 2); // 首（頭のつけね）
+  if (d.arm) line(g, x1 - 2, R(cy(x1 - 2) - rr(x1 - 2)) + 1, cx(x1 - 2 + d.arm * 0.7), R(cy(x1 - 2)) - d.arm, M);
+  headStack(g, hx, hy, hrx, hry, o);
+  const mid = x0 + R(N * 0.6), sprout = [0.3, 0.5, 0.7, 0.85, 0.6].map((t, i) => { const x = R(x0 + N * t); return [x, R(cy(x) - rr(x)) + 1, [-110, -90, -70, -95, -80][i]]; });
+  const an = { side: true, body: [mid, cy(mid), N * 0.45, rr(mid)], head: [hx, hy, hrx, hry], legs: 0, horns: o.horn ? 1 : 0, hang: [hx, hy + R(hry) - 1, hrx * 0.5],
+    wing: null, tail: null, pts };
+  return { eye: [hx, hy, Math.min(hrx, 2)], area: [x0, Math.min(hy - hry, GROUND - 2 * r - amp), hx + hrx, GROUND], sprout, an };
+}
+
+// 鳥：まるい胴・細い2本の脚・小さなくちばし・たたんだ翼と尾羽。首が長いと頭が高い（サギやダチョウのよう）
+//     飛ぶこま（p.air）：脚をたたみ、翼を上下に（窓で空を飛ぶ時）
+function avian({ g, dna, d, p }) {
+  const ry = Math.min(R(2.5 + dna.bodyH * 2.5), 5), rx = Math.min(3.5 + dna.bodyW * 3.5, 7), air = !!p.air;
+  const legs = Math.max(2, d.legLen || 0), cy0 = GROUND - legs - ry + 1, cy = cy0 + (air ? 0 : p.bob), cxx = 14;
+  const [hrx, hry] = headRadii(d.shape, 1.5 + dna.headSize * 1.4, true), nk = d.neck || 0;
+  const { o, up } = fitHorn({ horn: d.horn, crest: d.crest, side: true }, hrx, hry, cy0 - ry - 3 - nk);
+  const hy = Math.max(cy0 - ry - 1 - nk, up + 2) + (air ? 0 : p.bob), hx = Math.min(R(cxx + rx + hrx * 0.6 + nk * 0.2), Math.floor(27.5 - hrx));
+  if (!air) for (const s of [-1, 1]) { // 脚：ひざなしの細い線・つま先
+    const lx = cxx + s * 1, off = p.step * s, fy = off > 0 ? GROUND - 1 : GROUND;
+    line(g, lx, cy + ry - 1, lx + off, fy, S); put(g, lx + off + 1, fy, S);
+  } else line(g, cxx - 1, cy + ry - 1, cxx - 3, cy + ry, S); // たたんだ脚
+  const tl = 2 + R((d.tail || 0) * 0.6), tx = cxx - rx + 1, tyy = cy - 1; // 尾羽
+  for (const [dx, dy, v] of [[-tl, -R(tl * 0.5), M], [-tl, 0, A], [-R(tl * 0.8), R(tl * 0.35), M]]) line(g, tx, tyy, cx(tx + dx), Math.min(GROUND - 1, tyy + dy), v);
+  line(g, cxx + rx - 2, cy - 1, hx - 1, hy + 1, M, 2); // 首
+  ellipse(g, cxx, cy, rx, ry, M);
+  const W = Math.max(2, d.wing || 0), sx = cxx + 1, sy = cy - ry + 2;
+  if (air) { const k = [0.2, 1, 0.2, -0.6][((p.ph || 0) % 4 + 4) % 4], ty = Math.max(2, R(sy - W * 1.2 * k)); poly(g, [[sx + 1, sy], [sx - 2, sy + 1], [cx(sx - 2 - W), ty]], A); }
+  else ellipse(g, cxx - 1, cy - 0.5, Math.max(1.5, rx * 0.55 + W * 0.15), Math.max(1, ry * 0.55), A); // たたんだ翼
+  if (d.arm) line(g, cxx + rx - 1, cy + 1, cx(cxx + rx - 1 + d.arm * 0.6), cy + 1 + R(d.arm * 0.4), M);
+  if (d.fin) poly(g, [[cxx - 1, cy + ry - 1], [cxx + 2, cy + ry - 1], [cxx - 2, Math.min(GROUND - 1, cy + ry + R(d.fin * 0.5))]], A);
+  headStack(g, hx, hy, hrx, hry, o);
+  const bl = 1 + R(dna.headSize), bx0 = hx + R(hrx) - 1; // 小さなくちばし（部品のくちばしは creature.js の beakX）
+  poly(g, [[bx0, hy - 1], [bx0, hy + 1], [Math.min(SIZE - 3, bx0 + bl + 1), hy]], A);
+  const sprout = [rim(cxx, cy, rx, ry, -0.4, -120), rim(cxx, cy, rx, ry, 0.1, -95), rim(cxx, cy, rx, ry, -0.75, -150), rim(cxx, cy, rx, ry, 0.5, -75), [hx, hy - hry + 1, -95]];
+  const an = { side: true, body: [cxx, cy, rx, ry], head: [hx, hy, hrx, hry], legs: air ? 0 : 2, horns: o.horn ? (o.horn >= 3 ? 2 : 1) : 0, hang: [hx, hy + R(hry) - 1, hrx * 0.5],
+    wing: ['back', sx, sy, W], tail: [tx, tyy, cx(tx - tl), tyy - R(tl * 0.5)], air };
+  return { eye: [hx, hy, Math.min(hrx, 1.6)], area: [cxx - rx, cy - ry, cxx + rx, cy + ry], sprout, an };
+}
+
+// 魚：つぶれた だ円の体・尾びれ・背びれ・胸びれ。泳ぐ＝尾びれをふる（いつもの動き）。翼があると長い胸びれ（トビウオのよう）
+function fish({ g, dna, d, p }) {
+  const ry = Math.min(R(2.5 + dna.bodyH * 3), 6), rx = Math.min(6 + dna.bodyW * 4, 10), cxx = 16, cy = GROUND - ry - (d.legN ? 3 : 0), sw = p.swim || 0; // 脚がある魚は体を上げる
+  const tl = clamp(3 + R((d.tail || 2) * 0.5), 3, 6), tx = R(cxx - rx + 1);
+  poly(g, [[tx, cy], [cx(tx - tl), Math.max(2, cy - tl + sw)], [cx(tx - tl + 1), Math.min(GROUND, cy + R(tl * 0.7) + sw)]], A); // 尾びれ
+  const df = 1 + R(d.fin ? d.fin * 0.8 : 1); poly(g, [[cxx - 3, cy - ry + 1], [cxx + 2, cy - ry + 1], [cxx - 3 - sw, Math.max(2, cy - ry - df)]], A); // 背びれ
+  if (d.wing) poly(g, [[cxx + 1, cy], [cxx + 3, cy + 1], [cx(cxx - 2 - d.wing), Math.max(2, cy - 2 - R(d.wing * 0.4) - sw)]], A);
+  ellipse(g, cxx, cy, rx, ry, M);
+  poly(g, [[cxx + 2, cy + 1], [cxx + 4, cy + 1], [cxx + 1 - sw, Math.min(GROUND - 1, cy + 2 + R(ry * 0.3))]], A); // 胸びれ
+  if (d.arm) line(g, cxx + R(rx * 0.5), cy + R(ry * 0.6), cx(cxx + R(rx * 0.5) + d.arm * 0.6), Math.min(GROUND, cy + ry), M);
+  const hx = cxx + R(rx * 0.55), hy = cy - R(ry * 0.25), hrx = rx * 0.45, hry = Math.max(1.5, ry * 0.7);
+  const o = fitHorn({ horn: d.horn, crest: d.crest, side: true }, hrx, hry, hy - 2).o;
+  if (o.horn || o.crest) { const t = grid(g.floor); headStack(t, hx, hy, hrx, hry, o); for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) if (t[y][x] && !g[y][x]) g[y][x] = t[y][x]; } // 角ととさか（頭は体の前のほう）
+  put(g, cxx + R(rx) - 1, cy + 1, S); // 口
+  const sprout = [rim(cxx, cy, rx, ry, -0.4, -120), rim(cxx, cy, rx, ry, 0, -95), rim(cxx, cy, rx, ry, -0.7, -150), rim(cxx, cy, rx, ry, 0.4, -75), rim(cxx, cy, rx, ry, 0.2, -90)];
+  const an = { side: true, body: [cxx, cy, rx, ry], head: [hx, hy, hrx, hry], legs: 0, horns: o.horn ? 1 : 0, hang: [hx, cy + ry - 1, hrx * 0.5], wing: null, tail: null };
+  return { eye: [hx + 1, hy, 1.5], area: [cxx - rx, cy - ry, cxx + rx, cy + ry], sprout, an };
+}
+
+export const PLANS = { biped, quad, blob, floater, plantoid, crystal, serpent, avian, fish };

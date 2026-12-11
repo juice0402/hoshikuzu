@@ -74,10 +74,12 @@ export function mutateGenome(g0, key, boost = 1) {
   c.cooperation = r2(clamp(c.cooperation + r.range(-0.04, 0.05), 0, 1));
   // 体型がかわる大きな変異（まれ）：海の軟体から脚のある体・浮く体へ、またその逆へ
   if (r.chance(0.06 * boost)) {
-    const to = { blob: ['quad', 'floater', 'plantoid'], floater: ['blob', 'biped'], quad: ['biped', 'blob'], biped: ['quad', 'floater'], plantoid: ['blob', 'crystal'], crystal: ['plantoid', 'quad'] }[c.dna.bodyPlan] || ['quad', 'blob'];
+    // ルール版13：ヘビ（脚をなくした体・軟体がのびた体）・鳥（二足や四足が かるくなった体）・魚（軟体・浮く体が泳ぐ体に）へも
+    const to = { blob: ['quad', 'floater', 'plantoid', 'fish', 'serpent'], floater: ['blob', 'biped', 'fish'], quad: ['biped', 'blob', 'serpent', 'avian'], biped: ['quad', 'floater', 'avian'], plantoid: ['blob', 'crystal'], crystal: ['plantoid', 'quad'],
+      serpent: ['quad', 'blob', 'fish'], avian: ['biped', 'quad'], fish: ['blob', 'serpent', 'quad'] }[c.dna.bodyPlan] || ['quad', 'blob'];
     const plan = r.pick(to);
     c.dna = { ...c.dna, bodyPlan: plan };
-    if (['quad', 'biped'].includes(plan) && !c.dna.parts.some((x) => x.t === 'leg')) c.dna.parts.push({ t: 'leg', n: plan === 'quad' ? 2 : 1, s: 0.3, at: 'under', sym: 1 }); // 歩く体になると脚が生える
+    if (['quad', 'biped', 'avian'].includes(plan) && !c.dna.parts.some((x) => x.t === 'leg')) c.dna.parts.push({ t: 'leg', n: plan === 'quad' ? 2 : 1, s: 0.3, at: 'under', sym: 1 }); // 歩く体になると脚が生える
   }
   c.dna = syncDevs(c.dna);
   c.diet = c.meat > 0.3 ? 'omni' : 'plant'; // 前の形の目印（表示用）
@@ -96,9 +98,9 @@ function partBased(g, d) {
   const sapience = clamp(g.brainPotential * 0.5 + g.cooperation * 0.25 + manipulation * 0.25, 0, 1);
   const defense = clamp(b.defense + size * 0.25 + (d.bodyPlan === 'crystal' ? 0.35 : 0) + g.builder * 0.2, 0, 1);
   const speed = clamp(mobility * 0.75 + b.tail * 0.2 + b.buoyancy * 0.15 - b.shell * 0.25, 0, 1);
-  const colorful = clamp(((d.sat ?? 50) - 30) / 45 * 0.7 + (d.pattern && d.pattern !== 'none' ? 0.3 : 0) + b.show, 0, 1);
+  const colorful = clamp(((d.sat ?? 50) - 30) / 45 * 0.7 + (d.pattern && d.pattern !== 'none' ? 0.3 : 0) + b.show - b.hide, 0, 1);
   return {
-    aquatic: b.aquatic, buoyancy: b.buoyancy, legs: b.legs, mobility, manipulation, organCost: b.upkeep, size, sapience, parts: b.count,
+    aquatic: b.aquatic, buoyancy: b.buoyancy, legs: b.legs, mobility, manipulation, organCost: b.upkeep, size, sapience, parts: b.count, neck: b.neck, beak: b.beak, // neck・beak：ルール版13
     detect: b.detect, defense, speed, colorful, camo: 1 - colorful, meat: g.meat, toxin: g.toxin, photo: g.photo, builder: g.builder, decomp: g.decomp ?? 0,
     ...ways(g, speed, b.buoyancy, b.fin),
   };
@@ -118,7 +120,7 @@ function ways(g, speed, buoyancy, fin) {
 
 // ---- まざる子（ルール版5）：ポケフュージョンの考え方。形はどちらも自分たちの部品 ----
 const ORG = ['armDev', 'legDev', 'eyeDev', 'wingDev', 'tailDev', 'tentacleDev', 'finDev', 'hornDev'];
-const LEGLESS = ['blob', 'floater', 'plantoid', 'crystal'];
+const LEGLESS = ['blob', 'floater', 'plantoid', 'crystal', 'serpent', 'fish'];
 const hueMix = (a, b, t) => Math.round(((((a ?? 0) + (((((b ?? 0) - (a ?? 0)) % 360) + 540) % 360 - 180) * t) % 360) + 360) % 360);
 const fixLegs = (d) => {
   if (d.parts) { const parts = !LEGLESS.includes(d.bodyPlan) && !d.parts.some((x) => x.t === 'leg') ? [...d.parts, { t: 'leg', n: d.bodyPlan === 'quad' ? 2 : 1, s: 0.3, at: 'under', sym: 1 }] : d.parts; return syncDevs({ ...d, parts }); }
@@ -180,7 +182,7 @@ function traitsOf(g0) {
   const fin = d.finDev ?? 0;
   const aquatic = clamp(Math.max(fin, d.bodyPlan === 'blob' ? 0.35 : 0, (d.tentacleDev ?? 0) * 0.3), 0, 1);
   const buoyancy = clamp(d.bodyPlan === 'floater' ? 0.85 : (d.wingDev ?? 0) * 0.7, 0, 1);
-  const legs = ['blob', 'floater', 'plantoid', 'crystal'].includes(d.bodyPlan) ? 0 : d.legDev ?? 0;
+  const legs = LEGLESS.includes(d.bodyPlan) ? 0 : d.legDev ?? 0;
   const mobility = clamp(Math.max(legs, buoyancy * 0.8, fin * 0.6), 0, 1);
   const arms = (d.armDev ?? 0) * clamp((d.armCount ?? 2) / 2, 0.5, 1.3);
   const manipulation = clamp(Math.max(arms, (d.tentacleDev ?? 0) * 0.8, g.symbiosis * 0.6), 0, 1);
@@ -193,26 +195,31 @@ function traitsOf(g0) {
   const speed = clamp(mobility * 0.75 + (d.tailDev ?? 0) * 0.2 + (d.wingDev ?? 0) * 0.15, 0, 1);
   const colorful = clamp(((d.sat ?? 50) - 30) / 45 * 0.7 + (d.pattern && d.pattern !== 'none' ? 0.3 : 0), 0, 1);
   return {
-    aquatic, buoyancy, legs, mobility, manipulation, organCost: organs, size, sapience,
+    aquatic, buoyancy, legs, mobility, manipulation, organCost: organs, size, sapience, neck: 0, beak: 0,
     detect, defense, speed, colorful, camo: 1 - colorful, meat: g.meat, toxin: g.toxin, photo: g.photo, builder: g.builder, decomp: g.decomp ?? 0,
     ...ways(g, speed, buoyancy, fin),
   };
 }
 
+// ルール版13：高い木にとどくか（首が長いと とどく）・とげの草を食べられるか（くちばしで ついばむ）。world.js の plantReach と pulse.js の envOf が使う
+export const reachOf = (t) => clamp(t.size * 1.1 + t.buoyancy * 0.9 + (t.legs > 0.6 ? 0.15 : 0) + (t.neck || 0) * 0.8, 0, 1);
+export const thornOk = (t) => clamp(t.defense * 1.3 + (t.beak || 0) * 0.8, 0, 1);
+
 // ---- ルール版11（12/10）：見た目が環境に合っていく（同じ系統のまま・名前も同じ・見た目の DNA の ad をふやす＝窓の絵を描きなおす）----
 //   kind ごとに、見てわかる所（体の大きさ・部位・色）と、はたらき（気温の好み・守り・見つける・泳ぐ・歩く）を同じ向きに少し変える
 //   どれがえらばれるかは pulse.js の adaptWeights（すむ所の寒さ・暑さ・かわき・暗さ・かられる・かる・水）
-export const ADAPT_KINDS = ['big', 'frill', 'pale', 'slim', 'bright', 'shell', 'spikes', 'horns', 'camo', 'eyes', 'fins', 'legs'];
-const ADAPT_PART = { frill: 'frill', shell: 'shell', spikes: 'spike', horns: 'horn', eyes: 'eye', fins: 'fin', legs: 'leg' };
+export const ADAPT_KINDS = ['big', 'frill', 'pale', 'slim', 'bright', 'shell', 'spikes', 'horns', 'camo', 'eyes', 'fins', 'legs', 'neck', 'beak']; // neck・beak：ルール版13（高い木・とげの草）
+const ADAPT_PART = { frill: 'frill', shell: 'shell', spikes: 'spike', horns: 'horn', eyes: 'eye', fins: 'fin', legs: 'leg', neck: 'neck', beak: 'beak' };
 export const adaptRoom = (g, kind) => { // まだ その向きに変われる余地があるか
   const d = g.dna;
   switch (kind) {
     case 'big': return (d.grow || 0) < 3;
     case 'slim': return (d.grow || 0) > -2 && (d.bodyW ?? 0.5) > 0.2;
     case 'eyes': return (partSize(d.parts || [], 'eye') < 0.95 || (d.parts || []).filter((x) => x.t === 'eye' && x.at === 'head').reduce((a, x) => a + x.n, 0) < 3) && seen(g, kind);
-    case 'pale': return (d.light ?? 50) < 78 || (d.sat ?? 50) > 18;
-    case 'bright': return (d.sat ?? 50) < 86;
-    case 'camo': return (d.sat ?? 50) > 22;
+    // ルール版13：色の変わり方は 絵の色の はば（palette.js：明るさ 38〜62・あざやかさ 25〜80）の中だけ（はばの外では絵が変わらず、AIのことばとずれた）
+    case 'pale': return (d.light ?? 50) < 62 || (d.sat ?? 50) > 25;
+    case 'bright': return (d.sat ?? 50) < 80;
+    case 'camo': return (d.sat ?? 50) > 25;
     case 'legs': return !LEGLESS.includes(d.bodyPlan) && partSize(d.parts || [], 'leg') < 1 && seen(g, kind);
     default: return partSize(d.parts || [], ADAPT_PART[kind]) < 0.95 && seen(g, kind);
   }
