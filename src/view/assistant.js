@@ -111,7 +111,8 @@ export function changeLine(ev, v, pick = first) {
     case 'behave': return BEHAVE_SAY[g.how] ? `${nm || 'あの子たち'}${pick(BEHAVE_SAY[g.how])}` : null;
     case 'plantGrow': return PLANT_SAY[g.kind] ? pick(PLANT_SAY[g.kind]) : null;
     case 'restyle': return RESTYLE_SAY[g.to] ? pick(RESTYLE_SAY[g.to]) : null;
-    case 'inherit': return nm ? fill(pick(INHERIT_SAY.named), { nm }) : pick(INHERIT_SAY.none);
+    case 'inherit': if (g.kin) return null; // ルール版15：家族（子・親・きょうだい）がうけついだ時は言わない（町の見た目は同じ・数分に1回ある）
+      return nm ? fill(pick(INHERIT_SAY.named), { nm }) : pick(INHERIT_SAY.none);
     case 'migrate': return g.fate === 'move' ? pick(TOWN_SAY.move) : null;
     case 'dig': case 'dormant': case 'revive': case 'ruin': case 'invent': return pick(TOWN_SAY[ev.type]);
     default: return null;

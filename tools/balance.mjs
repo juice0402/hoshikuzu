@@ -1,0 +1,99 @@
+// ゲームバランスの確かめ（開発者向け・画面には出さない・12/10 ルール版14 のデバッグ）
+// 遊ぶ人と同じ流れ（星屑 → 材料2つ → 生まれかけでスパイス → できあがり）で、いくつもの星を通常の速さ（1 tick ずつ）で進め、
+// テンポ（できあがり・命・陸・かしこい命・町・危機）・体型のかたより（星ぜんたいと窓）・季節の差・セーブの大きさを数える。
+// 使い方：node tools/balance.mjs [--seeds 100] [--from 0] [--ticks 9000] [--player none|mix|nurture|spread|warm|cool|rain|wisdom|prosper|explore] [--every 120] [--tag bal] [--json out.json]
+//   --player：遊ぶ人のまね。none＝何もしない・mix＝その時に押せるボタンを seed の乱数で1つ・ほか＝そのボタンだけ（押せる時に）
+//   星（seed・材料・スパイス）は --player によらず同じ＝ボタンの効きを同じ星どうしでくらべられる
+import { createUniverse, act, step, canAct, view, CHOICES, SPICES, isForming, colonyOf } from '../src/sim/world.js';
+import { traits } from '../src/sim/genome.js';
+import { shownLineages } from '../src/sim/pulse.js';
+import { makeRng } from '../src/core/rng.js';
+import { writeFile } from 'node:fs/promises';
+
+const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
+const N = Number(arg('seeds', 100)), FROM = Number(arg('from', 0)), TICKS = Number(arg('ticks', 9000)), PLAYER = arg('player', 'none');
+const EVERY = Number(arg('every', 120)), TAG = arg('tag', 'bal'), JSONOUT = arg('json', null), SAMPLE = 30;
+const PRESS = ['nurture', 'spread', 'warm', 'cool', 'rain', 'wisdom', 'prosper', 'explore'];
+
+function born(seed) {
+  const s = createUniverse(seed), r = makeRng('bal-born', seed), spices = SPICES.filter(() => r.next() < 0.5);
+  while (!canAct(s, 'pick')) { act(s, 'gather'); step(s); }
+  for (let j = 0; j < 60; j++) act(s, 'gather'); // スパイスの分
+  step(s);
+  act(s, 'pick', r.pick(CHOICES)); step(s); act(s, 'pick', r.pick(CHOICES)); step(s);
+  for (const sp of spices) { act(s, sp); step(s); }
+  return { s, spices };
+}
+const alive = (s) => s.lineages.filter((L) => !L.extinct);
+const sum = (P) => { let a = 0; for (const k in P) a += P[k]; return a; };
+function planShare(Ls) { // 数で重みをつけた体型の割合（いちばん多い体型とその割合）
+  const by = {}; let all = 0;
+  for (const L of Ls) { const n = sum(L.pops); by[L.genome.dna.bodyPlan] = (by[L.genome.dna.bodyPlan] || 0) + n; all += n; }
+  let top = null, v = 0; for (const [k, x] of Object.entries(by)) if (x > v) { top = k; v = x; }
+  return { top, share: all > 0 ? v / all : 0, plans: Object.keys(by).length };
+}
+
+function run(i) {
+  const seed = `${TAG}-${i}`, { s, spices } = born(seed), pr = makeRng('bal-player', seed, PLAYER);
+  const o = { seed, spices: spices.length, cooled: null, life: null, land: null, wise: null, civ: null, crisis: null, end: null, presses: 0 };
+  let next = EVERY, dom = 0, samples = 0, wSame = 0, wN = 0; const seenPlans = new Set(), winPlans = new Set();
+  const t0 = performance.now();
+  while (s.tick < TICKS) {
+    if (PLAYER !== 'none' && s.planet && !isForming(s) && s.tick >= next) {
+      const ok = (PLAYER === 'mix' ? PRESS : [PLAYER]).filter((a) => canAct(s, a));
+      if (ok.length) { act(s, pr.pick(ok)); o.presses++; next = s.tick + Math.round(EVERY * (0.5 + pr.next())); }
+    }
+    step(s);
+    if (s.tick % SAMPLE) continue;
+    const p = s.planet;
+    if (!p) continue;
+    if (o.cooled == null && p.cooled) o.cooled = s.tick;
+    const A = alive(s);
+    if (o.life == null && A.length) o.life = s.tick;
+    if (o.land == null && s.landAt != null) o.land = s.landAt;
+    if (o.wise == null && s.wise) o.wise = s.tick;
+    if (o.civ == null && s.cycleCiv != null) o.civ = s.cycleCiv;
+    if (o.crisis == null && s.crisis) o.crisis = s.crisis.start;
+    if (o.end == null && (s.cycle || s.averted)) o.end = s.averted ? 'avert' : 'collapse';
+    if (A.length) {
+      for (const L of A) seenPlans.add(L.genome.dna.bodyPlan);
+      const sh = planShare(A); samples++; if (sh.share >= 0.7) dom++;
+      const col = colonyOf(p), g = col && p.regions.find((x) => x.id === col.region);
+      const shown = g ? shownLineages(s, { id: g.id, kind: g.kind || (g.ocean ? 'sea' : 'land'), band: g.band || null }) : [];
+      for (const L of shown) winPlans.add(L.genome.dna.bodyPlan);
+      if (shown.length >= 2) { wN++; if (new Set(shown.map((L) => L.genome.dna.bodyPlan)).size === 1) wSame++; } // 窓の多い2〜3つが みな同じ体型
+    }
+  }
+  const v = view(s), A = alive(s), sh = planShare(A);
+  // 季節の差（tests/v8 と同じ数え方）：季節の強い地域（0.45 以上）と赤道の、ねむる・渡る命の割合
+  const R = Object.fromEntries((v.planet?.regions || []).map((g) => [g.id, g])), strong = [0, 0], eq = [0, 0];
+  for (const L of A) {
+    const w = traits(L.genome).winter !== 'stay' ? 1 : 0;
+    for (const [r, x] of Object.entries(L.pops)) { if (!R[r]) continue; if (R[r].season >= 0.45) { strong[0] += x * w; strong[1] += x; } else if (R[r].band === 'e') { eq[0] += x * w; eq[1] += x; } }
+  }
+  Object.assign(o, {
+    kind: v.planet?.seasonKind, under: !!v.planet?.under, alive: A.length, plans: sh.plans, top: sh.top, topShare: +sh.share.toFixed(2),
+    domFrac: samples ? +(dom / samples).toFixed(2) : 0, winSame: wN ? +(wSame / wN).toFixed(2) : 0, seenPlans: seenPlans.size, winPlans: winPlans.size,
+    civsAlive: s.civs.filter((c) => c.state === 'alive').length, civsEver: s.nextCiv - 1,
+    civLife: (() => { const e = s.civs.filter((c) => c.ended != null && c.born != null).map((c) => c.ended - c.born).sort((a, b) => a - b); return e.length ? e[(e.length - 1) >> 1] : null; })(), // 終わった町の長さ（tick・中央値）
+    villages: s.civs.filter((c) => c.state === 'alive' && c.dormant != null).length,
+    strong: strong[1] > 20 ? +(strong[0] / strong[1]).toFixed(2) : null, eq: eq[1] > 20 ? +(eq[0] / eq[1]).toFixed(2) : null,
+    saveKB: Math.round(JSON.stringify(s).length / 1024), sec: +((performance.now() - t0) / 1000).toFixed(1),
+  });
+  return o;
+}
+
+const rows = [];
+for (let i = FROM; i < FROM + N; i++) {
+  const o = run(i); rows.push(o);
+  const h = (t) => (t == null ? '-' : (t / 60).toFixed(0));
+  console.log(`${o.seed} 命${h(o.life)} 陸${h(o.land)} 賢${h(o.wise)} 町${h(o.civ)}分 体型${o.plans}(窓${o.winPlans}) ${o.top} ${o.topShare} 偏${o.domFrac} 町${o.civsAlive} ${o.kind} ${o.saveKB}KB ${o.sec}s 押${o.presses}`);
+}
+const med = (a) => { const b = a.filter((x) => x != null).sort((x, y) => x - y); return b.length ? b[(b.length - 1) >> 1] : null; };
+const n = rows.length, civ = rows.filter((o) => o.civ != null), mm = (k) => { const m = med(rows.map((o) => o[k])); return m == null ? '-' : (m / 60).toFixed(0); };
+console.log(`\n${PLAYER}・${n}星・${TICKS} tick：町ができた星 ${civ.length}（はじめの町の中央値 ${mm('civ')}分）・かしこい命 ${rows.filter((o) => o.wise != null).length}（${mm('wise')}分）・陸 ${rows.filter((o) => o.land != null).length}（${mm('land')}分）・命 ${mm('life')}分・できあがり ${mm('cooled')}分`);
+const topC = {}; for (const o of rows) if (o.top) topC[o.top] = (topC[o.top] || 0) + 1;
+console.log(`体型：星ごとの数の中央値 ${med(rows.map((o) => o.plans))}・窓に出た体型 ${med(rows.map((o) => o.winPlans))}・1つの体型が7割以上の時間の中央値 ${med(rows.map((o) => o.domFrac))}・7割以上が半分より長い星 ${rows.filter((o) => o.domFrac > 0.5).length}・窓の2〜3つが同じ体型の時間 中央値 ${med(rows.map((o) => o.winSame))}・それが半分より長い星 ${rows.filter((o) => o.winSame > 0.5).length}・いちばん多い体型 ${Object.entries(topC).sort((a, b) => b[1] - a[1]).map(([k, x]) => `${k}${x}`).join(' ')}`);
+const both = rows.filter((o) => o.strong != null && o.eq != null);
+console.log(`季節：両方に命 ${both.length}星・強い地域が高い ${both.filter((o) => o.strong > o.eq).length}・平均 ${(both.reduce((a, o) => a + o.strong, 0) / Math.max(1, both.length)).toFixed(2)} と 赤道 ${(both.reduce((a, o) => a + o.eq, 0) / Math.max(1, both.length)).toFixed(2)}・終わった町の長さ 中央値 ${mm('civLife')}分・セーブ中央値 ${med(rows.map((o) => o.saveKB))}KB・1星 ${med(rows.map((o) => o.sec))}秒`);
+if (JSONOUT) await writeFile(JSONOUT, JSON.stringify(rows));

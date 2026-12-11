@@ -101,6 +101,7 @@ test('町の行く先：系統がいなくなっても子がうけつぐ／ほ�
   { const s = structuredClone(civStar), c = s.civs.find((x) => x.state === 'alive'), L = s.lineages.find((x) => x.id === c.lineageId);
     const other = s.planet.regions.find((g) => g.id !== c.home && !g.ocean) || s.planet.regions.find((g) => g.id !== c.home);
     for (const k of Object.keys(L.pops)) L.pops[k] = 1; L.pops[other.id] = 120; c.low = COEF.civFade;
+    c.moveAt = s.tick + 1 - COEF.civMoveHold; // ルール版15：ほかの地域が多いのが civMoveHold つづいた所（tests/v15）
     step(s);
     assert.equal(c.state, 'alive'); assert.ok(s.events.some((e) => e.type === 'migrate' && e.target === c.id), 'うつった'); assert.equal(c.home, other.id);
     // 数が少ない日がつづいた時（全体は少なく、ほかの地域にだけ多い）：消えずに うつる

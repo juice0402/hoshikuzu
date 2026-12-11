@@ -70,7 +70,9 @@ test('町の移住：ほぼ同じ数の地域へはゆれない・はっきり�
   assert.ok(!s.events.some((e) => e.type === 'migrate' && e.t > t0));
   L.pops[other] = (L.pops[cur] || 0) * 3;
   step(s);
-  assert.equal(c.home, other, '3倍なら動く');
+  assert.equal(c.home, cur, 'ルール版15：3倍でも すぐには動かない（季節の行き来で 行ったり来たりしない）');
+  for (let i = 0; i < COEF.civMoveHold + 2 && c.home === cur; i++) { L.pops[cur] = base; L.pops[other] = base * 3; step(s); }
+  assert.equal(c.home, other, '3倍が civMoveHold つづいたら動く');
   assert.ok(s.events.some((e) => e.type === 'migrate' && e.target === c.id && e.t > t0));
 });
 

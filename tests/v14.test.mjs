@@ -12,7 +12,7 @@ import { ADAPT_INFO } from '../src/view/creature-info.js';
 import { rootName, nameText } from '../src/sim/naming.js';
 
 const PLANS14 = ['insect', 'theropod', 'hopper', 'digger', 'bat', 'fluff'];
-test('ルール版は14', () => assert.equal(RULE_VERSION, 14));
+test('ルール版は14より上（14の体型 その2 は15でもつづく）', () => assert.ok(RULE_VERSION >= 14));
 
 const P = (t, o = {}) => ({ t, n: 1, s: 0.7, at: { neck: 'front', beak: 'head', wing: 'back', leg: 'under', plate: 'top', lamp: 'head' }[t] || 'mid', sym: ['leg', 'wing'].includes(t) ? 1 : 0, ...o });
 const make = (plan, seed, extra = [], o = {}) => {

@@ -29,6 +29,7 @@ export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick
   // 町のある系統・ほろびてまもない系統（12/9 夜：系統ごとに町の列をさがさず1回で。この先の町の芽で変わるのは、その系統の物だけ）
   const rest = new Set(); for (const c of s.civs) if (c.state === 'alive' || s.tick - (c.ended ?? -1e9) < COEF.civRest) rest.add(c.lineageId);
   // 1. 文明の芽：条件を一定の期間みたした系統だけ（1体がかしこい・または群れで考える）
+  let live0 = 0; for (const c of s.civs) if (c.state === 'alive') live0++;
   let wise = 0; const hold = s.wise ? COEF.wiseHold : 1; // ルール版12：かしこい命がいるか（町の前の 文明＝知恵 のボタン）。町の芽の条件の手前（wiseSap・wiseSwarm）・一度なったら少し下がっても そのまま（ボタンが ちらつかない）
   for (const L of ctx.alive) {
     const t = ctx.traits.get(L.id), pop = Math.min(ctx.total.get(L.id), ctx.lo?.get(L.id) ?? Infinity); // ずっと条件をみたしている時だけ（まとめて進める時は刻みのなかでいちばん少ない数）
@@ -39,8 +40,8 @@ export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick
     const ready = !has && t.manipulation >= (t.sapience >= COEF.civSapience ? 0.25 : 0.12) && smart && pop >= COEF.civPopulation * (1 - COEF.prosperSeed * pr); // 繁栄：町の芽が出やすい
     if (ready) s.civProgress[L.id] = (s.civProgress[L.id] || 0) + k * (1 + pr); else delete s.civProgress[L.id]; // 0 の系統は記録しない（セーブがふくらまない）
     if (s.civProgress[L.id] >= COEF.civTicks) {
-      delete s.civProgress[L.id];
-      foundCiv(s, L, t, d);
+      if (live0 >= COEF.civFoundMax) s.civProgress[L.id] = COEF.civTicks; // ルール版15：生きている町が civFoundMax より多い時は、新しい町は待つ（芽はそのまま）
+      else { delete s.civProgress[L.id]; foundCiv(s, L, t, d); live0++; }
     }
   }
   s.wise = wise;
@@ -55,7 +56,7 @@ export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick
     c.low = popHi < 40 * (1 - 0.4 * Math.min(1, (hs) / 4)) ? (c.low || 0) + k : 0; // 数が少ない日がつづいたら、ほろびる（すぐにはほろびない・治す／すみかの発明で少し強い）
     if (!L || L.extinct) { // ルール版11：系統がいなくなっても、子や親の系統・その地域で多い手のある命が町を うけつぐ（なければ遺跡に）
       const heir = heirOf(s, c, ctx);
-      if (heir) { const from = c.lineageId; c.lineageId = heir.id; c.low = 0; c.dormant = null; addEvent(s, 'inherit', c.id, { from, to: heir.id, watch: shownTown(s, c) }, false); continue; }
+      if (heir) { const from = c.lineageId; c.lineageId = heir.L.id; c.low = 0; c.dormant = null; addEvent(s, 'inherit', c.id, { from, to: heir.L.id, kin: heir.kin, watch: shownTown(s, c) }, false); continue; } // ルール版15：kin＝家族（子・親・きょうだい・まとまった先）がうけついだ（AI は言わない）
     }
     // ルール版11：しずかな村（数がもどるのを待つ）・消える前に うつる／もぐる／しずかな村になる（どれになるかは町と系統と土地の様子しだい）
     if (c.dormant != null) {
@@ -73,7 +74,11 @@ export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick
       continue;
     }
     // ルール版10：移住は、いちばん多い地域の数が今の町の地域の civMoveGap 倍をこえた時だけ（前はほぼ同じ数の2つの地域を数 tick ごとに行ったり来たりして、遠い時は毎回 知識が1割へっていた）
-    const g = L.genome, t = ctx.traits.get(L.id), top = homeOf(L), home = !c.home || top === c.home || (L.pops[top] || 0) > (L.pops[c.home] || 0) * COEF.civMoveGap ? top : c.home;
+    const g = L.genome, t = ctx.traits.get(L.id), top = homeOf(L), want = !c.home || top === c.home || (L.pops[top] || 0) > (L.pops[c.home] || 0) * COEF.civMoveGap ? top : c.home;
+    // ルール版15：ほかの地域が多いのが civMoveHold tick つづいた時だけ うつる（渡る命の季節の行き来で 町が行ったり来たりしない）
+    if (want === c.home || !c.home) c.moveAt = null; else if (c.moveAt == null) c.moveAt = s.tick;
+    const home = c.home && want !== c.home && s.tick - c.moveAt < COEF.civMoveHold ? c.home : want;
+    if (home !== c.home) c.moveAt = null;
     if (c.home && home !== c.home) { // 移住（ルール版6）：系統のくらす場所が変わると、町もついていく。遠い移住（ちがう緯度・海と陸）は知識が少し失われる
       const far = (p.regions.find((x) => x.id === home)?.band !== p.regions.find((x) => x.id === c.home)?.band) || (p.regions.find((x) => x.id === home)?.ocean !== p.regions.find((x) => x.id === c.home)?.ocean);
       if (far) c.knowledge *= 0.9;
@@ -270,16 +275,16 @@ function civFate(s, c, L, ctx, room = true) { // room：しずかな村をつく
 function heirOf(s, c, ctx) {
   const gone = s.lineages.find((x) => x.id === c.lineageId), kin = new Set([c.lineageId, gone?.parentId, gone?.mergedInto].filter(Boolean));
   const busy = new Set(s.civs.filter((o) => o !== c && o.state === 'alive').map((o) => o.lineageId));
-  let best = null, bw = 0;
+  let best = null, bw = 0, bf = 1;
   for (const L of ctx.alive) {
     if (L.extinct) continue;
     const t = ctx.traits.get(L.id); if (!t) continue;
     const here = L.pops[c.home] || 0, family = L.id === gone?.mergedInto ? 4 : kin.has(L.parentId) || kin.has(L.id) ? 2 : 1;
     if (here < 10 || (family === 1 && t.manipulation < 0.12 && t.sapience < 0.3)) continue;
     const w = here * family * (busy.has(L.id) ? 0.5 : 1); // 町のある系統も うけつげる（ひとつの種に町がいくつか）
-    if (w > bw) { best = L; bw = w; }
+    if (w > bw) { best = L; bw = w; bf = family; }
   }
-  return best;
+  return best && { L: best, kin: bf > 1 };
 }
 
 // ルール版11：窓に出る町か（src/view/land/town.js と同じ：生きている大きな町3つ＋いちばん新しい遺跡）→ AI が話すか
