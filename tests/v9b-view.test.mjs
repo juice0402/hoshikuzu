@@ -81,7 +81,7 @@ test('AIの声かけ：危機の予兆（種類ごと）・山場・防いだ・
   assert.deepEqual(new Set(FONT_BASE), new Set((strOf('KANJI') + strOf('SHARE')).replace(/[0-9. ]/g, '')), 'assistant.js の FONT_BASE は font_subset.py の KANJI＋SHARE と同じ');
   const ev = (type, tags) => ({ type, t: 1, tags });
   const lines = [...KINDS.flatMap((k) => crisisLines(ev('crisis', { kind: k, stage: 'omen' }))), ...crisisLines(ev('crisis', { kind: 'sun', stage: 'peak' })), ...crisisLines(ev('avert', { kind: 'ice' })),
-    ...crisisLines(ev('collapse', {})), ...crisisLines(ev('return', { how: 'wild' })), ...crisisLines(ev('return', { how: 'vault' })), ...crisisLines(ev('rediscover', { old: 0 })), ...DUST_SAY,
+    ...crisisLines(ev('collapse', {})), ...crisisLines(ev('return', { how: 'wild' })), ...crisisLines(ev('return', { how: 'vault' })), ...crisisLines(ev('rediscover', { old: 0 })), ...DUST_SAY.flat(), ...Object.values(CRISIS_SAY).flat(2),
     ...welcomeLines({ cycle: 0 }, { cycle: 1, planet: {}, back: 1 }, 30 * 60e3), ...welcomeLines({ cycle: 0 }, { cycle: 1, planet: null }, 30 * 60e3),
     ...welcomeLines({ avert: 0 }, { avert: 1 }, 6 * 60e3), ...welcomeLines({}, { crisis: 'hot' }, 6 * 60e3), REBORN(1), REBORN(2), REBORN(5), '前の星から つづく命'];
   assert.ok(Object.keys(CRISIS_SAY).length === 5 && lines.includes('ここを はなれるよ') && lines.includes('また 星を つくろう') && lines.includes('前の星の 子が 生きのびてたよ'));
@@ -93,7 +93,7 @@ test('AIの声かけ：危機の予兆（種類ごと）・山場・防いだ・
   let now = 0; const said = [], holo = { busy: false, talk: (title, l) => said.push(l[0]) }, ai = makeAssistant(holo, () => now), H = [{ type: 'planet', t: 0 }];
   const v = (o = {}) => ({ tick: now / 1000, lineages: [{}], civs: [], history: H.slice(), cycle: 0, planet: {}, ...o });
   ai.tick(v());
-  now += 3000; H.push(ev('crisis', { kind: 'hot', stage: 'omen' })); ai.tick(v()); assert.equal(said.at(-1), CRISIS_SAY.hot[0]);
+  now += 3000; H.push(ev('crisis', { kind: 'hot', stage: 'omen' })); ai.tick(v()); assert.equal(said.at(-1), CRISIS_SAY.hot[0][0]);
   now += 3000; H.push(ev('collapse', { kind: 'hot' })); ai.tick(v({ planet: { shatter: { progress: 0 } } })); assert.equal(said.at(-1), 'ここを はなれるよ');
   now += 9000; ai.tick(v({ planet: null, wreck: { key: 'a' }, cycle: 1 }), false, false); assert.equal(said.at(-1), 'また 星を つくろう');
   now += 9000; H.push(ev('reborn', { cycle: 1 }), ev('return', { how: 'wild' })); ai.tick(v({ cycle: 1 }), false, false);

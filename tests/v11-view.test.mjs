@@ -28,11 +28,11 @@ const diff = (a, b) => { let n = 0; for (let y = 0; y < a.pixels.length; y++) fo
 
 test('見た目の変わり方：どの種類にも AI のことばとホログラムの行があり、同じ所（ことば）を言う', () => {
   for (const k of ADAPT_KINDS) {
-    assert.ok(ADAPT_SAY[k]?.includes(KEY[k]), `AI ${k}：${ADAPT_SAY[k]}`);
+    assert.ok(ADAPT_SAY[k]?.length >= 3 && ADAPT_SAY[k].every((s) => s.includes(KEY[k])), `AI ${k}：${ADAPT_SAY[k]}`); // 12/10：どの言い方にも 同じ所のことば
     assert.ok(ADAPT_INFO[k]?.includes(KEY[k]), `ホログラム ${k}：${ADAPT_INFO[k]}`);
     const line = changeLine({ type: 'adapt', target: 'L1', tags: { kind: k, watch: true } }, { lineages: [{ id: 'L1', name: 'フワフワムシ' }] });
     assert.ok(line.startsWith('フワフワムシの') && line.includes(KEY[k]), line);
-    for (const s of [ADAPT_SAY[k], ADAPT_INFO[k], line]) { assert.ok(!/[0-9０-９]/.test(s)); assert.ok(fontOK(s), s); }
+    for (const s of [...ADAPT_SAY[k], ADAPT_INFO[k], line]) { assert.ok(!/[0-9０-９]/.test(s)); assert.ok(fontOK(s), s); }
   }
 });
 
@@ -66,14 +66,14 @@ test('気候の家：壁の色と足した部品が、AI のことば（暑さ�
     for (const clim of ['hot', 'cold', 'wet', 'dry']) {
       const x = draw(clim), w = wall(x);
       assert.notEqual(x.look.sig, mild.look.sig, clim);
-      assert.ok(RESTYLE_SAY[clim].includes(K[clim]), RESTYLE_SAY[clim]);
+      assert.ok(RESTYLE_SAY[clim].every((s) => s.includes(K[clim])), `${RESTYLE_SAY[clim]}`);
       if (clim === 'hot') assert.ok(w.l > 0.8, `暑い家は白い壁 ${w.l.toFixed(2)}`);
       if (clim === 'cold') assert.ok(w.l < 0.5, `寒い家は こい色の壁 ${w.l.toFixed(2)}`);
       if (clim === 'dry') assert.ok(w.s > 0.3, `かわいた所は土の壁 ${w.s.toFixed(2)}`);
       assert.ok(diff(mild.img, x.img) >= 4 || Math.abs(w.l - wall(mild).l) > 0.1, `${seed} ${clim}：部品か壁の色が変わる`);
     }
   }
-  for (const s of [...Object.values(RESTYLE_SAY), ...Object.values(PLANT_SAY), ...Object.values(TOWN_SAY), ...Object.values(BEHAVE_SAY).map((x) => `アオムシ${x}`)]) { assert.ok(fontOK(s), s); assert.ok(!/[0-9]/.test(s)); }
+  for (const s of [...Object.values(RESTYLE_SAY).flat(), ...Object.values(PLANT_SAY).flat(), ...Object.values(TOWN_SAY).flat(), ...Object.values(BEHAVE_SAY).flat().map((x) => `アオムシ${x}`)]) { assert.ok(fontOK(s), s); assert.ok(!/[0-9]/.test(s)); }
 });
 
 test('草木の変化（plantGrow）は窓の設計図にのる', () => {
@@ -103,5 +103,5 @@ test('AI：窓に出ている変化だけ・2分半に1回まで・宇宙では�
   assert.equal(said.length, 1, '宇宙では言わない');
   E.push({ t: 400, type: 'plantGrow', target: 'p0', tags: { kind: 'tall', watch: true } }); ai.tick(v());
   for (let i = 0; i < 12; i++) { now += 1000; ai.tick(v()); }
-  assert.deepEqual(said.at(-1), PLANT_SAY.tall);
+  assert.deepEqual(said.at(-1), PLANT_SAY.tall[0]);
 });

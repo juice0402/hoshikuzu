@@ -67,7 +67,7 @@ test('首が長いと高い木にとどく・くちばしは とげの草をつ�
 test('首とくちばしへの変わり方（ルール版11の しくみ）：AIのことばとホログラムがあり、絵が変わる', () => {
   for (const k of ['neck', 'beak']) {
     assert.ok(ADAPT_KINDS.includes(k));
-    for (const s of [ADAPT_SAY[k], ADAPT_INFO[k]]) { assert.ok(s && fontOK(s) && !/[0-9]/.test(s), s); }
+    for (const s of [...ADAPT_SAY[k], ADAPT_INFO[k]]) { assert.ok(s && fontOK(s) && !/[0-9]/.test(s), s); }
   }
   const g0 = withGenes({ dna: make('quad', 'ad-neck'), tempCenter: 15, tempWidth: 20 });
   assert.ok(adaptRoom(g0, 'neck'));

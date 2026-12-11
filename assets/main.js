@@ -12,11 +12,12 @@ import { roomLight, tintRoom, drawRoomLamp, drawRoomDay } from '../src/view/room
 import { makeDock, makeToast, eventIcon } from '../src/view/ui.js';
 import { drawIcon } from '../src/view/icons.js';
 import { makeShareCard } from '../src/view/share.js';
-import { pickCreature, focus } from '../src/view/land/things.js';
+import { pickCreature, focus, castNow } from '../src/view/land/things.js';
 import { creatureInfo } from '../src/view/creature-info.js';
 import { makeHolo } from '../src/view/holo.js';
 import { setLifeDebug, setContractDebug, eraOf, costsOf } from '../src/view/land/life.js';
-import { makeAssistant, snapOf, histMark, freshSince } from '../src/view/assistant.js';
+import { makeAssistant, snapOf, histMark, freshSince, windowLook, makeBag } from '../src/view/assistant.js';
+import { WAIT_SAY } from '../src/view/talk-lines.js';
 import { windowButtons, makeMenu, syncMode } from '../src/view/buttons.js';
 
 const SAVE_KEY = 'hoshikuzu.v1';
@@ -198,7 +199,7 @@ let wallTaps = [];
 const holo = makeHolo($('holo'));
 let holoUntil = 0;
 // コロニーのAI（12/9 夜・src/view/assistant.js）：おかえり・つながり・時代のかわり目・年表（床の投影機 #proj をタップ）
-const ai = makeAssistant(holo);
+const ai = makeAssistant(holo, undefined, { rand: Math.random, look: () => (lastInSpace ? null : windowLook(lastInfo, castNow())) }); // 12/10：言い方は毎回えらぶ・窓の様子（つぶやき・新しい体）
 let welcomeFrom = null; // 留守の前の様子（窓のくもりが晴れたら おかえり）
 // 12/10：留守の早回しはなし。留守のあいだを進める間は窓の絵を止めて、ガラスが くもる → 今の星になってから晴れる（結果は前と同じ＝進め方は advance のまま）
 const JOB_MS = 30, JOB_FIRST = 120, FOG_IN = 0.45, FOG_OUT = 0.9, SETTLE_MAX = 4000;
@@ -251,7 +252,7 @@ function drawFog(p, t = 0, prog = 1) { // 窓の上に くもり（低い解像�
 const jobWork = (j) => (j ? Math.max(0, j.coarse) * 3.4 + Math.max(0, j.exact) : 0);
 let jobAt = 0, jobWork0 = 1;
 const jobProg = () => (job ? Math.max(0, Math.min(1, 1 - jobWork(job) / jobWork0)) : 1);
-const WAIT_TALK = 1200, WAIT_SAY = ['るすの あいだの 星を すすめてるよ', 'ちょっと まってね']; // くもってから少したっても進めている時だけ（短い留守では出さない）
+const WAIT_TALK = 1200, waitPick = makeBag(Math.random); let waitSay = null; // くもってから少したっても進めている時だけ（短い留守では出さない）・12/10：ことばは1回の留守に1つ（WAIT_SAY から）
 function catchUp(budget) { // 1こまの中で budget ms まで進める。終わったら くもりが晴れるのを待つ
   const t0 = performance.now();
   while (job && performance.now() - t0 < budget) if (advance(s, job, 6)) job = null;
@@ -457,7 +458,7 @@ function frame(now) {
   const catching = frozen || fastLeft > 0; // 進めおわった直後の こまも 演出しない（ほろびた系統を「最後の1体」にしない・足場を出さない）
   if (!frozen && fastLeft > 0) fastLeft--;
   fog = job || settleAt ? Math.min(1, fog + dt / FOG_IN) : Math.max(0, fog - dt / FOG_OUT);
-  if ((job || settleAt) && fog >= 1 && (holo.waiting || (job && now - jobAt > WAIT_TALK && !holo.busy))) holo.wait(WAIT_SAY, jobProg()); // 12/10：長い留守は「まってね」と進み具合の光の線
+  if ((job || settleAt) && fog >= 1 && (holo.waiting || (job && now - jobAt > WAIT_TALK && !holo.busy))) holo.wait((holo.waiting && waitSay) || (waitSay = waitPick(WAIT_SAY)), jobProg()); // 12/10：長い留守は「まってね」と進み具合の光の線
   if (settleAt && !job && (performance.now() - settleAt > SETTLE_MAX || (!windowSettling() && fog >= 1 && fastLeft === 0))) settled(now);
   while (acc >= 1 && n < 50) { step(s); acc -= 1; n++; }
   for (const p of parts) p.t += dt * 1.8;

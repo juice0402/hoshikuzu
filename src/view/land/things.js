@@ -341,6 +341,7 @@ function blit(b, img, pal, x, y, flip, L, rim, waterY = Infinity, wcol = null, f
 // タップで見る生き物（12/9 しょーくん「生き物をタップしたら簡単な情報」）：前のこまに描いた生き物から、指の近くの1体をえらぶ。
 // えらんだ1体には、窓の中で水色のかぎ（ホログラムと同じ色）。focus は main.js が入れる（lid＝系統・wid＝その1体）
 const hits = [];
+export function castNow() { const out = []; for (const h of hits) if (h.lid && !out.includes(h.lid)) out.push(h.lid); return out; } // 12/10：いま窓に描いている生き物の系統（AIの つぶやき・新しい体）
 export const focus = { lid: null, wid: null };
 export function pickCreature(x, y, ok = null) { // ok(lid)：えらんでよい系統（いない系統＝ほろびた最後の1体・消えかけを とばす）
   let best = null, bd = Infinity;
