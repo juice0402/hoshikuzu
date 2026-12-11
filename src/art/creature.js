@@ -20,7 +20,7 @@ const NEW_KEYS = { finDev: 0, hornDev: 0, headShape: 'round', armCount: 2 };
 
 // ---- 動き（体型ごとに共通のモーション。同じ DNA・同じこまなら同じ絵） ----
 export const FRAMES = 4;
-export const MOTIONS = ['walk', 'crawl', 'float', 'sway', 'pulse'];
+export const MOTIONS = ['walk', 'crawl', 'float', 'sway', 'pulse', 'swim'];
 const MOTION_OF = { biped: 'walk', quad: 'walk', blob: 'crawl', floater: 'float', plantoid: 'sway', crystal: 'pulse' };
 const planOf = (dna) => (PLANS[dna?.bodyPlan] ? dna.bodyPlan : 'floater');
 export function motionOf(dna) { return MOTION_OF[planOf(dna)]; }
@@ -29,6 +29,8 @@ export function isGrounded(dna) { return planOf(dna) !== 'floater'; }
 // こま（0〜3）→ 動きの量。こま 0 は止まった姿
 function poseOf(motion, f) {
   const w = [0, 1, 0, -1][f];
+  // 12/10 泳ぐ（窓の水の中・drawCreature の motion）：脚と腕で水をかく・ヒレ・触手・尾をふる。体は上下しない（水面の高さは窓が決める）
+  if (motion === 'swim') return { bob: 0, step: w, squash: 0, sway: w, flap: w, lean: 0, glow: 1, swim: w };
   return {
     bob: motion === 'walk' ? -Math.abs(w) : motion === 'float' ? -w : 0, // 上下（walk は足を出すこまで 1 上がる）
     step: motion === 'walk' ? w : 0, // どちらの足を出すか
@@ -513,20 +515,21 @@ function partsPalette(pal) {
   pal[C_ROLE.ACC_D] = mix(pal[ROLE.ACCENT], pal[ROLE.OUTLINE], 0.35);
 }
 
-function drawPlan(dna, plan, d, f) {
-  const g = grid(plan === 'floater' ? SIZE - 1 : GROUND), p = poseOf(MOTION_OF[plan], f);
+function drawPlan(dna, plan, d, f, motion = null) {
+  const g = grid(plan === 'floater' ? SIZE - 1 : GROUND), p = poseOf(motion || MOTION_OF[plan], f);
   return { g, p, ...PLANS[plan]({ g, dna, d, p }) };
 }
 
 // DNA・こま → { pixels: 32×32 の役わり, palette }。frame は 0〜FRAMES-1（それ以外はくり返し）
 // dna.leaf・dna.warn（なくてよい）で葉・光る膜・警告色。大きさ・足もと・目の場所は変えない
 // dna.parts（なくてよい）で体の部品を足す。体型の絵・足もと・目の場所は変えない（部品は体のうしろ・甲羅と頭の下の触手だけ前）
-export function drawCreature(dna, frame = 0) {
+// motion（なくてよい）：その体型のいつもの動きのかわりに（12/10 'swim'＝水の中で泳ぐこま）
+export function drawCreature(dna, frame = 0, motion = null) {
   const f = (((Math.trunc(frame) || 0) % FRAMES) + FRAMES) % FRAMES;
   const plan = planOf(dna), d = dims(dna), leaf = dna.leaf ?? 0, warn = dna.warn ?? 0, P = partsOf(dna);
   if (P?.tentacle) d.tentN = Math.min(6, P.tentacle.k);
-  const shots = P && Array.from({ length: FRAMES }, (_, i) => drawPlan(dna, plan, d, i));
-  const { g, eye, area, sprout, an } = shots ? shots[f] : drawPlan(dna, plan, d, f);
+  const shots = P && Array.from({ length: FRAMES }, (_, i) => drawPlan(dna, plan, d, i, motion));
+  const { g, eye, area, sprout, an } = shots ? shots[f] : drawPlan(dna, plan, d, f, motion);
   const box = area.map((v) => Math.round(v)), wk = (warn - WARN_MIN) / (1 - WARN_MIN);
   if (P) addParts(g, P, shots, f, plan);
   if (leaf >= LEAF_MIN) leaves(g, sprout, leafLens(dna, plan, d, leaf));

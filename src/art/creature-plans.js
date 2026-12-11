@@ -181,7 +181,8 @@ function biped({ g, d, p }) {
     const lifted = p.step === -s; // step 1 → 左足、-1 → 右足を上げる
     line(g, x + s * bw * 0.45, by + ry - 1, x + s * bw * 0.45, lifted ? GROUND - Math.min(2, leg) : GROUND, M, 2);
   }
-  if (d.tail) line(g, x, by + ry - 2, cx(x - d.tail), by + ry - 1 - R(d.tail / 2), M);
+  const sw = p.swim || 0; // 12/10 泳ぐこま：尾とヒレをふる（ほかの動きでは 0＝前と同じ絵）
+  if (d.tail) line(g, x, by + ry - 2, cx(x - d.tail), by + ry - 1 - R(d.tail / 2) + sw, M);
   ellipse(g, x, by, bw * 0.75, ry, M);
   if (d.arm) for (const s of [-1, 1]) {
     const sx = bw * 0.7, sw = p.step * s;
@@ -195,7 +196,7 @@ function biped({ g, d, p }) {
   headStack(g, x, hy, hrx, hry, o);
   const sprout = [[x - 1, hy - hry + 1, -115], [x + 1, hy - hry + 1, -65], rim(x, by, bw * 0.75, ry, -0.65, -140), rim(x, by, bw * 0.75, ry, 0.65, -40), [x, hy - hry + 1, -90]];
   const an = { side: false, body: [x, by, bw * 0.75, ry], head: [x, hy, hrx, hry], legs: leg > 0 ? 2 : 0, horns: o.horn ? 2 : 0, hang: [x, hy + R(hry) - 1, hrx * 0.6],
-    wing: d.wing ? ['fan', x, by - 2, Math.min(d.wing, by0 - 4)] : null, tail: d.tail ? [x, by + ry - 2, cx(x - d.tail), by + ry - 1 - R(d.tail / 2)] : null };
+    wing: d.wing ? ['fan', x, by - 2, Math.min(d.wing, by0 - 4)] : null, tail: d.tail ? [x, by + ry - 2, cx(x - d.tail), by + ry - 1 - R(d.tail / 2) + sw] : null };
   return { eye: [x, hy, hrx], area: [x - bw, by - ry, x + bw, by + ry], sprout, an };
 }
 
@@ -214,9 +215,10 @@ function quad({ g, dna, d, p }) {
     const off = (i % 2 ? -1 : 1) * p.step;
     line(g, cxx + rx * f, cy + ry - 1, cxx + rx * f + off, off > 0 ? GROUND - 1 : GROUND, M, 2);
   });
-  if (d.tail) line(g, cxx - rx, cy - 1, cx(cxx - rx - d.tail), cy - 1 - R(d.tail / 2), M);
+  const sw = p.swim || 0; // 12/10 泳ぐこま：尾を上下に・背ビレを前後に（ほかの動きでは 0）
+  if (d.tail) line(g, cxx - rx, cy - 1, cx(cxx - rx - d.tail), cy - 1 - R(d.tail / 2) + sw, M);
   if (d.wing) { const w = Math.min(d.wing, cy0 - ry - 2); for (let i = 0; i < w; i++) line(g, cxx, cy - ry + 1, cxx - i, cy - ry + 1 - w + i, A); }
-  if (d.fin) { const fx = R(cxx - rx * 0.45), fy = cy - ry + 1; poly(g, [[fx - 1, fy], [fx + d.fin, fy], [fx - 1, fy - d.fin]], A); }
+  if (d.fin) { const fx = R(cxx - rx * 0.45), fy = cy - ry + 1; poly(g, [[fx - 1, fy], [fx + d.fin, fy], [fx - 1 - sw, fy - d.fin]], A); }
   ellipse(g, cxx, cy, rx, ry, M);
   line(g, cxx + rx - 2, cy - 1, hx, hy + 1, M, 2);
   headStack(g, hx, hy, hrx, hry, o);
@@ -226,7 +228,7 @@ function quad({ g, dna, d, p }) {
   }
   const sprout = [rim(cxx, cy, rx, ry, -0.4, -120), rim(cxx, cy, rx, ry, 0.1, -95), rim(cxx, cy, rx, ry, -0.75, -150), rim(cxx, cy, rx, ry, 0.5, -75), [hx, hy - hry + 1, -95]];
   const an = { side: true, body: [cxx, cy, rx, ry], head: [hx, hy, hrx, hry], legs: legs ? 4 : 0, horns: o.horn ? (o.horn >= 3 ? 2 : 1) : 0, hang: [hx, hy + R(hry) - 1, hrx * 0.5],
-    wing: d.wing ? ['back', cxx, cy - ry + 1, Math.min(d.wing, cy0 - ry - 2)] : null, tail: d.tail ? [cxx - rx, cy - 1, cx(cxx - rx - d.tail), cy - 1 - R(d.tail / 2)] : null };
+    wing: d.wing ? ['back', cxx, cy - ry + 1, Math.min(d.wing, cy0 - ry - 2)] : null, tail: d.tail ? [cxx - rx, cy - 1, cx(cxx - rx - d.tail), cy - 1 - R(d.tail / 2) + sw] : null };
   return { eye: [hx, hy, Math.min(hrx, d.hr)], area: [cxx - rx, cy - ry, cxx + rx, cy + ry], sprout, an };
 }
 
@@ -237,14 +239,15 @@ function blob({ g, dna, d, p }) {
   ry = Math.max(3, Math.min(R(ry), 9) - p.squash); rx += p.squash;
   const x = 16, cy = GROUND - ry;
   const tn = d.tentN ?? 3, tw = tn > 3 ? 0.8 : 0.5; // 触手の数（tentN は parts から・ないときは3本）。多いと広げる（先は枠の中）
-  if (d.tent) for (const i of spread(tn)) { const tx = x + i * (rx * tw + d.tent * 0.6); line(g, x + i * rx * tw, cy, tn > 3 ? cx(tx) : tx, cy - ry - d.tent * 0.6 + 2, A); }
+  const sw = p.swim || 0; // 12/10 泳ぐこま：触手の先とヒレをふる（ほかの動きでは 0）
+  if (d.tent) for (const i of spread(tn)) { const tx = x + i * (rx * tw + d.tent * 0.6) + sw; line(g, x + i * rx * tw, cy, tn > 3 ? cx(tx) : tx, cy - ry - d.tent * 0.6 + 2, A); }
   if (d.arm) for (const s of [-1, 1]) {
     line(g, x + s * (rx - 1), cy, cx(x + s * (rx + d.arm)), cy - 2, M);
     if (d.arms4) line(g, x + s * (rx - 1), cy + R(ry * 0.4), cx(x + s * (rx + d.arm * 0.7)), cy + R(ry * 0.4) - 1, M);
   }
   if (d.fin) for (const s of [-1, 1]) {
     const fy = cy + R(ry * 0.45);
-    poly(g, [[x + s * (rx - 1), fy - 1], [x + s * (rx - 1), fy + 1], [cx(x + s * (rx + d.fin)), fy + 1 - R(d.fin * 0.6)]], A);
+    poly(g, [[x + s * (rx - 1), fy - 1], [x + s * (rx - 1), fy + 1], [cx(x + s * (rx + d.fin)), fy + 1 - R(d.fin * 0.6) - sw]], A);
   }
   headStack(g, x, cy, rx, ry, { horn: d.horn, crest: d.crest });
   const sprout = [rim(x, cy, rx, ry, -0.3, -115), rim(x, cy, rx, ry, 0.3, -65), rim(x, cy, rx, ry, 0, -90), rim(x, cy, rx, ry, -0.65, -145), rim(x, cy, rx, ry, 0.65, -35)];
@@ -275,7 +278,7 @@ function floater({ g, dna, d, p }) {
   }
   if (d.fin) for (const s of [-1, 1]) {
     const fy = cy + R(ry * 0.35);
-    poly(g, [[16 + s * (rx - 1), fy - 1], [16 + s * (rx - 1), fy + 1], [cx(16 + s * (rx + d.fin)), fy + R(d.fin * 0.4)]], A);
+    poly(g, [[16 + s * (rx - 1), fy - 1], [16 + s * (rx - 1), fy + 1], [cx(16 + s * (rx + d.fin)), fy + R(d.fin * 0.4) - (p.swim || 0)]], A);
   }
   if (tail >= 2) line(g, 16, cy + ryi - 1, 16 + tail * 0.4 + p.sway, cy + ryi + tail, M);
   headStack(g, 16, cy, rx, ry, o);

@@ -15,7 +15,7 @@ import { ROLE } from '../../art/palette.js';
 import { hashString } from '../../core/rng.js';
 import { K } from './terrain.js';
 import { lifeOf, nocturnal } from './life.js';
-import { poseImg, grassAt, dustAt, sparkleAt, holeAt, printsAt } from './acts.js';
+import { poseImg, grassAt, dustAt, sparkleAt, holeAt, printsAt, wakeAt, ringAt, splashAt, bubblesAt } from './acts.js';
 import { causeColor } from './touch.js';
 
 const cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -42,6 +42,20 @@ function steer(w, tx, t) {
   if (Math.abs(tx - w.x) > 3) { const d = tx > w.x; if (d !== w.dir && t - (w.turnT ?? -9) > 0.8) { w.dir = d; w.turnT = t; } }
   w.next = Math.max(w.next ?? 0, t + 3);
   return Math.abs(tx - w.x) <= 2;
+}
+
+// 12/10 泳ぐ（しょーくん「泳ぐ動きを豊かに」）：よく泳ぐ子は ときどき もぐって 少しはなれた所に出てくる・脚のない子は 水からはねる
+//   1体ずつの周期（こまの速さによらない）。d：もぐり 0〜1・jump：はねる高さ 0〜1・ring：波紋の年（秒）・splash：しぶきの年
+function swimPhase(rnd, id, i, t, deep, leap) {
+  const P = 15 + rnd(id, `sw${i}`) * 12, u = ((t + rnd(id, `sp${i}`) * P) % P) / P, JL = 1.4 / P; // はねるのは1.4秒（1こま3ドットより速く動かない）
+  let d = 0, jump = 0, ring = null, splash = null;
+  if (deep && u >= 0.62 && u < 0.86) d = u < 0.67 ? (u - 0.62) / 0.05 : u > 0.81 ? (0.86 - u) / 0.05 : 1;
+  if (leap && u >= 0.3 && u < 0.3 + JL) jump = Math.sin((Math.PI * (u - 0.3)) / JL);
+  for (const [e, sp] of [...(deep ? [[0.645, 0], [0.835, 0]] : []), ...(leap ? [[0.3, 1], [0.3 + JL, 1]] : [])]) {
+    const a = (u - e) * P;
+    if (a >= 0 && a < 1.4) { ring = a; if (sp && a < 0.7) splash = a; }
+  }
+  return { d, jump, ring, splash };
 }
 
 // h：things.js の道具（walkers・walk・enter・edgeOf・walkSpan・runs・rowOf・scaleAt・memo・sized・reborn・rnd・lookDna・traceSlots・fresh）
@@ -135,6 +149,9 @@ export function drawCritters(b, list, g, cam, model, v, L, t, info, h, quiet) {
     if (!prev && wp === 'leaving' && t - h.lastSeen <= 5) continue; // 出ていく季節に、あとから入ってはこない
     const fly = l.traits.buoyancy > 0.5 || l.dna.bodyPlan === 'floater' || (info.under && l.traits.aquatic > 0.45), swim = !fly && l.traits.aquatic > 0.55 && g.water.length > 40; // 海の底の窓：泳ぐ子は水の中をただよう・ほかは底をはう
     const kinds = swim ? [K.WATER] : [K.GROUND, K.ICE];
+    // 12/10 泳ぐこま：水面の子と、海の底の窓で水の中をおよぐ子（浮く体・翼の子はのぞく）。よく泳ぐ子は もぐる・脚のない子は はねる
+    const paddle = swim || (fly && info.under && l.traits.aquatic > 0.45 && l.traits.buoyancy <= 0.5 && l.dna.bodyPlan !== 'floater');
+    const deep = swim && l.traits.aquatic > 0.7, leap = swim && l.traits.aquatic > 0.65 && (l.traits.legs ?? 0) < 0.2;
     // 巣と塚（この系統の）：colony はそのまわり・巣づくりはそこへ。巣の行のすぐ手前を歩く
     const myNests = fly || swim ? [] : nests.filter((s) => s.seed.startsWith(`${l.dna.seed}:`));
     // 奥行き：前のこまに決めた奥行きを先に。巣のある系統は巣の手前。ほとんどは手前〜なかほど、ときどき遠くに小さく
@@ -283,7 +300,7 @@ export function drawCritters(b, list, g, cam, model, v, L, t, info, h, quiet) {
       }
       const moving = Math.abs((w.lx[i] ?? x) - (i ? w.fx[i] : w.x)) > 0.01; w.lx[i] = i ? w.fx[i] : w.x;
       const grounded = isGrounded(l.dna), still = !moving && grounded && !fly && !swim;
-      const f = still ? 0 : Math.floor(t * 5 + j + i * 2) % FRAMES;
+      const f = still ? 0 : Math.floor(t * (paddle ? 4 : 5) + j + i * 2) % FRAMES;
       // 群れの子が歩けない所（水・崖）にいる時と、窓の生き物が10体をこえた時は、少しずつ消える（ぱっと消えない）
       const cell = g.mask[ground * g.W + Math.min(g.W - 1, Math.max(0, x + (mi >> 1)))];
       const inNest = colony && w.cs[i] === 'in';
@@ -292,13 +309,16 @@ export function drawCritters(b, list, g, cam, model, v, L, t, info, h, quiet) {
       const digF = w.dg[i] != null ? 1 - (t - w.dg[i]) / 2 : 1;
       if (want && digF > 0) count++;
       if (fv <= 0.02 || digF <= 0) continue;
-      const key = `cr:${l.dna.seed}:${l.dna.ad || 0}:${f}`, base = memo(key, () => drawCreature(lookDna(l), f)), simg = sized(key, base, mi, [ROLE.EYE, ROLE.GLOW]);
+      const key = `cr:${l.dna.seed}:${l.dna.ad || 0}:${f}${paddle ? 's' : ''}`, base = memo(key, () => drawCreature(lookDna(l), f, paddle ? 'swim' : null)), simg = sized(key, base, mi, [ROLE.EYE, ROLE.GLOW]);
       // 姿：眠る（体を低く・ゆっくり上下）・食べる（頭を上下）・水を飲む（頭を下げる）・巣づくり・土にもぐる
       let pose = null;
       if (digF < 1) pose = 'dig';
       else if (act && still) pose = act.k === 'rest' ? 'rest' : act.k === 'drink' && i === 0 ? 'drink' : act.k === 'eat' && l.traits.meat < 0.3 ? 'eat' : act.k === 'build' && i === 0 && act.at ? 'build' : null;
       const img = pose ? poseImg(memo, key, simg, pose, t, i, l.dna.bodyPlan === 'quad') : simg;
-      const bob = fly ? Math.round(Math.sin(t * 1.3 + j + i) * 3 * sci) : 0, sink = Math.round(w.sink + (swim ? goP * mi * 0.6 : 0));
+      const sw = swim ? swimPhase(rnd, id, i, t, deep, leap) : null, swk = cl(1 - Math.abs(w.sink - m * 0.38) / (m * 0.5)) * (1 - goP); // 水から来たばかり（うきあがる間）と出ていく間は 少しずつ小さく
+      if (sw) { sw.d *= swk; sw.jump *= swk; }
+      const wob = swim ? Math.sin(t * 1.7 + j + i * 1.3) * 0.8 : 0; // 水面で小さくゆれる・もぐる・はねる
+      const bob = fly ? Math.round(Math.sin(t * 1.3 + j + i) * 3 * sci) : 0, sink = Math.round(w.sink + (swim ? goP * mi * 0.6 : 0) + wob + (sw ? sw.d * mi * 0.72 - sw.jump * mi * 0.6 : 0)); // まとめて1回だけ丸める（別々に丸めると 同じこまで4ドットとんだ）
       const drop = w.drop != null ? Math.round(-(1 - cl((t - w.drop) / 4)) * g.H * 0.22) : 0; // 新しい空の子は、空から降りてくる
       const lift = fly && goP > 0 ? Math.round(-goP * g.H * 0.3) : 0, hp = hop && i <= 1 ? -Math.max(1, Math.round(2 * sci)) : 0;
       const top = y0 - mi + 1 + bob + sink + drop + lift + hp;
@@ -306,6 +326,15 @@ export function drawCritters(b, list, g, cam, model, v, L, t, info, h, quiet) {
       if (mi > w.ms) w.ms = mi;
       list.push(it); w.last.push(it);
       const sx = cam.x(x, zi);
+      // 水面：水を切るあと・もぐる／出る／はねる時の波紋としぶき・もぐっている間のあわ（海の底の窓は ときどき あわ）
+      if (sw && fade > 0.3) {
+        const wc = model.water.col, mx = sx + mi / 2;
+        if (sw.d < 0.3 && !sw.jump && moving) { const k = inkCols(img); if (k.b >= 0) wakeAt(b, Math.round(dir ? sx + k.l + 1 : sx + k.n - 2 - k.l), Math.round(dir ? sx + k.r : sx + k.n - 1 - k.r), y0, mi, dir ? -1 : 1, t, L, wc); } // 体のうしろのはしから・前のはしに小さな波
+        if (sw.ring != null) ringAt(b, mx, y0, mi, sw.ring, L, wc);
+        if (sw.splash != null) splashAt(b, mx, y0, mi, sw.splash, L, wc);
+        if (sw.d > 0.6) bubblesAt(b, mx, top + mi * 0.55, y0, t + i, L, wc, 2);
+      }
+      if (paddle && fly && fade > 0.3 && (t + j * 0.37 + i) % 5 < 1.6) bubblesAt(b, sx + (dir ? mi * 0.75 : mi * 0.25), top + mi * 0.5, top - mi * 0.6, t + i, L, model.water.col, 3);
       // 小さな粒：食べる草のゆれ・土ぼこり・新しい種の光・雪の足あと
       if (pose === 'eat') grassAt(b, sx + (dir ? mi * 0.85 : mi * 0.15), ground, mi, t, L, grassC);
       if (pose === 'build' || pose === 'dig') dustAt(b, sx + mi / 2, ground, t, L, soil);
