@@ -222,4 +222,10 @@ export const SCENES = [
   sc('ちょうちょ・コウモリ・けだま', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000, then: 'v11:body:insect+wing,bat+wing,fluff' }, { time: 0.4, season: 1 }),
   sc('夜：コウモリ・ホタル・ちょうちん', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000, then: 'v11:body:bat+wing,insect+lamp,quad+lamp' }, { time: 0.85, season: 1 }),
   sc('恐竜：二足・背中の板・頭が2つ', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000, then: 'v11:body:theropod,quad+plate,quad+neck2' }, { time: 0.4, season: 1 }),
+  // 142〜（12/12 しょーくん「窓の絵を足す」）：手ごたえの弱かったボタン（雨・広げる・温める）の地面の手ごたえ（land/touch-land.js）
+  sc('雨の手ごたえ（水たまり）', 'window', 'v5-4', { gather: 300, form: 'rock', ticks: 14000 }, { time: 0.4, season: 1, wx: 'rain', wait0: 4500 }),
+  sc('広げるの手ごたえ（足あと・芽）', 'window', 'v5-4', { gather: 300, form: 'rock', ticks: 14000 }, { time: 0.4, season: 1, wx: 'spread', wait0: 2300 }),
+  sc('冬に温める（雪どけ・花）', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.12, season: 3, tilt: 45, lat: 0.45, wx: 'warm', wait0: 5000 }),
+  sc('寒さの危機で温める（氷のふち）', 'window', 'land-rock-3', { gather: 300, form: 'rock', ticks: 6000 }, { time: 0.35, season: 1, crisis: 'ice', stage: 'omen', cp: 0.8, wx: 'warm', wait0: 5000 }),
+  sc('海の底で広げる', 'window', 'v6i-1', { gather: 300, form: 'ice', ticks: 16000 }, { time: 0.35, under: '1', wx: 'spread', wait0: 3800 }),
 ];

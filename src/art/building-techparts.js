@@ -242,7 +242,7 @@ export const ROOFS = {
     const { lv, r } = P;
     if (lv <= 2) { line(g, x, base, x, base - 9, PART_D); rect(g, x + 1, base - 9, x + 4, base - 7, AC); put(g, x + 5, base - 8, AC); return true; }
     if (lv <= 5) {
-      const H = r.int(9, 13);
+      const H = r.int(8, 11); // 12/12：小さな家の上で 家より高く見えないように（前は 9〜13）
       line(g, x, base, x, base - H, PART_D); line(g, x + 1, base, x + 1, base - H + 3, PART);
       for (let y = base - 3; y > base - H + 2; y -= 4) line(g, x - 1, y, x + 2, y, PART_D);
       put(g, x, base - H - 1, WIN);
