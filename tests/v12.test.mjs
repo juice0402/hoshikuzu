@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createUniverse, act, step, view, canAct, eraOf, eraOk, checkInvariants } from '../src/sim/world.js';
 import { COEF, RULE_VERSION } from '../src/sim/params.js';
+import { traits } from '../src/sim/genome.js';
 
 const born = (seed, choice = 'rock') => { const s = createUniverse(seed); for (let i = 0; i < 300; i++) act(s, 'gather'); step(s); act(s, 'form', choice); step(s); return s; };
 const civOf = (s) => s.civs.find((c) => c.state === 'alive');
@@ -34,20 +35,24 @@ test('eraOk：育む・広げる は文明の時代も', () => {
   for (const k of ['nurture', 'spread', 'wisdom', 'prosper', 'explore']) assert.ok(eraOk(s, k), k);
 });
 
-test('町の前の知恵：町ができる時刻と系統は同じ・その町は lore と多い知識を持つ・lore は使いきる', () => {
+// ルール版16（12/12 しょーくん「押した時は体感で方向が変わって欲しい」）：町の前の知恵は かしこい命も もっとかしこくする（町は早くなりやすい・いくつもの星で tests/v16）。
+//   1つの星では 体が変わって 町の時刻や系統が かわることもある（運しだい）ので、ここは lore と はじめの知識だけを見る
+test('町の前の知恵：その町は lore と多い知識を持つ・lore は使いきる・かしこい命は もっとかしこく', () => {
   const A = structuredClone(wiseStar), B = structuredClone(wiseStar);
   A.stardust += 500; B.stardust += 500;
+  const sap = (s) => Math.max(...s.lineages.filter((L) => !L.extinct).map((L) => traits(L.genome).sapience));
   for (let i = 0; i < 3; i++) { assert.ok(act(B, 'wisdom')); step(A); step(B); }
   assert.ok(B.lore > 0 && B.lore <= 1, 'lore がたまる'); assert.ok(!A.lore);
   assert.ok(B.fatigue.wisdom > 0, '続けて押すと つかれる');
-  let n = 0;
-  while (!civOf(A) && n < 4000) { step(A, 12); step(B, 12); n++; }
-  const ca = civOf(A), cb = civOf(B);
-  assert.ok(ca, '町ができる');
+  assert.ok(sap(B) > sap(A) + 0.03, `かしこい命 ${sap(B).toFixed(2)} と ${sap(A).toFixed(2)}`);
+  let n = 0, lore = 0;
+  while (!civOf(B) && n < 4000) { lore = B.lore; step(B, 12); n++; }
+  const cb = civOf(B);
   assert.ok(cb, '知恵を押した星も町ができる');
-  assert.equal(cb.born, ca.born, '町の早さは変えない'); assert.equal(cb.lineageId, ca.lineageId, '同じ系統');
-  assert.ok(cb.lore > 0 && !ca.lore); assert.ok(cb.knowledge > ca.knowledge, 'はじめの知識');
+  assert.ok(cb.lore > 0 && Math.abs(cb.lore - lore) < 1e-9); assert.ok(cb.knowledge >= COEF.loreKnow * cb.lore - 1e-9, 'はじめの知識');
   assert.equal(B.lore, 0, '町ができたら使いきる');
+  n = 0; while (!civOf(A) && n < 4000) { step(A, 12); n++; }
+  assert.ok(civOf(A) && !civOf(A).lore, '押さない星の町は lore なし');
   assert.deepEqual(checkInvariants(B), []);
 });
 

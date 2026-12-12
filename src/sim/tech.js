@@ -71,6 +71,7 @@ function needs(s, c, L, ctx) {
   if ((s.civs || []).some((o) => o.state === 'ruin')) w.sense += 0.8;
   if (ctx.want) for (const f of ctx.want) w[f] = (w[f] || 0) + (ctx.wantW || 1); // ルール版9：星の危機の時は、効く発明に向きやすい（知恵でもっと）
   if (c.lore) { const k = COEF.loreNeed * c.lore; w.talk += k; w.compute += k * 0.7; w.sense += k * 0.7; } // ルール版12：町の前の知恵 → 伝える・考える・調べる に向きやすい町
+  if (ctx.explore) { const k = COEF.exploreNeed * ctx.explore; w.move += k; w.carry += k; w.fly += k * 0.6; w.dive += k * 0.5; w.sense += k * 0.6; } // ルール版16：探求 → 遠くへ行く発明（動かす・運ぶ・飛ぶ・もぐる・調べる）
   return w;
 }
 const pickW = (r, w) => { const ks = Object.keys(w).filter((k) => w[k] > 0); let x = r.next() * ks.reduce((a, k) => a + w[k], 0); for (const k of ks) { x -= w[k]; if (x <= 0) return k; } return ks[0]; };
