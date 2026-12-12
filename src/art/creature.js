@@ -3,7 +3,7 @@
 // 体型ごとの描き方は creature-plans.js。ここは DNA・遺伝・動きの種類・検査
 import { makeRng, clamp } from '../core/rng.js';
 import { ROLE, makePalette, hsl as hsl0 } from './palette.js';
-import { SIZE, GROUND, VISIBLE, PLANS as PLANS1, grid, put, line, ellipse, poly, finish, spread } from './creature-plans.js';
+import { SIZE, GROUND, VISIBLE, PLANS as PLANS1, grid, put, line, ellipse, poly, finish, spread, rim } from './creature-plans.js';
 import { PLANS2, frogOf, butterflyOf } from './creature-plans2.js';
 import { plateX, lampX, headsX } from './creature-parts2.js';
 const PLANS = { ...PLANS1, ...PLANS2 }; // ルール版14：体型 その2（creature-plans2.js）
@@ -125,15 +125,15 @@ function eyePts(cx, cy, r, dna) {
 }
 function eyes(g, cx, cy, r, dna) { for (const [x, y] of eyePts(cx, cy, r, dna)) put(g, x, y, ROLE.EYE); }
 
-function pattern(g, dna, r, area) {
+function pattern(g, dna, r, area, AC = ROLE.ACCENT) { // AC：もようの色（窓の鳥は こい差し色 C_ROLE.ACC_D）
   if (dna.pattern === 'none') return;
   const [x0, y0, x1, y1] = area;
   if (dna.pattern === 'stripe') {
-    for (let y = y0 + 1; y <= y1; y += 3) for (let x = x0; x <= x1; x++) if (g[y]?.[x] === ROLE.MAIN) g[y][x] = ROLE.ACCENT;
+    for (let y = y0 + 1; y <= y1; y += 3) for (let x = x0; x <= x1; x++) if (g[y]?.[x] === ROLE.MAIN) g[y][x] = AC;
   } else {
     for (let i = 0; i < 5; i++) {
       const x = r.int(x0, x1), y = r.int(y0, y1);
-      if (g[y]?.[x] === ROLE.MAIN) g[y][x] = ROLE.ACCENT;
+      if (g[y]?.[x] === ROLE.MAIN) g[y][x] = AC;
     }
   }
 }
@@ -152,9 +152,9 @@ function leafPts(ax, ay, deg, len) {
 const leafFits = (l) => [l.base, l.tip, l.lit, l.dim].every(([x, y]) => Math.floor(x) >= 1 && Math.ceil(x) <= SIZE - 2 && Math.floor(y) >= 1);
 function leafPoly(t, l) { poly(t, [l.base, l.dim, l.tip], C_ROLE.LEAF); poly(t, [l.base, l.lit, l.tip], C_ROLE.LEAF_L); }
 // 葉の長さ：4こまぜんぶで枠に入る長さ（こまで長さが変わらない）。体や翼にかくれて見えない葉は、入るかぎり長くする
-function leafLens(dna, plan, d, leaf) {
-  const k = (leaf - LEAF_MIN) / (1 - LEAF_MIN), len0 = 3 + Math.round(k * 4), shots = [];
-  for (let f = 0; f < FRAMES; f++) { const g = grid(plan === 'floater' ? SIZE - 1 : GROUND); shots.push({ g, ...PLANS[plan]({ g, dna, d, p: poseOf(MOTION_OF[plan], f) }) }); }
+function leafLens(dna, plan, d, leaf, lk = null) {
+  const k = (leaf - LEAF_MIN) / (1 - LEAF_MIN), len0 = Math.min(lk?.max ?? 99, 3 + Math.round(k * 4)), shots = [];
+  for (let f = 0; f < FRAMES; f++) { const g = grid(plan === 'floater' ? SIZE - 1 : GROUND), s = PLANS[plan]({ g, dna, d, p: poseOf(MOTION_OF[plan], f) }); shots.push({ g, ...s, sprout: lk ? lk.sprout(s.an) : s.sprout }); }
   const ok = (i, n) => shots.every((s) => leafFits(leafPts(...s.sprout[i], n)));
   const seen = (i, n) => Math.min(...shots.map(({ g, sprout }) => {
     const t = grid(g.floor); let c = 0;
@@ -162,13 +162,19 @@ function leafLens(dna, plan, d, leaf) {
     for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) if (t[y][x] && !g[y][x]) c++;
     return c;
   }));
-  return Array.from({ length: 2 + Math.round(k * 3) }, (_, i) => {
+  return Array.from({ length: Math.min(2 + Math.round(k * 3), lk ? lk.n : 5) }, (_, i) => {
     let n = len0;
     while (n >= 2 && !ok(i, n)) n--;
-    while (n >= 2 && n < len0 + 5 && seen(i, n) < 3 && ok(i, n + 1)) n++;
+    while (n >= 2 && n < Math.min(lk?.max ?? 99, len0 + 5) && seen(i, n) < 3 && ok(i, n + 1)) n++;
     return n;
   });
 }
+// 12/12 窓の見た目だけ（drawCreature の opt.look）：鳥の葉は 上へ扇に開くと葉っぱの塊に見えたので、
+// 背中からうしろへ ながい羽のように流す（3枚まで・長さ5まで）＋葉が多い時だけ 頭に うしろ向きの小さな葉。
+// しくみ（genome.js の adaptRoom）は opt なしで描く＝結果は変わらない
+const LEAF_LOOK = {
+  avian: { n: 4, max: 5, sprout: ({ body: [x, y, rx, ry], head: [hx, hy, , hry] }) => [rim(x, y, rx, ry, -0.5, -162), rim(x, y, rx, ry, -0.15, -150), rim(x, y, rx, ry, -0.8, -174), [hx - 1, hy - hry + 1, -132]] },
+};
 // 体のうしろから生える（あいている所にだけ描く＝根もとは体にかくれる）
 function leaves(g, sprout, lens) {
   const t = grid(g.floor);
@@ -557,26 +563,28 @@ function drawPlan(dna, plan, d, f, motion = null) {
 // dna.leaf・dna.warn（なくてよい）で葉・光る膜・警告色。大きさ・足もと・目の場所は変えない
 // dna.parts（なくてよい）で体の部品を足す。体型の絵・足もと・目の場所は変えない（部品は体のうしろ・甲羅と頭の下の触手だけ前）
 // motion（なくてよい）：その体型のいつもの動きのかわりに（12/10 'swim'＝水の中で泳ぐこま）
-export function drawCreature(dna, frame = 0, motion = null) {
+export function drawCreature(dna, frame = 0, motion = null, opt = null) {
   const f = (((Math.trunc(frame) || 0) % FRAMES) + FRAMES) % FRAMES;
-  const plan = planOf(dna), d = dims(dna), leaf = dna.leaf ?? 0, warn = dna.warn ?? 0, P = partsOf(dna);
+  const plan = planOf(dna), d = dims(dna), leaf = dna.leaf ?? 0, warn = dna.warn ?? 0, P = partsOf(dna), lk = opt?.look ? LEAF_LOOK[plan] : null;
+  if (opt?.look) d.look = true; // 窓の見た目だけの描き方（体型の絵が見る・creature-plans.js の avian）
+  const soft = opt?.look && plan === 'avian'; // 12/12 窓の鳥：体のもようは こい差し色（差し色が緑の星で、しまもようと翼で 葉っぱの塊に見えた）
   if (P?.tentacle) d.tentN = Math.min(6, P.tentacle.k);
   if (P?.leg) d.legN = Math.min(8, P.leg.k); // ルール版13：脚のある ヘビ・魚は体を少し上げる（脚が見える）
   const shots = P && Array.from({ length: FRAMES }, (_, i) => drawPlan(dna, plan, d, i, motion));
   const { g, eye, area, sprout, an } = shots ? shots[f] : drawPlan(dna, plan, d, f, motion);
   const box = area.map((v) => Math.round(v)), wk = (warn - WARN_MIN) / (1 - WARN_MIN);
   if (P) addParts(g, P, shots, f, plan);
-  if (leaf >= LEAF_MIN) leaves(g, sprout, leafLens(dna, plan, d, leaf));
+  if (leaf >= LEAF_MIN) leaves(g, lk ? lk.sprout(an) : sprout, leafLens(dna, plan, d, leaf, lk));
   if (P?.shell) shellOn(g, P.shell, an, eye, plan, dna);
   if (warn >= WARN_MIN) warnPattern(g, dna, box, wk);
-  else pattern(g, dna, makeRng('creature-draw', dna.seed), box);
+  else pattern(g, dna, makeRng('creature-draw', dna.seed), box, soft ? C_ROLE.ACC_D : ROLE.ACCENT);
   if (leaf >= MEMBRANE_MIN) membrane(g, dna, box, f, leaf);
   eyes(g, ...eye, dna);
   if (P?.eye) moreEyes(g, P.eye, an, eye, dna);
   const palette = makePalette(dna);
   if (warn >= WARN_MIN) warnPalette(palette, dna, wk);
   if (leaf >= LEAF_MIN) leafPalette(palette, dna);
-  if (P || PLANS2[plan]) partsPalette(palette); // ルール版14：体型 その2 も奥の差し色を使う（部位のない前の絵の色の表は前と同じ）
+  if (P || PLANS2[plan] || soft) partsPalette(palette); // ルール版14：体型 その2 も奥の差し色を使う（部位のない前の絵の色の表は前と同じ）
   return { pixels: finish(g), palette };
 }
 

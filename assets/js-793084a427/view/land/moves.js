@@ -50,13 +50,14 @@ const w=Math.max(2,Math.min(4,Math.round((hb - top[r])*0.8)));
 for(let x=r - w + 1;x<=r;x++){px[y][x]=0;if(x>=r - 1&&y + 1<hb)px[y + 1][x]=0;}
 return{pixels:px,palette:img.palette,pad:img.pad};
 }
-export function wagImg(img,d){
+export function wagImg(img,d,amp=1){
 const{l,r,t,b}=inkCols(img);
 if(b<0||!d)return img;
 const old=img.pixels,px=old.map((row)=>row.slice()),x1=l + Math.max(1,Math.round((r - l)*0.22)),mid=t + Math.round((b - t)*0.6);
 for(let x=l;x<=x1;x++){
+const s=Math.sign(d)*Math.max(1,Math.round(amp*(x1 - x + 1)/(x1 - l + 1)));
 for(let y=t;y<=mid;y++)px[y][x]=0;
-for(let y=t;y<=mid;y++){const v=old[y][x],yy=y + d;if(v&&yy>=0&&yy<=mid)px[yy][x]=v;}
+for(let y=t;y<=mid;y++){const v=old[y][x],yy=y + s;if(v&&yy>=0&&yy<=mid)px[yy][x]=v;}
 }
 return{pixels:px,palette:img.palette,pad:img.pad};
 }
@@ -112,9 +113,14 @@ export function puffAt(b,x,y,age,m,L,col,n=4){
 const c=litC(col,L);
 for(let k=0;k<n;k++){const ph=(age*1.8 + k / n)%1,dx=(hash(k,3)- 0.5)*m*0.7*(0.4 + ph);put(b,x + dx,y - 1 - ph*m*0.25 - Math.sin(ph*Math.PI)*2,c,0.85*(1 - ph));}
 }
+const luma=(c)=>c[0]*0.299 + c[1]*0.587 + c[2]*0.114;
+const bgAt=(b,x,y)=>{x=Math.round(x);y=Math.round(y);if(x<0||y<0||x>=b.W||y>=b.H)return null;const o=(y*b.W + x)*4;return[b.d[o],b.d[o + 1],b.d[o + 2]];};
 export function kickAt(b,x,y,t,L,soil,back,n=3){
-const c=litC(soil.map((v)=>v*0.35 + 235*0.65),L),cd=c.map((v)=>v*0.85);
-for(let k=0;k<n;k++){const ph=(t*2.2 + k / n)%1,sd=back||(k%2?1:-1),px=x + sd*(1 + ph*7 + k),py=y - 2 - Math.round(ph*5),a=0.95*(1 - ph*0.7);put(b,px,py - 1,c,a*0.8);put(b,px - 1,py,c,a);put(b,px,py,c,a);put(b,px + 1,py,c,a);put(b,px,py + 1,cd,a);put(b,px + 1,py + 1,cd,a*0.8);}
+const c0=litC(soil.map((v)=>v*0.35 + 235*0.65),L),k0=litC(soil.map((v)=>v*0.5),L),l0=luma(c0);
+for(let k=0;k<n;k++){
+const ph=(t*2.2 + k / n)%1,sd=back||(k%2?1:-1),px=x + sd*(1 + ph*7 + k),py=y - 2 - Math.round(ph*5),a=0.95*(1 - ph*0.7);
+const bg=bgAt(b,px,py),c=bg&&Math.abs(luma(bg)- l0)<55?k0:c0,cd=c.map((v)=>v*0.85);
+put(b,px,py - 1,c,a*0.8);put(b,px - 1,py,c,a);put(b,px,py,c,a);put(b,px + 1,py,c,a);put(b,px,py + 1,cd,a);put(b,px + 1,py + 1,cd,a*0.8);}
 }
 export function toolAt(b,x,y,dir,age,m,L,stone,soil,mouthY=y - m*0.4,headY=mouthY - 2){
 const s=litC(stone.map((v)=>v*0.4 + 150*0.6),L),sl=s.map((v)=>Math.min(255,v*1.35 + 14)),sd=s.map((v)=>v*0.62),nut=litC([216,96,50],L),nl=nut.map((v)=>Math.min(255,v*1.25 + 10)),nd=nut.map((v)=>v*0.6),wh=litC([250,236,200],L);

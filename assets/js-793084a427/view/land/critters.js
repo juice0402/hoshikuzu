@@ -1,4 +1,5 @@
 import{drawCreature,FRAMES,isGrounded}from '../../art/creature.js';
+const LOOK={look:true};
 import{frogOf,butterflyOf}from '../../art/creature-plans2.js';
 import{ROLE}from '../../art/palette.js';
 import{hashString}from '../../core/rng.js';
@@ -415,7 +416,7 @@ const fv0=w.fv[i]??(prev?0:want),fv=(w.fv[i]=fv0 + Math.max(-dtz*2,Math.min(dtz*
 const digF=w.dg[i]!=null?1 -(t - w.dg[i])/ 2:1;
 if(want&&digF>0)count++;
 if(fv<=0.02||digF<=0)continue;
-const key=`cr:${l.dna.seed}:${l.dna.ad||0}:${f}${paddle?'s':flap?'f':''}`,base=memo(key,()=>drawCreature(lookDna(l),f,motion)),simg=sized(key,base,mi,[ROLE.EYE,ROLE.GLOW]);
+const key=`cr:${l.dna.seed}:${l.dna.ad||0}:${f}${paddle?'s':flap?'f':''}`,base=memo(key,()=>drawCreature(lookDna(l),f,motion,LOOK)),simg=sized(key,base,mi,[ROLE.EYE,ROLE.GLOW]);
 let pose=null;
 if(digF<1)pose='dig';
 else if(act&&still)pose=act.k==='rest'?'rest':act.k==='drink'&&(i===0||kid)?'drink':act.k==='eat'&&l.traits.meat<0.3?'eat':act.k==='build'&&i===0&&act.at?'build':act.k==='mound'&&i===0?'build':act.k==='bathe'&&(i===0||i%2)?'drink':null;
@@ -430,7 +431,7 @@ else if(ak==='tongue'&&lead&&age>=1.5&&age<1.8)img=mk('gulp',()=>squashImg(simg,
 else if((ak==='roll'||(ak==='frolic'&&plan==='fluff'))&&moving){const q=Math.floor(x / Math.max(2,mi*0.25))%4;img=mk(`roll${dir?q:(4 - q)%4}`,()=>rollImg(simg,dir?q:4 - q));}
 else if(ak==='roar'&&lead&&age>0.3&&age<2.3)img=mk('roar',()=>mouthImg(liftImg(simg,2)));
 else if(ak==='gaze'&&still&&age>rnd(id,`gz${i}`)*0.8)img=mk('lift3',()=>liftImg(simg,3));
-else if(ak==='wag'&&still&&(lead||i%2)){const d=Math.floor(t*7 + i)%2?1:-1;img=mk(`wag${d}`,()=>wagImg(simg,d));}
+else if(ak==='wag'&&still&&(lead||i%2)){const d=Math.floor(t*5 + i)%2?1:-1;img=mk(`wag${d}`,()=>wagImg(simg,d,k1));}
 else if(ak==='stretch'&&lead&&still)img=age<1.2?mk('stf',()=>bowImg(simg,2,true)):mk('stb',()=>bowBackImg(simg,2));
 else if(ak==='shelter'&&hold&&still)img=mk('hud',()=>squashImg(simg,1));
 if(lead&&act.spot&&(ak==='perch'||ak==='flower'||ak==='hang')){
@@ -441,7 +442,7 @@ perched=pu;
 act.px=tx2;act.py=ty2;
 if(perched>0.9){
 const fk=ak==='flower'?Math.floor(t*1.2)%FRAMES:0,rk=`cr:${l.dna.seed}:${l.dna.ad||0}:${fk}${ak==='flower'&&flap?'f':''}`;
-const rimg=flap||paddle?sized(rk,memo(rk,()=>drawCreature(lookDna(l),fk,ak==='flower'&&flap?motion:null)),mi,[ROLE.EYE,ROLE.GLOW]):simg;
+const rimg=flap||paddle?sized(rk,memo(rk,()=>drawCreature(lookDna(l),fk,ak==='flower'&&flap?motion:null,LOOK)),mi,[ROLE.EYE,ROLE.GLOW]):simg;
 if(hangs)img=memo(`mv:${rk}:${mi}:hang`,()=>flipVImg(rimg));
 else img=ak==='perch'&&Math.floor(t*1.6)%3===0?memo(`mv:${rk}:${mi}:pb${side?1:0}`,()=>bowImg(rimg,k1,side)):rimg;
 }
@@ -486,7 +487,7 @@ if(age<1.2){const by=mouthY +(age<0.9?Math.round(Math.sin(t*5))- 1:0);later.push
 else if(age<1.32){const len=Math.max(1,Math.round(reach*(age - 1.2)/ 0.12));later.push(()=>{tongueAt(b,frontX,mouthY,len,d,L);bugAt(b,bx,mouthY,t,L);});}
 else if(age<1.5){const len=Math.max(1,Math.round(reach*(1.5 - age)/ 0.18));later.push(()=>{tongueAt(b,frontX,mouthY,len,d,L);bugAt(b,frontX + d*len,mouthY,t,L);});}
 }
-if(i===0&&(ak==='coil'||ak==='flick')&&(t*(ak==='coil'?0.9:1.4))%1<0.3)later.push(()=>tongueAt(b,frontX,mouthY,Math.max(2,Math.round(mi*0.1)),d,L,true));
+if(i===0&&(ak==='coil'||ak==='flick')&&(t*(ak==='coil'?0.9:1.4))%1<0.3)later.push(()=>tongueAt(b,frontX,mouthY,Math.max(3,Math.round(mi*0.16)),d,L,true));
 if(i===0&&ak==='roar'&&age>0.5&&age<2.3){later.push(()=>roarAt(b,frontX + d,mouthY,d,age,mi,L));if(!act.pushed){act.pushed=true;roars.push({x:x,z:zi,t,r:mi*2.2,w});if(roars.length>6)roars.shift();}}
 if(i===0&&ak==='tool')later.push(()=>toolAt(b,frontX,ground,d,age,mi,L,model.terrain?.stone||[128,128,136],soil,mouthY,top + R.t));
 if(ak==='tag'&&i<=1&&moving){const kx=sx + Math.round(dir?mi*0.25:mi*0.75),kt=t + i*0.37;later.push(()=>kickAt(b,kx,ground,kt,L,soil,dir?-1:1,2));}
@@ -511,7 +512,7 @@ const rdNow=i===0&&!ghost&&!bouncy&&!(act&&['hang','roll','perch','flower','coil
 if(i===0){if(rdNow)w.rd=rdNow;const want2=rdNow?1:0,rv0=w.rv??(prev?0:want2);w.rv=rv0 + Math.max(-dtz*2,Math.min(dtz*2,want2 - rv0));}
 const rd=i===0&&w.rv>0.02&&w.rd;
 if(rd){
-const grow=(rd.genome?.parasite??0)>=0.5,m2=Math.max(4,Math.round(mi*(grow?0.36:0.45))),rk=`cr:${rd.dna.seed}:${rd.dna.ad||0}:${(f + 1)%FRAMES}`,rimg=memo(rk,()=>drawCreature(lookDna(rd),(f + 1)%FRAMES));
+const grow=(rd.genome?.parasite??0)>=0.5,m2=Math.max(4,Math.round(mi*(grow?0.36:0.45))),rk=`cr:${rd.dna.seed}:${rd.dna.ad||0}:${(f + 1)%FRAMES}`,rimg=memo(rk,()=>drawCreature(lookDna(rd),(f + 1)%FRAMES,null,LOOK));
 const off=grow?(dir?Math.round(mi*0.08):mi - m2 - Math.round(mi*0.08)):(mi - m2)>>1;
 w.ro=w.ro==null||!prev?off:w.ro + Math.max(-mi*2*dtz,Math.min(mi*2*dtz,off - w.ro));
 const rimgS=sized(rk,rimg,m2,[ROLE.EYE,ROLE.GLOW]),gx=x + Math.round(w.ro),gy=riderTop(img,!dir,rimgS,grow?dir:!dir,Math.round(w.ro),top,grow,mi,m2);

@@ -358,7 +358,12 @@ line(g,cxx + rx - 2,cy - 1,hx - 1,hy + 1,M,2);
 ellipse(g,cxx,cy,rx,ry,M);
 const W=Math.max(2,d.wing||0),sx=cxx + 1,sy=cy - ry + 2;
 if(air){const k=[0.2,1,0.2,-0.6][((p.ph||0)%4 + 4)%4],ty=Math.max(2,R(sy - W*1.2*k));poly(g,[[sx + 1,sy],[sx - 2,sy + 1],[cx(sx - 2 - W),ty]],A);}
-else ellipse(g,cxx - 1,cy - 0.5,Math.max(1.5,rx*0.55 + W*0.15),Math.max(1,ry*0.55),A);
+else if(!d.look)ellipse(g,cxx - 1,cy - 0.5,Math.max(1.5,rx*0.55 + W*0.15),Math.max(1,ry*0.55),A);
+else{
+const wrx=Math.max(1.5,rx*0.55 + W*0.15),wry=Math.max(1,ry*0.55),wy=cy - 0.5;
+ellipse(g,cxx - 1,wy,wrx,wry,S);
+line(g,R(cxx - 1 - wrx),R(wy - wry*0.2),R(cxx - 1 + wrx*0.5),R(wy - wry),A);
+}
 if(d.arm)line(g,cxx + rx - 1,cy + 1,cx(cxx + rx - 1 + d.arm*0.6),cy + 1 + R(d.arm*0.4),M);
 if(d.fin)poly(g,[[cxx - 1,cy + ry - 1],[cxx + 2,cy + ry - 1],[cxx - 2,Math.min(GROUND - 1,cy + ry + R(d.fin*0.5))]],A);
 headStack(g,hx,hy,hrx,hry,o);

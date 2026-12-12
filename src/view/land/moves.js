@@ -62,14 +62,16 @@ export function mouthImg(img) {
   for (let x = r - w + 1; x <= r; x++) { px[y][x] = 0; if (x >= r - 1 && y + 1 < hb) px[y + 1][x] = 0; } // 口の中は すきま（2行・前の2列）
   return { pixels: px, palette: img.palette, pad: img.pad };
 }
-// しっぽをふる：うしろのはし（左 1/4）の上の方を d ドット上下
-export function wagImg(img, d) {
+// しっぽをふる：うしろのはし（左 1/4）の上の方を上下。先（いちばん左）ほど大きく amp ドット・根もとは ほとんど動かない
+//   （12/12 1ドットのブロックずらしは小さくて見えにくかった → 大きい子は 先が2ドット・ふり子のように）
+export function wagImg(img, d, amp = 1) {
   const { l, r, t, b } = inkCols(img);
   if (b < 0 || !d) return img;
   const old = img.pixels, px = old.map((row) => row.slice()), x1 = l + Math.max(1, Math.round((r - l) * 0.22)), mid = t + Math.round((b - t) * 0.6);
   for (let x = l; x <= x1; x++) {
+    const s = Math.sign(d) * Math.max(1, Math.round(amp * (x1 - x + 1) / (x1 - l + 1))); // amp 1 は前と同じ（どの列も1）
     for (let y = t; y <= mid; y++) px[y][x] = 0;
-    for (let y = t; y <= mid; y++) { const v = old[y][x], yy = y + d; if (v && yy >= 0 && yy <= mid) px[yy][x] = v; }
+    for (let y = t; y <= mid; y++) { const v = old[y][x], yy = y + s; if (v && yy >= 0 && yy <= mid) px[yy][x] = v; }
   }
   return { pixels: px, palette: img.palette, pad: img.pad };
 }
@@ -138,9 +140,15 @@ export function puffAt(b, x, y, age, m, L, col, n = 4) {
   for (let k = 0; k < n; k++) { const ph = (age * 1.8 + k / n) % 1, dx = (hash(k, 3) - 0.5) * m * 0.7 * (0.4 + ph); put(b, x + dx, y - 1 - ph * m * 0.25 - Math.sin(ph * Math.PI) * 2, c, 0.85 * (1 - ph)); }
 }
 // 走る足もとの 土けむり（地面の色を明るくした 2×2 のけむり・うしろへ流れて 消える）。back＝流れる向き（-1 左・1 右・0 両がわ）
+//   12/12：うしろの色が けむりと同じくらいの明るさ（ピンクや明るい草）の時は、こい土の色の けむりにする（けむりごとに まんなかの色で）
+const luma = (c) => c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114;
+const bgAt = (b, x, y) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= b.W || y >= b.H) return null; const o = (y * b.W + x) * 4; return [b.d[o], b.d[o + 1], b.d[o + 2]]; };
 export function kickAt(b, x, y, t, L, soil, back, n = 3) {
-  const c = litC(soil.map((v) => v * 0.35 + 235 * 0.65), L), cd = c.map((v) => v * 0.85);
-  for (let k = 0; k < n; k++) { const ph = (t * 2.2 + k / n) % 1, sd = back || (k % 2 ? 1 : -1), px = x + sd * (1 + ph * 7 + k), py = y - 2 - Math.round(ph * 5), a = 0.95 * (1 - ph * 0.7); put(b, px, py - 1, c, a * 0.8); put(b, px - 1, py, c, a); put(b, px, py, c, a); put(b, px + 1, py, c, a); put(b, px, py + 1, cd, a); put(b, px + 1, py + 1, cd, a * 0.8); } // ふわっと まるい けむり（草の上に見える高さ）
+  const c0 = litC(soil.map((v) => v * 0.35 + 235 * 0.65), L), k0 = litC(soil.map((v) => v * 0.5), L), l0 = luma(c0);
+  for (let k = 0; k < n; k++) {
+    const ph = (t * 2.2 + k / n) % 1, sd = back || (k % 2 ? 1 : -1), px = x + sd * (1 + ph * 7 + k), py = y - 2 - Math.round(ph * 5), a = 0.95 * (1 - ph * 0.7);
+    const bg = bgAt(b, px, py), c = bg && Math.abs(luma(bg) - l0) < 55 ? k0 : c0, cd = c.map((v) => v * 0.85);
+    put(b, px, py - 1, c, a * 0.8); put(b, px - 1, py, c, a); put(b, px, py, c, a); put(b, px + 1, py, c, a); put(b, px, py + 1, cd, a); put(b, px + 1, py + 1, cd, a * 0.8); } // ふわっと まるい けむり（草の上に見える高さ）
 }
 // 石で木の実を割る（12/12 点検のあと・大きく）：地面に 目立つ色の木の実（2×2）と 石（3×3）。石を 口で 頭より上へ持ち上げ → ふりおろす → コツン（光とかけら）
 //   → 3回で 実が2つに割れて 左右にころがる。x＝口の前・y＝地面の行・mouthY＝口の高さ
