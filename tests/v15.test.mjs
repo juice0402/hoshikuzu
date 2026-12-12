@@ -17,7 +17,7 @@ const civStar = (() => {
 })();
 const town = (s) => { const c = s.civs.find((x) => x.state === 'alive'); return { c, L: s.lineages.find((x) => x.id === c.lineageId) }; };
 
-test('ルール版は15', () => assert.equal(RULE_VERSION, 15));
+test('ルール版は15より上（15の町の長持ちは16でもつづく）', () => assert.ok(RULE_VERSION >= 15));
 
 test('町が弱っても1季節（civFade）は そのまま。こえたら 行く先（村・うつる・もぐる・遺跡）', () => {
   assert.ok(COEF.civFade >= 240, '冬ひとつぶん待つ');

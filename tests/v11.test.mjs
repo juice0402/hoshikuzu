@@ -25,7 +25,7 @@ test('ルール版は11より新しい', () => assert.ok(RULE_VERSION >= 11)); /
 
 test('見た目が環境に合っていく：向きどおりに変わり、系統の id と名前はそのまま・ad がふえる', () => {
   const s = structuredClone(lifeStar), L = alive(s)[0], g0 = withGenes(L.genome), id = L.id, name = L.name;
-  const d0 = g0.dna, part = (g, t) => Math.max(0, ...(g.dna.parts || []).filter((x) => x.t === t).map((x) => x.s * 10 + x.n));
+  const d0 = g0.dna, part = (g, t) => (g.dna.parts || []).filter((x) => x.t === t).reduce((a, x) => a + x.n + x.s / 2, 0); // 12/12：大きさ1をこえて数がふえる時（0.96×1 → 0.85×2）も ふえたと数える（前の s×10＋n は へったと数えた）
   const want = {
     big: (g) => g.dna.bodyW >= d0.bodyW && (g.dna.grow || 0) > (d0.grow || 0), slim: (g) => g.dna.bodyW <= d0.bodyW && (g.dna.grow || 0) < (d0.grow || 0),
     pale: (g) => g.dna.light >= d0.light && g.dna.sat <= d0.sat, bright: (g) => g.dna.sat >= d0.sat, camo: (g) => g.dna.sat <= d0.sat,
