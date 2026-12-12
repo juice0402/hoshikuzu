@@ -7,6 +7,6 @@
 - 絵はすべてコードで描く（整数ピクセル・アンチエイリアスなし・光は左上）。外のゲームの絵・キャラ・UI は使わない。Codex の絵の依頼箱は使わない（要るときはしょーくんと決める）
 - 同じ seed・同じ操作なら同じ結果（乱数は src/core/rng.js の makeRng で用途ごとに系列を分ける）
 - 図鑑・コンプリート率・レア度・デイリーノルマ・大きなスキルツリー・ガチャは入れない。シェアが主軸
-- 遊ぶ人が開くのは index.html（出口は index.html＋assets/）。セーブのキー hoshikuzu.v1 は変えない（変えるときは移しかえを書く）
+- 遊ぶ人が開くのは index.html（出口は index.html＋assets/）。元は src/（src/index.html から）。src を直したら `node tools/build.mjs`（index.html と assets/ は手で直さない）。セーブのキー hoshikuzu.v1 は変えない（変えるときは移しかえを書く）
 - テストは `npm test`（node --test tests/*.test.mjs・外の部品なし）
 - 公開・ライセンスなし。マージはしょーくんがこのチャットで「ここでマージして」と言ったとき（マージコミット・sha つき）か司令塔

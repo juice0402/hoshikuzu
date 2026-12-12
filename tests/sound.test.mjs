@@ -39,7 +39,7 @@ test('窓の様子 → 音の景色', () => {
 });
 
 test('ボタンとできごとに 音がある', () => {
-  const src = read('../assets/main.js'), body = src.slice(src.indexOf('const ACTIONS = {'), src.indexOf('function press('));
+  const src = read('../src/main.js'), body = src.slice(src.indexOf('const ACTIONS = {'), src.indexOf('function press('));
   const keys = [...body.matchAll(/^\s{2}(\w+): \{ label:/gm)].map((x) => x[1]);
   assert.ok(keys.length >= 25, `ACTIONS ${keys.length}`);
   for (const k of keys) assert.ok(PRESS_SE[k], `ボタン ${k} の音がない`);

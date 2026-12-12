@@ -128,7 +128,7 @@ test('新しい発明：その町の建物1つに足場・外れるまで前の�
 });
 
 test('ボタン：地上に「宇宙へ」は出さない・写すは上の壁の右（前の「宇宙へ」の場所）', () => {
-  const js = readFileSync(new URL('../assets/main.js', import.meta.url), 'utf8'), html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const js = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8'), html = readFileSync(new URL('../src/index.html', import.meta.url), 'utf8');
   assert.ok(!/\bback:\s*\{/.test(js), 'ACTIONS に back がない');
   assert.ok(!/want\.push\(\['back'/.test(js), 'ボタンの行に back を出さない');
   assert.match(js, /share:\s*\{[^}]*kind:\s*'corner'/);

@@ -12,7 +12,8 @@ const { SCENES, grow } = await import(join(root, 'src/debug/scenes.js'));
 const { chromium } = createRequire(join(execSync('npm root -g').toString().trim(), 'x'))('playwright');
 const T = { '.html': 'text/html', '.js': 'text/javascript', '.woff2': 'font/woff2' };
 const server = createServer(async (req, res) => { try { const p = join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname)); const body = await readFile(p); res.writeHead(200, { 'content-type': T[extname(p)] || 'application/octet-stream' }); res.end(body); } catch { res.writeHead(404); res.end(); } }).listen(0);
-const url = `http://127.0.0.1:${server.address().port}/index.html`;
+// ふだんは元の src/index.html を撮る。SHOT_EXIT=1 で出口の index.html（node tools/build.mjs で作った物）
+const url = `http://127.0.0.1:${server.address().port}/${process.env.SHOT_EXIT ? '' : 'src/'}index.html`;
 const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}); // CHROME_PATH＝入っている Chrome を使う（playwright の Chrome を落とせない時）
 // 窓の中（ドット）に少しでもかかる物だけ「ぱっと出る／消える」に数える（窓のはしの外での出入りは数えない・12/9 夜）
 const { roomLayout } = await import(join(root, 'src/view/room.js')), WIN_W = roomLayout({ cssW: 390, cssH: 844, dpr: 1 }).win.w;

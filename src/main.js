@@ -2,25 +2,25 @@
 // 暗い宇宙 → 集める → 引力（自動で集まる）→ 材料をえらぶ → 生まれかけ（スパイス）→ 惑星の誕生 → 降りる → 窓から観測（温める・冷やす・雨）
 // 説明の画面は出さない。数字も出さない（年数・星屑の数・かかる量）。ボタンは絵＋短いことば（src/view/ui.js）
 // セーブのキーは hoshikuzu.v1（前の形 {dust, auto} から移しかえる）
-import { makeRng } from '../src/core/rng.js';
-import { createUniverse, act, step, view, canAct, spiceOpen, beginCatchUp, advance, jobTicksLeft } from '../src/sim/world.js';
-import { makeBuffer, clear, clearT } from '../src/view/pixels.js';
-import { makeSpace, drawSpaceScene, drawSpaceGlow, prepSpaceSteps, spaceReady } from '../src/view/space.js';
-import { drawWindow, drawWindowGlow, windowBooting, windowSettling } from '../src/view/scene.js';
-import { roomLayout, ROOM, drawRoomBack, drawRoomFront, drawRoomGlow, drawRoomShade } from '../src/view/room.js';
-import { roomLight, tintRoom, drawRoomLamp, drawRoomDay } from '../src/view/room-light.js';
-import { makeDock, makeToast, eventIcon } from '../src/view/ui.js';
-import { drawIcon } from '../src/view/icons.js';
-import { makeShareCard } from '../src/view/share.js';
-import { pickCreature, focus, castNow, ghostOf } from '../src/view/land/things.js';
-import { creatureInfo } from '../src/view/creature-info.js';
-import { makeHolo } from '../src/view/holo.js';
-import { setLifeDebug, setContractDebug, eraOf, costsOf } from '../src/view/land/life.js';
-import { makeAssistant, snapOf, histMark, freshSince, windowLook, makeBag } from '../src/view/assistant.js';
-import { WAIT_SAY } from '../src/view/talk-lines.js';
-import { windowButtons, makeMenu, syncMode } from '../src/view/buttons.js';
-import { makeSound } from '../src/audio/sound.js';
-import { makeVolume } from '../src/view/volume.js';
+import { makeRng } from './core/rng.js';
+import { createUniverse, act, step, view, canAct, spiceOpen, beginCatchUp, advance, jobTicksLeft } from './sim/world.js';
+import { makeBuffer, clear, clearT } from './view/pixels.js';
+import { makeSpace, drawSpaceScene, drawSpaceGlow, prepSpaceSteps, spaceReady } from './view/space.js';
+import { drawWindow, drawWindowGlow, windowBooting, windowSettling } from './view/scene.js';
+import { roomLayout, ROOM, drawRoomBack, drawRoomFront, drawRoomGlow, drawRoomShade } from './view/room.js';
+import { roomLight, tintRoom, drawRoomLamp, drawRoomDay } from './view/room-light.js';
+import { makeDock, makeToast, eventIcon } from './view/ui.js';
+import { drawIcon } from './view/icons.js';
+import { makeShareCard } from './view/share.js';
+import { pickCreature, focus, castNow, ghostOf } from './view/land/things.js';
+import { creatureInfo } from './view/creature-info.js';
+import { makeHolo } from './view/holo.js';
+import { setLifeDebug, setContractDebug, eraOf, costsOf } from './view/land/life.js';
+import { makeAssistant, snapOf, histMark, freshSince, windowLook, makeBag } from './view/assistant.js';
+import { WAIT_SAY } from './view/talk-lines.js';
+import { windowButtons, makeMenu, syncMode } from './view/buttons.js';
+import { makeSound } from './audio/sound.js';
+import { makeVolume } from './view/volume.js';
 
 const SAVE_KEY = 'hoshikuzu.v1';
 // 見た目の確かめ用：?time=0.3 で地上の時間帯を止める（0 日の出・0.33 昼・0.66 日の入り・0.83 夜）
@@ -580,5 +580,5 @@ const debugApi = {
 };
 function openDebug() {
   if (dbg.panel) { dbg.panel.toggle(); return; }
-  import('../src/debug/panel.js').then((m) => { dbg.panel = m.makePanel(debugApi); }).catch(() => { /* 読めない時は何もしない */ });
+  import('./debug/panel.js').then((m) => { dbg.panel = m.makePanel(debugApi); }).catch(() => { /* 読めない時は何もしない */ });
 }

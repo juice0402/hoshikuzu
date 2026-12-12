@@ -3,8 +3,8 @@
 ボタンのことばに新しい漢字を足したときに使う（かな・カナはぜんぶ入っている）。
   npm pack @fontsource/stick && tar -xzf fontsource-stick-*.tgz
   pip install fonttools brotli
-  python3 tools/font_subset.py package assets/fonts/stick-hoshi.woff2 "足した漢字"
-assets/main.js の ACTIONS の label の漢字は、下の KANJI に入れておく。ライセンスは assets/fonts/OFL-Stick.txt
+  python3 tools/font_subset.py package src/fonts/stick-hoshi.woff2 "足した漢字"
+src/main.js の ACTIONS の label の漢字は、下の KANJI に入れておく。ライセンスは src/fonts/OFL-Stick.txt
 """
 import re, sys, os
 from fontTools.ttLib import TTFont
