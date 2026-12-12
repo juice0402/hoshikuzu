@@ -19,6 +19,8 @@ import { setLifeDebug, setContractDebug, eraOf, costsOf } from '../src/view/land
 import { makeAssistant, snapOf, histMark, freshSince, windowLook, makeBag } from '../src/view/assistant.js';
 import { WAIT_SAY } from '../src/view/talk-lines.js';
 import { windowButtons, makeMenu, syncMode } from '../src/view/buttons.js';
+import { makeSound } from '../src/audio/sound.js';
+import { makeVolume } from '../src/view/volume.js';
 
 const SAVE_KEY = 'hoshikuzu.v1';
 // 見た目の確かめ用：?time=0.3 で地上の時間帯を止める（0 日の出・0.33 昼・0.66 日の入り・0.83 夜）
@@ -37,6 +39,11 @@ const pressed = {};
 if (QS.get('wx')) pressed[QS.get('wx')] = Date.now() - 1500;
 const cv = document.getElementById('sky'), ctx = cv.getContext('2d', { alpha: false }); // 画面ぜんぶをおおうので不透明（重ねる手間がへる）
 const $ = (id) => document.getElementById(id);
+// 12/12 音（src/audio/）：BGM は光の和音（ほぼ環境音）・効果音はコード。はじめてさわった時に鳴りはじめる・音量は上の壁の左（src/view/volume.js）
+const sound = makeSound();
+for (const evn of ['pointerdown', 'pointerup', 'touchend', 'keydown']) addEventListener(evn, () => sound.unlock(), { capture: true, passive: true });
+makeVolume($('snd'), $('vol'), sound);
+let wasForming = null, fogged = false; // 星ができあがった時・窓がくもった時の音
 
 // ---- セーブ・ロード ----
 // last ＝ しくみの時間がどこまで進んでいるか（見えている間だけ「いま」に合わせる。隠れている間に進めない）
@@ -143,7 +150,7 @@ const ACTIONS = {
 };
 function press(k) { if (job || settleAt) return; menu.touch(performance.now()); if (act(s, k)) pressed[k] = Date.now(); } // くもっている間（留守のあいだを進めている）は押せない
 const menu = makeMenu(7000, QS.get('menu') || (QS.get('sky') === '1' ? 'atmos' : null)); // 親は さわらずに7秒で閉じる（src/view/buttons.js）・?sky=1 は前の場面の名前（大気を開く）
-const dock = makeDock($('dock'), ACTIONS, (k) => ACTIONS[k].run());
+const dock = makeDock($('dock'), ACTIONS, (k) => { ACTIONS[k].run(); sound.press(k); });
 addEventListener('resize', () => dock.fit());
 drawIcon($('turn').querySelector('canvas'), 'turn'); // 横持ちのときの「縦にしてね」の絵
 // いまの場面で出すボタン：[key, 下からの行, たまり具合 0〜1]。たまり具合は星屑÷かかる量（数字では見せない）
@@ -197,6 +204,7 @@ let cam = { z: 1, tx: 0, ty: 0 };
 let wallTaps = [];
 // 生き物のホログラム（12/9）：窓の生き物をタップ → 左下に名前と生態。ほかの所をタップ・14秒たつ・その系統がいなくなると消える
 const holo = makeHolo($('holo'));
+{ const talk = holo.talk; holo.talk = (...a) => { sound.se('ai'); return talk(...a); }; } // AIが話す時に小さな鈴（できごとの音のすぐあとは はぶく）
 let holoUntil = 0;
 // コロニーのAI（12/9 夜・src/view/assistant.js）：おかえり・つながり・時代のかわり目・年表（床の投影機 #proj をタップ）
 const ai = makeAssistant(holo, undefined, { rand: Math.random, look: () => (lastInSpace ? null : windowLook(lastInfo, castNow())) }); // 12/10：言い方は毎回えらぶ・窓の様子（つぶやき・新しい体）
@@ -261,19 +269,20 @@ function catchUp(budget) { // 1こまの中で budget ms まで進める。終�
 function settled(now) { // 窓が今の星になった（地形の作りなおしも）→ おかえり
   settleAt = 0;
   if (holo.waiting) holo.hide(); // 待っての板は、晴れたら おかえりに入れかわる
+  if (fogged) { fogged = false; sound.cue('clear'); }
   if (!welcomeFrom) return;
   const w = welcomeFrom, vv = view(s); welcomeFrom = null;
   if (w.away >= 5 * 60e3 && ((mode === 'window' && s.planet) || (vv.cycle || 0) > (w.snap.cycle || 0))) ai.welcome(w.snap, vv, w.away);
 }
-$('proj').addEventListener('click', () => { if (holo.mode === 'log') holo.hide(); else { focus.lid = focus.wid = null; ai.timeline(view(s)); } });
+$('proj').addEventListener('click', () => { if (holo.mode === 'log') { holo.hide(); sound.se('holo_off'); } else { focus.lid = focus.wid = null; ai.timeline(view(s)); sound.se('log'); } });
 let winShift = [0, 0]; // 景色のずれ（地ゆれ・降りる途中・scene.js の info.shake と info.lift）
 function tapWindow(bx, by) {
   const vv = view(s), ids = new Set(vv.lineages.map((o) => o.id)); // いない系統（早回しで消えかけ・ほろびた最後の1体）は とばして、近くの いる子を
   const hit = bx >= 0 && by >= 0 && bx < L.win.w && by < L.win.h && !windowBooting() && !job && !settleAt ? pickCreature(bx, by, (lid) => ids.has(lid)) : null; // 窓がうすく暗い間（絵づくり）は、前のこまの生き物を拾わない
   const v = hit && vv, l = v && v.lineages.find((o) => o.id === hit.lid);
-  if (!l) { focus.lid = focus.wid = null; if (holo.mode === 'info') holo.hide(); return; }
+  if (!l) { focus.lid = focus.wid = null; if (holo.mode === 'info') { holo.hide(); sound.se('holo_off'); } return; }
   focus.lid = hit.lid; focus.wid = hit.wid; holoUntil = performance.now() + 14000;
-  holo.show(creatureInfo(l, v), l.id);
+  holo.show(creatureInfo(l, v), l.id); sound.se('holo_on');
 }
 function holoTick(v, now) {
   if (!holo.key) return;
@@ -287,9 +296,9 @@ cv.addEventListener('pointerdown', (e) => {
   const dpr = devicePixelRatio || 1, [CX, CY] = center();
   const px = (e.clientX * dpr - cam.tx) / cam.z, py = (e.clientY * dpr - cam.ty) / cam.z; // カメラをもどして部屋の座標に
   const bx = (px - L.ox) / L.scale - L.win.x0, by = (py - L.oy) / L.scale - L.win.y0;
-  if (holo.mode === 'log') { holo.hide(); return; } // 年表は ほかをさわると閉じる
+  if (holo.mode === 'log') { holo.hide(); sound.se('holo_off'); return; } // 年表は ほかをさわると閉じる
   if (mode === 'window' && s.planet) { tapWindow(bx - winShift[0], by - winShift[1]); return; } // ゆれ・降りる途中は、景色のずれをもどして
-  act(s, 'gather');
+  act(s, 'gather'); sound.se('tap');
   const r = makeRng('tap', s.totalGathered, s.queue.length);
   const a = Math.atan2(by - CY, bx - CX), d = Math.hypot(bx - CX, by - CY);
   for (let i = 0; i < 5; i++) parts.push({ a: a + r.range(-0.25, 0.25), d: Math.max(20, d + r.range(-6, 6)), t: 0 });
@@ -340,6 +349,7 @@ function news(v) {
   const fresh = freshSince(v.history, seenHistory);
   seenHistory = histMark(v.history);
   for (const ev of fresh.slice(-2)) { const icon = eventIcon(ev); if (icon) toast(icon); }
+  sound.events(fresh);
 }
 
 // ---- 窓の外の宇宙（src/view/space.js）----
@@ -465,7 +475,8 @@ function frame(now) {
   while (parts.length && parts[0].t >= 1) parts.shift();
   const v = view(s), t = now / 1000;
   // くだける星：景色が下へ流れきったら宇宙へ。星がなくなったら宇宙（セーブの mode もそろえる・開いた時と早回しのあとも）
-  if (syncMode(mode, v) !== mode) { mode = 'space'; descendAt = 0; setTimeout(save, 60); } // セーブは重いこまと分ける
+  if (syncMode(mode, v) !== mode) { mode = 'space'; descendAt = 0; setTimeout(save, 60); if (!job && !settleAt) sound.cue('space'); } // セーブは重いこまと分ける
+  { const fm = !!v.planet && v.planet.forming != null; if (wasForming && !fm && v.planet && !job && !settleAt) sound.cue('born'); wasForming = fm; } // 星ができあがった
   mark('sim');
   shownTilt(v, dt);
   prepSpace(v, t); // 傾きがそろってから（宇宙の絵の材料は傾きで変わる）
@@ -473,6 +484,7 @@ function frame(now) {
   const inSpace = frozen ? lastInSpace : !(mode === 'window' && v.planet), st = inSpace && !frozen ? spaceState(v) : null;
   const info = frozen ? lastInfo : inSpace ? drawSpace(v, t, st) : drawWindow(scene, v, t, s.seed, { phase: debugTime, season: debugSeason, year: debugYear, fx: pressed, lite, fast: catching, rush: fog > 0.5, descend: descendAt ? Math.min(1, (now - descendAt) / DESCEND_MS) : 1 });
   lastInfo = info; lastInSpace = inSpace;
+  sound.mood(info, inSpace, fog); // 窓の景色で BGM の空気が なめらかに移る（中で 250ms ごと）
   mark('win');
   // 重ねる：部屋のうしろ（外の光の色）→ 窓の外 → 窓わく・つる（同じ色）→ 屋内灯（ドット絵は低い解像度で重ねてから整数倍）→ 光を足す → まわりを暗く
   scene.ctx.putImageData(scene.img, 0, 0);
@@ -531,12 +543,14 @@ function resume() {
     jobAt = performance.now(); jobWork0 = Math.max(1, jobWork(job));
     if (job || away >= 5 * 60e3) welcomeFrom = { snap, away };
     if (job) catchUp(JOB_FIRST);
+    if (job) { fogged = true; sound.se('fog'); }
     if (!job) { settleAt = 0; settled(performance.now()); } // 短い留守は その場で（くもらない）
   }
   last = Date.now() - jobTicksLeft(job) * 1000; persist(); prev = performance.now();
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden) { last = Date.now() - jobTicksLeft(job) * 1000; persist(); } else resume(); });
-addEventListener('pageshow', (e) => { if (e.persisted) resume(); });
+document.addEventListener('visibilitychange', () => { sound.hide(document.hidden); if (document.hidden) { last = Date.now() - jobTicksLeft(job) * 1000; persist(); } else resume(); });
+addEventListener('pageshow', (e) => { sound.hide(false); if (e.persisted) resume(); });
+addEventListener('pagehide', () => sound.hide(true));
 
 // ---- デバッグ（src/debug/panel.js は開いた時にはじめて読む＝ふだんの起動は重くならない）----
 // 場面へジャンプしたあとは、セーブしない（もとのセーブにもどるときは読みなおす）
@@ -551,7 +565,7 @@ const debugApi = {
   jumpTo(next, sc) {
     dbg.scene = true;
     s = next; mode = sc.mode; revealed = sc.revealed ?? true; revealAt = 0; job = null; settleAt = 0; fog = 0; fastLeft = 0; welcomeFrom = null; formAt = 0; sp = null; tiltShown = null;
-    firstPick = s.firstPick || null; seenHistory = histMark(s.history); parts.length = 0;
+    firstPick = s.firstPick || null; seenHistory = histMark(s.history); parts.length = 0; wasForming = null; fogged = false;
     debugTime = sc.time; debugSeason = sc.season; debugYear = sc.year; setLifeDebug(sc.life, sc); setContractDebug(sc); menu.set(sc.menu || (sc.sky ? 'atmos' : null), Infinity); // 場面の tilt・ecc・peri・lat（しくみの値がまだ無い所の確かめ用）
     for (const k of Object.keys(pressed)) delete pressed[k]; for (const k of Object.keys(hits)) hits[k] = []; // 前の場面の手ごたえを消す（12/9 夕：上の行のコメントの中に入っていて動いていなかった）
     if (sc.wx) pressed[sc.wx] = Date.now() - 1500;
