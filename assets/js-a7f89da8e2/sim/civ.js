@@ -88,9 +88,9 @@ else c.climAt=null;
 }
 if(!c.techs)c.techs=[];if(!c.energies)c.energies=[c.energy];
 c.knowledge +=(pop / 1000)*(0.4 + g.brainPotential)*0.06*(1 + g.cooperation)*(c.means==='swarm'?1.3:1)*(1 + eff.knowledge)*(1 + COEF.wisdomKnow*wi)*k;
-const r=stepRng(c.id),rate=0.012*(0.5 + g.brainPotential)*clamp(pop / 300,0.3,2)*(1 + eff.knowledge)*(1 + COEF.wisdomInvent*wi);
+const r=stepRng(c.id),rate=0.012*(0.5 + g.brainPotential)*clamp(pop / 300,0.3,2)*(1 + eff.knowledge)*(1 + COEF.wisdomInvent*wi)*(1 + COEF.exploreInvent*ex);
 const tries=k===1?(r.chance(rate)?1:0):Math.min(4,Math.floor(rate*k + r.next()));
-const ctx2={pop,manip:t.manipulation,buoyant:t.buoyancy>0.4,water:c.habitat==='water'||t.aquatic>0.5,hunted:((ctx.hunted instanceof Map?ctx.hunted.get(L.id):ctx.hunted?.[L.id])||0)>1,want:ctx.want,wantW:ctx.wantW};
+const ctx2={pop,manip:t.manipulation,buoyant:t.buoyancy>0.4,water:c.habitat==='water'||t.aquatic>0.5,hunted:((ctx.hunted instanceof Map?ctx.hunted.get(L.id):ctx.hunted?.[L.id])||0)>1,want:ctx.want,wantW:ctx.wantW,explore:ex};
 for(let i=0;i<tries;i++){
 const x=tryInvent(s,c,L,ctx2);
 if(!x)continue;

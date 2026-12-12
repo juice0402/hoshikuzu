@@ -85,17 +85,23 @@ addMark(s,a.type,pw);
 if(a.type==='nurture')p.regions.forEach((g)=>{g.nutrient=r6(clamp(g.nutrient + COEF.nurtureSoil*pw,0,1));g.plantBiomass=r6(clamp(g.plantBiomass + COEF.nurturePlant*pw*(1 - g.plantBiomass),0,1));});
 if(a.type==='spread')spreadNow(s,p,COEF.spreadMove*pw);
 if(a.type==='prosper')p.pollution=r6(p.pollution + COEF.prosperDirt*pw);
-if(a.type==='wisdom'&&eraOf(s)==='life')s.lore=r6(Math.min(1,(s.lore||0)+ COEF.loreAdd*pw));
+if(a.type==='wisdom'&&eraOf(s)==='life'){s.lore=r6(Math.min(1,(s.lore||0)+ COEF.loreAdd*pw));wiseUp(s,pw);}
 }
 else if(p&&!isForming(s)&&!ERA_ACTS[a.type]&&s.stardust>=(COEF.costs[a.type]??Infinity)){
 s.stardust -=COEF.costs[a.type];
 if(a.type==='warm')p.heatBias=clamp(p.heatBias + COEF.actionHeat,-COEF.heatBiasMax,COEF.heatBiasMax);
 if(a.type==='cool')p.heatBias=clamp(p.heatBias - COEF.actionHeat,-COEF.heatBiasMax,COEF.heatBiasMax);
-if(a.type==='rain')p.water=clamp(p.water + COEF.actionRain,0,2);
+if(a.type==='rain'){p.water=clamp(p.water + COEF.actionRain,0,2);p.regions.forEach((g)=>{if(!g.ocean)g.plantBiomass=r6(clamp(g.plantBiomass + COEF.rainPlant*(1 - g.plantBiomass),0,1));});}
 if(a.type==='enrich')p.regions.forEach((r)=>{r.nutrient=clamp(r.nutrient + COEF.actionEnrich,0,1);});
 if(a.type==='mutate')p.mutagen=clamp((p.mutagen||0)+ COEF.mutagenAdd,0,1);
 if(COEF.markTicks[a.type])addMark(s,a.type,1);
 }
+}
+function wiseUp(s,pw){
+const A=s.lineages.filter((L)=>!L.extinct),T=A.map((L)=>traits(L.genome).sapience);
+let ids=A.filter((L,i)=>T[i]>=COEF.wiseSap*COEF.wiseHold);
+if(!ids.length&&A.length)ids=[A[T.indexOf(Math.max(...T))]];
+for(const L of ids){const g=L.genome;L.genome={...g,brainPotential:r3(clamp(g.brainPotential + COEF.wisdomBrain*pw,0,1)),cooperation:r3(clamp(g.cooperation + COEF.wisdomCoop*pw,0,1))};}
 }
 function addMark(s,act,power){
 const m=s.marks||(s.marks=[]);
@@ -482,7 +488,7 @@ const lo=FX.map(()=>Infinity),hi=FX.map(()=>-Infinity),lastT=zeros(nA);
 const REGI=REGIONS.map((g)=>IX.get(g.id)).filter((x)=>x!==undefined);
 const SHOCK=regs.map((reg,ri)=>clamp((Math.abs(reg.temperature - prevRegT[ri])/ k)*COEF.shockDeath,0,0.5));
 const LANDF=regs.map((reg)=>(reg.ocean?1:1 + COEF.nurtureLand*MK.nurture)),SR=regIds.map((id)=>SEA.S[id]),SEAR=regIds.map((id)=>SEA.r[id]);
-const thr=0.06*(1 - 0.6*MK.spread),nurtB=1 + COEF.nurtureBirth*MK.nurture,nurtG=1 + COEF.nurtureGrow*MK.nurture;
+const thr=0.06*(1 - 0.6*MK.spread),nurtB=1 + COEF.nurtureBirth*MK.nurture,nurtG=1 + COEF.nurtureGrow*MK.nurture,rainG=1 + COEF.rainGrow*markOf(s,'rain');
 const ROOM=zeros(RN),SC=zeros(RN),WFm=new Array(RN);
 for(let j=0;j<sub;j++){
 if(j>0&&COEF.relRefresh){
@@ -502,7 +508,7 @@ const b=Math.max(g.plantBiomass,near*0.02);
 const tf=clamp(1 - Math.abs(g.temperature - g.plantCenter)/ COEF.plantWidth,0,1);
 const wf=regionWet(p,g,d),kind=regionKind(g),cap=capOf(g);
 const def=1 - 0.12*(g.thorn||0)- 0.12*(g.toxin||0)+ 0.06*(g.tall||0);
-const grow=COEF.plantGrowth*clamp(d.light*1.2*regionLight(p,g),0,1)*wf*clamp(g.nutrient*2,0,1)*tf*b*(1 - b)*def*dt*nurtG;
+const grow=COEF.plantGrowth*clamp(d.light*1.2*regionLight(p,g),0,1)*wf*clamp(g.nutrient*2,0,1)*tf*b*(1 - b)*def*dt*nurtG*(g.ocean?1:rainG);
 press[ri]=clamp(eat / cap,0,1);
 const graze=press[ri]*0.02*g.plantBiomass*dt;
 const die=COEF.plantDeath*g.plantBiomass*(tf<0.2?3:1)*dt;
