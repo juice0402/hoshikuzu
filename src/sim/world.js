@@ -2,7 +2,7 @@
 import { makeRng, clamp } from '../core/rng.js';
 import { COEF, REGIONS, NEIGHBORS, RULE_VERSION, SCHEMA_VERSION } from './params.js';
 import { relationsIx } from './ecology.js';
-import { firstGenome, mutateGenome, fuseGenome, takeoverGenome, traits, withGenes, reachOf, thornOk } from './genome.js';
+import { firstGenome, mutateGenome, fuseGenome, takeoverGenome, traits, withGenes, withoutIdle, reachOf, thornOk } from './genome.js';
 import { regionGeo, rollRare, lookMaps, rareBandOf, LAND, COAST, TW, TH, lowElev, colonySpot } from './geo.js';
 import { updateCivs, compactRuins } from './civ.js';
 import { addEvent, eventText, markOf, markPower, milestonesFromHistory, milestoneText } from './events.js';
@@ -452,6 +452,7 @@ export function step(s, k = 1) {
   if (p.shatter) { if (s.tick >= p.shatter.until) finishCollapse(s, p); return s; } // ルール版9：星がくだけている間（そのあと星屑へ）
   if ((s.ruleVersion || 0) < RULE_VERSION) { // 前のセーブ：系統に新しい遺伝子を・星にルール版5の地域を足して、新しいルールでそのまま続く
     s.lineages.forEach((L) => { L.genome = withGenes(L.genome); });
+    if ((s.ruleVersion || 0) < 16) s.lineages.forEach((L) => { L.genome = withoutIdle(L.genome); }); // ルール版16：はたらかない首・くちばし
     if ((s.ruleVersion || 0) < 5) migrate5(s, p);
     if ((s.ruleVersion || 0) < 9) { // ルール版9：回0・しるしと疲れなし。町のあったセーブは、ここから危機が来うる（陸の命はもういる）
       s.cycle = s.cycle || 0; s.marks = s.marks || []; s.fatigue = s.fatigue || {};
@@ -637,7 +638,7 @@ export function step(s, k = 1) {
         const reg = regs[ri], wf = wfOf(ri);
         const f = fv[ri], rel = P0[ri] > 0 ? P / P0[ri] : 0, hr = HR[ri];
         const scar = (reg.scar || 0) * scK; // 町のあった土地は、むれる命・すみかを作る命にくらしやすく、ほかには少しくらしにくい
-        const births = P * g.birthRate * f * roomOf(ri) * cost * c09 * symB[o + ri] * civB * (1 + scar * 0.6) * wf.birth * nurtB; // 町の発明（食べ物・育てる・すみか・治す）でふえやすい・ねむる命は少ない
+        const births = P * g.birthRate * f * roomOf(ri) * cost * c09 * symB[o + ri] * civB * (1 + scar * 0.6) * (wf.birth + nurtB - 1); // 町の発明（食べ物・育てる・すみか・治す）でふえやすい・ねむる命は少ない・ルール版16：育むでふえる分は ねむる命にも同じだけ（前はかけ算で、育むの連打で ねむる命が損をした＝季節の差が小さくなった）
         const shock = SHOCK[ri];
         const poison = TOXP[ri] * om * ot * PLB[ri]; // 毒の草：毒に強い体（毒をもつ系統）は平気
         const deaths = P * (COEF.baseDeath + COEF.misfitDeath * (1 - f) ** 2 + shock + poison + wf.die) + (kill[o + ri] * hr + hurt[o + ri] + symD[o + ri]) * rel;

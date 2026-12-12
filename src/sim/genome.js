@@ -3,7 +3,7 @@
 // 変異は向きを決めずランダム（ときどき大きく跳ぶ）。どれが残るかは、生き物どうしの関係と環境（ecology.js・world.js）が決める
 import { makeRng, clamp } from '../core/rng.js';
 import { randomDNA, mutate as mutateDNA, drawCreature } from '../art/creature.js';
-import { partsFromDna, syncDevs, partTraits, mutateParts, mixParts, growPart, partSize, partsSig } from './body.js';
+import { partsFromDna, syncDevs, partTraits, mutateParts, mixParts, growPart, partSize, partsSig, dropIdle } from './body.js';
 import { COEF } from './params.js';
 
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -20,6 +20,8 @@ export function withGenes(g0) {
   return g;
 }
 export const withParts = (d) => (d.parts ? d : syncDevs({ ...d, parts: partsFromDna(d) }));
+// ルール版16：前のセーブの系統から、はたらかない（絵に出ない）首・くちばしをとる（絵は同じ・かわらなければ同じ物を返す）
+export function withoutIdle(g) { const P = dropIdle(g.dna?.parts, g.dna?.bodyPlan); return P === g.dna?.parts ? g : { ...g, dna: syncDevs({ ...g.dna, parts: P }) }; }
 
 // 生命の発生：海にすむ小さなもの（軟体・浮遊）から
 export function firstGenome(seed, env) {
@@ -101,7 +103,7 @@ export function mutateGenome(g0, key, boost = 1) {
     c.dna = { ...c.dna, bodyPlan: plan };
     if (WALKERS[plan] && !c.dna.parts.some((x) => x.t === 'leg')) c.dna.parts.push({ t: 'leg', n: WALKERS[plan], s: 0.3, at: 'under', sym: 1 }); // 歩く体になると脚が生える
   }
-  c.dna = syncDevs(c.dna);
+  c.dna = syncDevs({ ...c.dna, parts: dropIdle(c.dna.parts, c.dna.bodyPlan) }); // ルール版16：体型が変わった子・新しく生えた部位でも、はたらかない（絵に出ない）首・くちばしは受けつがない
   c.diet = c.meat > 0.3 ? 'omni' : 'plant'; // 前の形の目印（表示用）
   // ルール版8：冬のすごし方・渡り・群れも小さく変わり、まれに跳ぶ（ほかの乱数の並びを変えないよう、別の系列で）
   const r8 = makeRng('genome-mutate8', g.dna.seed, key);
@@ -144,7 +146,7 @@ const ORG = ['armDev', 'legDev', 'eyeDev', 'wingDev', 'tailDev', 'tentacleDev', 
 const LEGLESS = ['blob', 'floater', 'plantoid', 'crystal', 'serpent', 'fish'];
 const hueMix = (a, b, t) => Math.round(((((a ?? 0) + (((((b ?? 0) - (a ?? 0)) % 360) + 540) % 360 - 180) * t) % 360) + 360) % 360);
 const fixLegs = (d) => {
-  if (d.parts) { const parts = !LEGLESS.includes(d.bodyPlan) && !d.parts.some((x) => x.t === 'leg') ? [...d.parts, { t: 'leg', n: d.bodyPlan === 'quad' ? 2 : 1, s: 0.3, at: 'under', sym: 1 }] : d.parts; return syncDevs({ ...d, parts }); }
+  if (d.parts) { const P = dropIdle(d.parts, d.bodyPlan), parts = !LEGLESS.includes(d.bodyPlan) && !P.some((x) => x.t === 'leg') ? [...P, { t: 'leg', n: d.bodyPlan === 'quad' ? 2 : 1, s: 0.3, at: 'under', sym: 1 }] : P; return syncDevs({ ...d, parts }); } // ルール版16：はたらかない首・くちばしは受けつがない
   return LEGLESS.includes(d.bodyPlan) ? { ...d, legDev: 0 } : (d.legDev ?? 0) < 0.15 ? { ...d, legDev: 0.3 } : d;
 };
 // 共生（たすけあう）の相手とまざる：体の部品は半分ずつどちらかから・色は2つの間・性質は得意な方をもらう（光合成の相手とまざると光合成する体に）
