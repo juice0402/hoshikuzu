@@ -1,4 +1,4 @@
-// デバッグの窓（上の壁を5回さわると開く・assets/main.js の openDebug から、開いた時にはじめて読む）
+// デバッグの窓（上の壁を5回さわると開く・src/main.js の openDebug から、開いた時にはじめて読む）
 // 遊ぶ人には見せない作り手用。数字を出してよいのはここだけ。文字は端末の文字（Stick のフォントは使わない）
 // 重さ：画面のこま数・描いたこま数・1こまの JS の時間／裏の数値：しくみと惑星と命と文明／場面へジャンプ：src/debug/scenes.js
 import { SCENES, prepare, advanceScene } from './scenes.js';

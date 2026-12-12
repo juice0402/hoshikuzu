@@ -1,0 +1,194 @@
+import{createUniverse,act,step,runFor,canAct,colonyOf}from '../sim/world.js';
+import{shownLineages,adaptLineage}from '../sim/pulse.js';
+import{COEF}from '../sim/params.js';
+import{syncDevs}from '../sim/body.js';
+export function prepare(seed,{gather=0,collectors=0,form=null,pick=null,first=null,spices=[],ticks=0,then=null,calm=false}={}){
+const s=createUniverse(seed);
+for(let i=0;i<gather;i++)act(s,'gather');
+step(s);
+for(let i=0;i<collectors;i++){s.stardust +=400;act(s,'collector');step(s);}
+if(form){act(s,'form',form);step(s);}
+if(pick){act(s,'pick',pick[0]);act(s,'pick',pick[1]);step(s);}
+if(first){act(s,'pick',first);step(s);}
+for(const k of spices){s.stardust +=40;act(s,k);step(s);step(s);}
+return{s,left:ticks,then,calm};
+}
+export function advanceScene(job,maxTicks=Infinity){
+let budget=maxTicks;
+const rate=COEF.crisisRate;if(job.calm)COEF.crisisRate=0;
+try{while(job.left>0&&budget>0){const n=runFor(job.s,Math.min(job.left,budget));job.left -=n;budget -=n;if(!n)break;}}finally{COEF.crisisRate=rate;}
+if(job.left<=0&&job.then){if(String(job.then).startsWith('v11:'))rule11Flow(job.s,job.then);else crisisFlow(job.s,job.then);job.then=null;}
+if(job.left<=0)job.s.stardust=Math.max(job.s.stardust,30);
+return job.left;
+}
+export function rule11Flow(s,then){
+const[,what,arg='']=then.split(':'),p=s.planet,col=colonyOf(p),g=p.regions.find((x)=>x.id===col.region);
+const W={id:g.id,kind:g.kind||(g.ocean?'sea':'land'),band:g.band||null};
+if(what==='adapt'){const L=shownLineages(s,W)[0];if(L)for(const k of arg.split(','))adaptLineage(s,L,g,k,true,'scene');}
+if(what==='body')shownLineages(s,W).forEach((L,i)=>{const tok=arg.split(',')[i];if(tok)L.genome=sceneBody(L.genome,tok);});
+if(what==='clim')for(const c of s.civs)if(c.state==='alive')c.clim=arg;
+if(what==='dormant')for(const c of s.civs)if(c.state==='alive'){c.dormant=s.tick;c.buildings=1;}
+return s;
+}
+const SCENE_PART={wing:{t:'wing',n:1,s:0.9,at:'back',sym:1},plate:{t:'plate',n:2,s:0.8,at:'top',sym:0},lamp:{t:'lamp',n:1,s:0.8,at:'head',sym:0},neck2:{t:'neck',n:2,s:0.8,at:'front',sym:0}};
+function sceneBody(g,tok){
+const[plan,...adds]=tok.split('+'),parts=(g.dna.parts||[]).filter((x)=>!(adds.includes('neck2')&&x.t==='neck')).map((x)=>({...x}));
+if(!['blob','floater','plantoid','crystal','serpent','fish'].includes(plan)&&!parts.some((x)=>x.t==='leg'))parts.push({t:'leg',n:2,s:0.5,at:'under',sym:1});
+for(const k of adds)if(SCENE_PART[k])parts.push({...SCENE_PART[k],at:k==='lamp'&&plan==='insect'?'tail':SCENE_PART[k].at});
+return{...g,dna:syncDevs({...g.dna,bodyPlan:plan,parts,ad:(g.dna.ad||0)+ 1})};
+}
+export function crisisFlow(s,then){
+s.crisis={kind:'hot',stage:'peak',start:s.tick - 10,peakAt:s.tick - 5,end:s.tick + 2,defense:0};
+for(let i=0;i<30&&!s.planet?.shatter;i++)step(s);
+if(!s.planet?.shatter)return s;
+if(then==='shatter'||then==='late'){runFor(s,Math.round(COEF.shatterTicks*(then==='late'?0.86:0.45)));return s;}
+runFor(s,COEF.shatterTicks + 2);
+if(then==='dust'){runFor(s,20);return s;}
+for(let i=0;i<5000&&!canAct(s,'pick');i++){act(s,'gather');step(s);}
+act(s,'pick','ice');step(s);act(s,'pick','rock');step(s);
+if(then==='forming'){runFor(s,30);return s;}
+for(let i=0;i<4000&&s.ark?.length;i++)step(s);
+runFor(s,30);
+return s;
+}
+export function grow(seed,opts){const job=prepare(seed,opts);advanceScene(job);return job.s;}
+const sc=(name,mode,seed,opts,more={})=>({name,mode,seed,opts,...more});
+export const SCENES=[
+sc('宇宙のはじめ','space','shot-a',{gather:40}),
+sc('惑星','space','shot-b',{gather:200,collectors:3,form:'rock',ticks:40}),
+sc('地上（命）','window','shot-c',{gather:400,collectors:4,form:'rock',ticks:3000}),
+sc('地上（町）','window','land-rock-1',{gather:300,form:'rock',ticks:10000}),
+sc('宇宙（育った星）','space','shot-c',{gather:400,collectors:4,form:'rock',ticks:3000}),
+sc('宇宙（氷の星）','space','shot-e',{gather:300,collectors:5,form:'ice',ticks:2000}),
+sc('宇宙（ふしぎな石）','space','shot-f',{gather:250,collectors:2,form:'mystic',ticks:1500}),
+sc('若い星・朝','window','land-rock-0',{gather:300,form:'rock',ticks:30},{time:0.12}),
+sc('緑の星・昼','window','land-rock-0',{gather:300,form:'rock',ticks:2000},{time:0.33}),
+sc('町・夕方','window','land-rock-1',{gather:300,form:'rock',ticks:12000},{time:0.635}),
+sc('水べの町・夜','window','land-rock-8',{gather:300,form:'rock',ticks:20000},{time:0.8}),
+sc('海の星（氷）・朝','window','land-ice-2',{gather:300,form:'ice',ticks:16000},{time:0.22}),
+sc('ふしぎな石・夜','window','land-mystic-2',{gather:300,form:'mystic',ticks:26000},{time:0.78}),
+sc('雨をふらせた','window','land-rock-0',{gather:300,form:'rock',ticks:2000},{time:0.3,wx:'rain'}),
+sc('冷やした','window','land-rock-2',{gather:300,form:'rock',ticks:8000},{time:0.2,wx:'cool'}),
+sc('温めた','window','land-mystic-1',{gather:300,form:'mystic',ticks:8000},{time:0.4,wx:'warm'}),
+sc('遺跡と浮く島','window','land-mystic-5',{gather:300,form:'mystic',ticks:16000,calm:true},{time:0.45}),
+sc('町（大きい）・朝','window','land-ice-6',{gather:300,form:'ice',ticks:28000},{time:0.1}),
+sc('寄った宇宙','space','shot-a',{gather:40},{revealed:false}),
+sc('寄った惑星','space','shot-b',{gather:200,collectors:3,form:'rock',ticks:600},{revealed:false}),
+sc('降りて引くとちゅう','space','shot-b',{gather:200,collectors:3,form:'rock',ticks:600},{revealed:false,tap:'降りる',wait:1500}),
+sc('引きおわり','space','shot-b',{gather:200,collectors:3,form:'rock',ticks:600},{revealed:false,tap:'降りる',wait:3800}),
+sc('1つめ（氷）をえらんだ','space','shot-a',{gather:200,first:'ice'}),
+sc('岩＋氷','space','mix-1',{gather:300,pick:['rock','ice'],ticks:1500}),
+sc('氷＋ふしぎな石','space','mix-2',{gather:300,pick:['ice','mystic'],ticks:1500}),
+sc('ふしぎな石×2','space','mix-3',{gather:300,pick:['mystic','mystic'],ticks:1500}),
+sc('岩＋ふしぎな石・昼','window','mix-4',{gather:300,pick:['rock','mystic'],ticks:2500},{time:0.3}),
+sc('ゆらぎ・夜','window','land-rock-0',{gather:300,form:'rock',ticks:2000},{time:0.8,wx:'mutate'}),
+sc('空にくらす町','window','land-mystic-11',{gather:300,form:'mystic',ticks:22000},{time:0.4}),
+sc('写す（町）','window','land-rock-1',{gather:300,form:'rock',ticks:12000},{time:0.635,tap:'写す',wait:4500,card:true}),
+sc('8時間の留守（晴れたあと）','window','land-rock-0',{gather:300,form:'rock',ticks:2000},{time:0.3,away:8*3600e3,wait0:8000}),
+sc('写す（宇宙から）','space','mix-2',{gather:300,pick:['ice','mystic'],ticks:1500},{tap:'写す',wait:4500,card:true}),
+sc('生まれかけ（はじめ）','space','form-1',{gather:300,pick:['rock','ice'],ticks:4},{revealed:false}),
+sc('生まれかけ（彗星→火山→衝突）','space','form-1',{gather:300,pick:['rock','ice'],spices:['comet','volcano','impact'],ticks:30},{revealed:false}),
+sc('衝突の瞬間','space','form-2',{gather:300,pick:['rock','rock'],ticks:15},{revealed:false,tap:'衝突',wait:1250}),
+sc('火山の瞬間','space','form-2',{gather:300,pick:['rock','rock'],ticks:15},{revealed:false,tap:'火山',wait:900}),
+sc('できあがり（月3つ・かたむいた星）','space','form-3',{gather:600,pick:['ice','rock'],spices:['impact','tilt','impact','tilt','impact','tilt'],ticks:130}),
+sc('かたむいた星の地上・昼','window','form-3',{gather:600,pick:['ice','rock'],spices:['impact','tilt','impact','tilt','impact','tilt'],ticks:2500},{time:0.3}),
+sc('写す（彗星→火山の星）','window','form-1',{gather:300,pick:['rock','ice'],spices:['comet','volcano','impact'],ticks:3000},{time:0.45,tap:'写す',wait:4500,card:true}),
+sc('結晶の森・夕方','window','rare-29',{gather:300,form:'mystic',ticks:3000},{time:0.62}),
+sc('巨大キノコの谷・夜','window','rare-114',{gather:300,form:'rock',ticks:4000},{time:0.8}),
+sc('浮かぶ岩の島・昼','window','rare-330',{gather:300,form:'rock',ticks:3000},{time:0.35}),
+sc('光る湖・夜','window','rare-18',{gather:300,form:'rock',ticks:3000},{time:0.82}),
+sc('光る湖の星（宇宙）','space','rare-18',{gather:300,form:'rock',ticks:3000}),
+sc('写す（結晶の森）','window','rare-29',{gather:300,form:'mystic',ticks:3000},{time:0.4,tap:'写す',wait:4500,card:true}),
+sc('町のないにぎやかな星・昼','window','eco-3',{gather:300,form:'rock',ticks:12000},{time:0.35}),
+sc('すみかと骨・夕方','window','eco-0',{gather:300,form:'rock',ticks:12000},{time:0.6}),
+sc('光合成の星・朝','window','eco-6',{gather:300,form:'rock',ticks:12000},{time:0.15}),
+sc('町の多い氷の星','window','eco-4',{gather:300,form:'ice',ticks:12000},{time:0.4}),
+sc('陸の町・昼','window','v5-4',{gather:300,form:'rock',ticks:14000},{time:0.4}),
+sc('まざる子の海','window','v5i-6',{gather:300,form:'ice',ticks:14000},{time:0.35}),
+sc('すみつく命','window','v5i-7',{gather:300,form:'ice',ticks:14000},{time:0.45}),
+sc('とげと毒の草・岸','window','v5-0',{gather:300,form:'rock',ticks:14000},{time:0.4}),
+sc('地層と化石・夕方','window','v5-1',{gather:300,form:'rock',ticks:14000},{time:0.6}),
+sc('深い海の星','window','v5i-0',{gather:300,form:'ice',ticks:14000},{time:0.3}),
+sc('キノコの谷のくらし','window','v5-9',{gather:300,form:'rock',ticks:14000},{time:0.75}),
+sc('光合成と警告色','window','v5i-1',{gather:300,form:'ice',ticks:14000},{time:0.4}),
+sc('陸の町と乗り物・昼','window','v6-2',{gather:300,form:'rock',ticks:16000},{time:0.4}),
+sc('体の部位いろいろ','window','v6-3',{gather:300,form:'rock',ticks:16000},{time:0.35}),
+sc('発明の多い海の町','window','v6i-1',{gather:300,form:'ice',ticks:16000},{time:0.45}),
+sc('町のない星の命・夕方','window','v6-8',{gather:300,form:'rock',ticks:16000},{time:0.6}),
+sc('町と分解のキノコ','window','v6-7',{gather:300,form:'rock',ticks:16000},{time:0.7}),
+sc('サンゴの島の海','window','v6i-5',{gather:300,form:'ice',ticks:16000},{time:0.35}),
+sc('乗り物の夜','window','v6-5',{gather:300,form:'rock',ticks:16000},{time:0.82}),
+sc('深い海の町','window','v6i-7',{gather:300,form:'ice',ticks:16000},{time:0.3}),
+sc('菌で育つ町・夜','window','v6-2',{gather:300,form:'rock',ticks:16000},{time:0.8}),
+sc('地下の町の入り口・夕方','window','v6-7',{gather:300,form:'rock',ticks:16000},{time:0.66}),
+sc('深い海の町の明かり','window','v6i-6',{gather:300,form:'ice',ticks:16000},{time:0.74}),
+sc('発明に合わせた建物・昼','window','v6-5',{gather:300,form:'rock',ticks:16000},{time:0.4}),
+sc('発明の町（石）・昼','window','v6-4',{gather:300,form:'rock',ticks:16000},{time:0.35}),
+...['春','夏','秋','冬'].map((k,i)=>sc(`季節の強い窓・${k}`,'window','v6-2',{gather:300,form:'rock',ticks:16000},{time:[0.3,0.4,0.3,0.12][i],season:i,tilt:45,lat:0.45})),
+...['春','夏','秋','冬'].map((k,i)=>sc(`季節のない窓・${k}`,'window','v6-2',{gather:300,form:'rock',ticks:16000},{time:0.3,season:i,tilt:0,ecc:0})),
+sc('かたむいた星の冬','window','form-3',{gather:600,pick:['ice','rock'],spices:['impact','tilt','impact','tilt','impact','tilt'],ticks:2500},{time:0.3,season:3}),
+sc('冬ごもり（寒くなる前）','window','eco-3',{gather:300,form:'rock',ticks:12000},{time:0.12,year:0.65,tilt:40,lat:0.5,life:'sleep',wait0:9000}),
+sc('冬ごもりの穴（冬）','window','eco-3',{gather:300,form:'rock',ticks:12000},{time:0.12,year:0.75,tilt:40,lat:0.5,life:'sleep'}),
+sc('渡り（寒くなる前）','window','eco-3',{gather:300,form:'rock',ticks:12000},{time:0.12,year:0.63,tilt:40,lat:0.5,life:'migrate,herd',wait0:6000}),
+sc('夜に眠る','window','eco-3',{gather:300,form:'rock',ticks:12000},{time:0.8,season:1,wait0:4000}),
+sc('巣のまわり','window','eco-0',{gather:300,form:'rock',ticks:12000},{time:0.35,season:1,life:'colony',wait0:8000}),
+sc('春の子ども・食べる','window','eco-3',{gather:300,form:'rock',ticks:12000},{time:0.25,year:0.12,tilt:40,lat:0.5,life:'herd',wait0:12000}),
+sc('冬も歩く（足あと）','window','eco-3',{gather:300,form:'rock',ticks:12000},{time:0.12,year:0.75,tilt:40,lat:0.5,life:'stay',wait0:9000}),
+sc('季節なし（傾き0）','window','v6-2',{gather:300,form:'rock',ticks:16000},{time:0.3,year:0.75,tilt:0,ecc:0}),
+sc('極の夏（白夜・夜の時間）','window','eco-3',{gather:300,form:'rock',ticks:12000},{time:0.8,year:0.25,tilt:60,lat:0.9}),
+sc('極の冬（極夜・昼）','window','eco-3',{gather:300,form:'rock',ticks:12000},{time:0.0,year:0.75,tilt:60,lat:0.9}),
+sc('長い冬（ゆがんだ軌道）','window','eco-0',{gather:300,form:'rock',ticks:12000},{time:0.25,year:0.7,tilt:10,ecc:0.45,peri:0.25,lat:0.47}),
+sc('赤道の雨季','window','v6-2',{gather:300,form:'rock',ticks:16000},{time:0.3,year:0.0,tilt:40,lat:0.05}),
+sc('赤道の乾季','window','v6-2',{gather:300,form:'rock',ticks:16000},{time:0.3,year:0.75,tilt:40,lat:0.05}),
+sc('時代のボタン・惑星','window','land-rock-0',{gather:300,form:'rock',ticks:30},{time:0.3,era:'planet',acts:1}),
+sc('時代のボタン・生命','window','eco-3',{gather:300,form:'rock',ticks:12000},{time:0.3,era:'life',acts:1}),
+sc('時代のボタン・文明','window','v6-2',{gather:300,form:'rock',ticks:16000},{time:0.3,era:'civ',acts:1}),
+sc('空を開いた所','window','v6-2',{gather:300,form:'rock',ticks:16000},{time:0.3,era:'civ',acts:1,sky:1}),
+sc('しるしの光（夕方）','window','v6-2',{gather:300,form:'rock',ticks:16000},{time:0.7,era:'civ',acts:1,marks:'nurture,wisdom,explore,rain'}),
+sc('押した手ごたえ・育む','window','eco-3',{gather:300,form:'rock',ticks:12000},{time:0.3,era:'life',acts:1,wx:'nurture',wait0:1800}),
+sc('押した手ごたえ・知恵','window','v6-2',{gather:300,form:'rock',ticks:16000},{time:0.75,era:'civ',acts:1,wx:'wisdom',wait0:1800}),
+sc('AIのおかえり','window','eco-3',{gather:300,form:'rock',ticks:12000},{time:0.3,away:12*60e3,wait0:6000}),
+sc('AIの年表','window','v6-2',{gather:300,form:'rock',ticks:16000},{time:0.3,tapSel:'#proj',wait:1400}),
+sc('海の底（浅い）','window','v6i-1',{gather:300,form:'ice',ticks:16000},{time:0.35,under:'1'}),
+sc('海の底（深い）','window','v6i-6',{gather:300,form:'ice',ticks:16000},{time:0.35,under:'deep'}),
+sc('海の底（冬の氷）','window','eco-6',{gather:300,form:'rock',ticks:12000},{time:0.15,under:'1',tilt:40,lat:0.6,year:0.75}),
+...['sun','asteroid','core','hot','ice'].map((k)=>sc(`危機の予兆・${{sun:'太陽',asteroid:'星',core:'星の芯',hot:'暑さ',ice:'寒さ'}[k]}`,'window',...(k==='hot'?['eco-3',{gather:300,form:'rock',ticks:12000}]:k==='ice'?['land-rock-3',{gather:300,form:'rock',ticks:6000}]:['v6-2',{gather:300,form:'rock',ticks:16000}]),{time:k==='asteroid'?0.88:0.35,season:1,crisis:k,stage:'omen',cp:0.8})),
+sc('危機の山場・星（流れ星）','window','v6-2',{gather:300,form:'rock',ticks:16000},{time:0.8,season:1,crisis:'asteroid',stage:'peak',cp:0.7}),
+sc('危機の山場・地ゆれ','window','v6-2',{gather:300,form:'rock',ticks:16000},{time:0.35,season:1,crisis:'core',stage:'peak',cp:0.6,wait0:3000}),
+sc('危機を防いだ（町の上の光）','window','v6-2',{gather:300,form:'rock',ticks:16000},{time:0.7,season:1,avert:1}),
+sc('くだける（窓）','window','v6-2',{gather:300,form:'rock',ticks:16000,then:'shatter'},{time:0.4,season:1,wait0:2000}),
+sc('くだける（宇宙へ）','space','v6-2',{gather:300,form:'rock',ticks:16000,then:'late'},{wait0:2500,revealed:true}),
+sc('星屑にもどった（前の星のかけら）','space','v6-2',{gather:300,form:'rock',ticks:16000,then:'dust'},{revealed:true}),
+sc('2回めの生まれかけ','space','v6-2',{gather:300,form:'rock',ticks:16000,then:'forming'},{revealed:true}),
+sc('生まれかわった星に降りた','window','v6-2',{gather:300,form:'rock',ticks:16000,then:'reborn'},{time:0.35,season:1}),
+sc('生まれかわった海の底','window','v6i-1',{gather:300,form:'ice',ticks:16000,then:'reborn'},{time:0.35,season:1,under:'1'}),
+sc('星の回の年表','window','v6-2',{gather:300,form:'rock',ticks:16000,then:'reborn'},{time:0.35,tapSel:'#proj',wait:1400}),
+sc('海の底の危機（寒さ・地ゆれ）','window','v6i-1',{gather:300,form:'ice',ticks:16000},{time:0.35,under:'1',crisis:'ice',stage:'peak',cp:0.5,wait0:2600}),
+sc('8時間の留守（くもっている間）','window','land-rock-0',{gather:300,form:'rock',ticks:2000},{time:0.3,away:8*3600e3,wait0:700}),
+sc('海の底で温める','window','v6i-1',{gather:300,form:'ice',ticks:16000},{time:0.35,under:'1',wx:'warm'}),
+sc('海の底で冷やす','window','v6i-1',{gather:300,form:'ice',ticks:16000},{time:0.35,under:'1',wx:'cool'}),
+sc('海の底で雨','window','v6i-1',{gather:300,form:'ice',ticks:16000},{time:0.35,under:'1',wx:'rain'}),
+sc('見た目の変化・まえ','window','eco-3',{gather:300,form:'rock',ticks:12000},{time:0.4,season:1}),
+sc('見た目の変化・大きく・殻・とげ','window','eco-3',{gather:300,form:'rock',ticks:12000,then:'v11:adapt:big,big,shell,spikes'},{time:0.4,season:1}),
+sc('見た目の変化・しろっぽく・えり','window','eco-3',{gather:300,form:'rock',ticks:12000,then:'v11:adapt:pale,frill,big'},{time:0.4,season:1}),
+sc('気候の家・暑い','window','v6-2',{gather:300,form:'rock',ticks:16000,then:'v11:clim:hot'},{time:0.35,season:1}),
+sc('気候の家・寒い','window','v6-2',{gather:300,form:'rock',ticks:16000,then:'v11:clim:cold'},{time:0.35,season:1}),
+sc('気候の家・雨','window','v6-2',{gather:300,form:'rock',ticks:16000,then:'v11:clim:wet'},{time:0.35,season:1}),
+sc('気候の家・かわき','window','v6-2',{gather:300,form:'rock',ticks:16000,then:'v11:clim:dry'},{time:0.35,season:1}),
+sc('しずかな村','window','v6-2',{gather:300,form:'rock',ticks:16000,then:'v11:dormant'},{time:0.35,season:1}),
+sc('8時間の留守（水のすじ・まってね）','window','land-rock-0',{gather:300,form:'rock',ticks:2000},{time:0.3,away:8*3600e3,wait0:3200}),
+sc('親のボタン・文明の時代','window','v6-2',{gather:300,form:'rock',ticks:16000},{time:0.3}),
+sc('生命を開いた所（文明の時代）','window','v6-2',{gather:300,form:'rock',ticks:16000},{time:0.3,menu:'life'}),
+sc('町の前の文明（かしこい命）','window','a3',{gather:300,form:'rock',ticks:4000},{time:0.3}),
+sc('町の前の文明を開いた所','window','a3',{gather:300,form:'rock',ticks:4000},{time:0.3,menu:'civ'}),
+sc('町の前の知恵の手ごたえ','window','a3',{gather:300,form:'rock',ticks:4000},{time:0.3,menu:'civ',wx:'wisdom',wait0:1800}),
+sc('はねる子・もぐる子・虫','window','eco-3',{gather:300,form:'rock',ticks:12000,then:'v11:body:hopper,digger,insect'},{time:0.4,season:1}),
+sc('ちょうちょ・コウモリ・けだま','window','eco-3',{gather:300,form:'rock',ticks:12000,then:'v11:body:insect+wing,bat+wing,fluff'},{time:0.4,season:1}),
+sc('夜：コウモリ・ホタル・ちょうちん','window','eco-3',{gather:300,form:'rock',ticks:12000,then:'v11:body:bat+wing,insect+lamp,quad+lamp'},{time:0.85,season:1}),
+sc('恐竜：二足・背中の板・頭が2つ','window','eco-3',{gather:300,form:'rock',ticks:12000,then:'v11:body:theropod,quad+plate,quad+neck2'},{time:0.4,season:1}),
+sc('雨の手ごたえ（水たまり）','window','v5-4',{gather:300,form:'rock',ticks:14000},{time:0.4,season:1,wx:'rain',wait0:4500}),
+sc('広げるの手ごたえ（足あと・芽）','window','v5-4',{gather:300,form:'rock',ticks:14000},{time:0.4,season:1,wx:'spread',wait0:2300}),
+sc('冬に温める（雪どけ・花）','window','v6-2',{gather:300,form:'rock',ticks:16000},{time:0.12,season:3,tilt:45,lat:0.45,wx:'warm',wait0:5000}),
+sc('寒さの危機で温める（氷のふち）','window','land-rock-3',{gather:300,form:'rock',ticks:6000},{time:0.35,season:1,crisis:'ice',stage:'omen',cp:0.8,wx:'warm',wait0:5000}),
+sc('海の底で広げる','window','v6i-1',{gather:300,form:'ice',ticks:16000},{time:0.35,under:'1',wx:'spread',wait0:3800}),
+];

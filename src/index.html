@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2c2d58">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
+<title>星屑から、宇宙へ。</title>
+<!-- modulepreload：tools/build.mjs が書く -->
+<link rel="preload" href="./fonts/stick-hoshi.woff2" as="font" type="font/woff2" crossorigin>
+<!-- /modulepreload -->
+<style>
+  /* スマホ縦持ちが基本。画面ぜんぶがコロニーの部屋（上の壁・大きな窓・下の壁・つやのある床）。数字は出さない。
+     ボタンの行は画面のいちばん下（床）から上へつむ（右）、「写す」は上の壁の右（12/9 から・地上から宇宙へは戻らない）、知らせは上の壁のまんなか。
+     ボタンは枠なしの「1行：小さな絵＋ことば＋光の線」。右から左へすっと入り、光が線を左へ走りぬける。
+     線は半透明でキラキラ揺らぐ。行は左のはしをそろえた1つの列。文字は Stick（OFL・同梱・星座の線のような形） */
+  @font-face { font-family: 'Stick Hoshi'; src: url('./fonts/stick-hoshi.woff2') format('woff2'); font-display: block; }
+  :root {
+    color-scheme: dark;
+    --ip: 2px;    /* ゲームの1ピクセル（JS が画面に合わせて入れる） */
+    --px: 1px;    /* ボタンの小さな絵の1ピクセル */
+    --rowh: 30px; --gap: 6px; --dock-r: 24px; --dock-b: 24px; --corner-t: 16px; --toast-t: 16px; --colw: 132px;
+    --ink: #eef0ff; --ink-off: #8a90c0; --rule: #dfe4ff; --glow: #8fa2ff; --spark: #cdd6ff;
+  }
+  html, body { margin: 0; height: 100%; background: #1e1e40; color: var(--ink); overflow: hidden; overscroll-behavior: none;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
+  body { position: fixed; inset: 0; touch-action: manipulation; }
+  #sky { position: fixed; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; touch-action: none; }
+  #dock { position: fixed; inset: 0; pointer-events: none; }
+  #safe { position: fixed; left: 0; top: 0; width: 0; visibility: hidden; pointer-events: none;
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+
+  /* 1行：左のはしは全部の行でそろう（--colw）。光の線は画面の右はしまで */
+  .pb { position: absolute; right: 0; box-sizing: border-box; height: var(--rowh); width: calc(var(--dock-r) + var(--colw));
+    bottom: calc(var(--dock-b) + var(--slot, 0) * (var(--rowh) + var(--gap)));
+    display: flex; align-items: center; justify-content: flex-start; padding: 0 var(--dock-r) var(--ip) 0;
+    border: 0; background: none; color: inherit; font: normal 17px/1 'Stick Hoshi', 'Hiragino Sans', system-ui, sans-serif;
+    font-synthesis: none; letter-spacing: .14em; pointer-events: none; touch-action: manipulation; }
+  .pb.in { pointer-events: auto; }
+  .pb.corner { top: var(--corner-t); bottom: auto; }
+  /* シェア画像を大きく見せる（端末の共有がないとき）。長押しで保存・さわると閉じる */
+  #shot { position: fixed; inset: 0; display: none; place-items: center; background: #04050bf2; z-index: 6; }
+  #shot.on { display: grid; }
+  #flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 7; }
+  #flash.go { animation: flash2 .55s ease-out; }
+  @keyframes flash2 { 0% { opacity: .75; } 100% { opacity: 0; } }
+  #shot .card { display: grid; justify-items: center; gap: 14px; }
+  #send { display: flex; align-items: center; gap: 10px; padding: 8px 18px 8px 12px; border: 0; background: none; color: var(--ink);
+    font: normal 18px/1 'Stick Hoshi', 'Hiragino Sans', system-ui, sans-serif; letter-spacing: .14em; border-bottom: 1px solid #dfe4ffaa; box-shadow: 0 6px 10px -8px var(--glow); }
+  #send[hidden] { display: none; }
+  #send canvas { width: calc(16 * var(--px)); height: calc(16 * var(--px)); image-rendering: pixelated; }
+  #shot img { max-width: 92vw; max-height: 80vh; border-radius: 6px; box-shadow: 0 0 40px #8fa2ff40; -webkit-touch-callout: default; user-select: auto; }
+  .pb.gold { --rule: #ffe2a3; --glow: #f0b950; --spark: #fff0c8; }
+  .txt { display: flex; align-items: center; gap: 10px; padding-left: 14px; white-space: nowrap; color: var(--ink-off);
+    text-shadow: 0 1px 0 #000d, 0 0 10px #000c; opacity: 0; transform: translateX(44px);
+    transition: transform .26s cubic-bezier(.5, 0, .9, .4), opacity .18s linear, color .4s; }
+  .pb.in .txt { opacity: 1; transform: none;
+    transition: transform .65s cubic-bezier(.16, 1, .3, 1) calc(var(--d, 0ms) + 140ms), opacity .35s linear calc(var(--d, 0ms) + 140ms), color .4s; }
+  /* 要らなくなったボタン：右から入ってきた向きのまま、文字も線も左の画面の外まで抜けきる（下の行から順に --od）。
+     抜けきってから見えないまま右へもどす（.snap の間は動きなし） */
+  .pb.out .txt { opacity: 0; transform: translateX(-100vw);
+    transition: transform .5s cubic-bezier(.4, .05, .8, .5) var(--od, 0ms), opacity .06s linear calc(var(--od, 0ms) + .46s), color .4s; }
+  .pb.out .rule { opacity: 0; transform: translateX(-100vw);
+    transition: transform .5s cubic-bezier(.4, .05, .8, .5) var(--od, 0ms), opacity .06s linear calc(var(--od, 0ms) + .46s); }
+  .pb.snap .txt, .pb.snap .rule { transition: none !important; }
+  .pb.ready .txt { color: var(--ink); text-shadow: 0 1px 0 #000d, 0 0 10px #000c, 0 0 14px color-mix(in srgb, var(--glow) 45%, transparent); }
+  .txt canvas { width: calc(16 * var(--px)); height: calc(16 * var(--px)); image-rendering: pixelated; flex: none; }
+
+  /* 光の線：半透明の細い芯＋にじむ光。ゆっくり揺らぎ、光の粒がまたたき、ときどき光が右から左へ流れる */
+  .rule { position: absolute; left: 0; right: 0; bottom: calc(var(--ip) * -1); height: calc(var(--ip) * 3);
+    transform: scaleX(0); transform-origin: right; transition: transform .22s ease-in; pointer-events: none; }
+  .pb.in .rule { transform: scaleX(1); transition: transform .55s cubic-bezier(.2, .8, .2, 1) var(--d, 0ms); }
+  .rule::before { content: ''; position: absolute; left: 0; right: 0; top: calc(50% - .5px); height: 1px;
+    background: linear-gradient(90deg, transparent, var(--rule) 34%, var(--rule)); box-shadow: 0 0 5px var(--glow), 0 0 1px var(--glow);
+    opacity: .35; animation: waverOff 2.8s ease-in-out calc(var(--slot, 0) * -.9s) infinite alternate; }
+  .pb.ready .rule::before { animation-name: waverOn; }
+  @keyframes waverOff { from { opacity: .22; } to { opacity: .42; } }
+  @keyframes waverOn { from { opacity: .5; } 45% { opacity: .82; } to { opacity: .62; } }
+  .rule::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 26%;
+    background: radial-gradient(ellipse at center, #fffffff0 0, #ffffff00 68%); opacity: 0; }
+  .pb.ready .rule::after { animation: shimmer 4.2s linear calc(var(--slot, 0) * -1.3s) infinite; }
+  @keyframes shimmer { 0% { transform: translateX(400%); opacity: 0; } 8%, 32% { opacity: .85; } 46%, 100% { transform: translateX(-110%); opacity: 0; } }
+  /* 光の粒：はばのちがう3つの並び（30・45・18px）を重ねて、規則的に見えないように。90px で元の形にもどる */
+  .spark { position: absolute; top: calc(var(--ip) * -1.5); bottom: calc(var(--ip) * -1.5); left: 30%; right: -90px;
+    background-image: radial-gradient(circle, #fff 0 .7px, transparent 1.4px), radial-gradient(circle, var(--spark) 0 .6px, transparent 1.2px),
+      radial-gradient(circle, #ffffffc0 0 .45px, transparent 1px);
+    background-size: 30px 60%, 45px 55%, 18px 40%; background-position: 3px 0, 27px 100%, 11px 50%; background-repeat: repeat-x;
+    opacity: 0; }
+  .pb.ready .spark { animation: drift 15s linear infinite, twinkle 1.6s ease-in-out calc(var(--slot, 0) * -.5s) infinite; }
+  @keyframes drift { to { transform: translateX(-90px); } }
+  @keyframes twinkle { 0%, 100% { opacity: .9; } 30% { opacity: .25; } 55% { opacity: 1; } 80% { opacity: .4; } }
+  /* 足りない間：線の右から光がたまる（数字のかわり） */
+  .charge { position: absolute; right: 0; bottom: calc(var(--ip) * .5); height: 1px; width: calc(var(--c, 0) * 100%);
+    background: linear-gradient(90deg, transparent, var(--rule) 40%); box-shadow: 0 0 6px var(--glow); opacity: 0; transition: width .5s, opacity .3s; }
+  .pb.in:not(.ready) .charge { opacity: .75; }
+  /* 光の筋：入ってきた時・押せるようになった時に、線の上を右から左へ走りぬける */
+  .pb::after { content: ''; position: absolute; left: 100%; bottom: calc(var(--ip) * -1); width: 70px; height: calc(var(--ip) * 3);
+    background: radial-gradient(ellipse at 30% 50%, #fff 0, var(--spark) 30%, #ffffff00 70%); opacity: 0; pointer-events: none; }
+  .pb.sweep::after { animation: sweep .9s cubic-bezier(.35, .1, .3, 1) var(--d, 0ms) both; }
+  @keyframes sweep { 0% { left: 100%; opacity: 1; } 78% { opacity: 1; } 100% { left: -90px; opacity: 0; } }
+  /* 押した手ごたえ：文字が少し左へ・線が光る */
+  .pb.pop .txt { animation: nudge .28s ease-out; }
+  .pb.pop .rule::before { animation: flash .45s ease-out; }
+  /* 12/10：手ごたえは translate（transform とは別）で。transform だと、押したボタンが抜ける時に -100vw から nudge が始まり「カクッ」ともどってから消えていた */
+  @keyframes nudge { 40% { translate: -6px 0; } 100% { translate: 0 0; } }
+  @keyframes flash { 0% { opacity: 1; box-shadow: 0 0 14px #fff; } }
+
+  /* できごとの知らせ：絵だけ。右から流れてきて、光の線といっしょに左へ抜ける */
+  #toast { position: fixed; top: var(--toast-t); left: 50%;
+    width: calc(22 * var(--ip)); height: calc(22 * var(--ip)); margin-left: calc(-11 * var(--ip));
+    display: grid; place-items: center; opacity: 0; pointer-events: none; }
+  #toast::after { content: ''; position: absolute; left: -16px; right: -16px; bottom: 0; height: 1px;
+    background: linear-gradient(90deg, transparent, var(--rule), transparent); box-shadow: 0 0 6px var(--glow); }
+  #toast canvas { width: calc(16 * var(--ip)); height: calc(16 * var(--ip)); image-rendering: pixelated; }
+  #toast.go { animation: toast 3.3s both; }
+  @keyframes toast {
+    0% { transform: translateX(60vw); opacity: 0; animation-timing-function: cubic-bezier(.16, 1, .3, 1); }
+    16% { transform: none; opacity: 1; }
+    82% { transform: none; opacity: 1; animation-timing-function: cubic-bezier(.6, 0, .9, .3); }
+    100% { transform: translateX(-60vw); opacity: 0; }
+  }
+
+  /* 横持ちのとき：縦にしてね、の絵だけ（文字なし） */
+  #turn { position: fixed; inset: 0; display: none; place-items: center; background: #04050bf2; z-index: 5; }
+  #turn canvas { width: calc(16 * 4px); height: calc(16 * 4px); image-rendering: pixelated; animation: tilt 2.4s ease-in-out infinite; }
+  @keyframes tilt { 0%, 30% { transform: rotate(-90deg); } 55%, 100% { transform: rotate(0deg); } }
+  @media (orientation: landscape) and (max-height: 520px) { #turn { display: grid; } }
+
+  /* 生き物のホログラム（12/9）：窓の生き物をタップすると、床の投影機から うすい水色の光の板が立ち上がる。
+     名前と生態の箇条書き（数字なし・1行ずつ。長い行は字を小さく）。板の上は窓に少しかかる（手前に出している感じ）・
+     はばは長い名前が入るくらい（右のはしまでは行かない・右下のボタンにはかかってよい。さわれるのはボタン）。ぼかし（backdrop-filter）は使わない。--win-b＝窓の下のはし（main.js） */
+  #holo { position: fixed; left: 10px; width: min(300px, calc(100vw - 20px)); top: calc(var(--win-b, 70vh) - 46px); bottom: calc(var(--dock-b) - 12px);
+    display: flex; flex-direction: column; align-items: stretch; justify-content: flex-end; /* 12/10：中が高い時は 上（窓の方）へのびる（下のボタンにかからない） */
+    pointer-events: none; color: #dcfbff; font: normal 14px/1.6 'Stick Hoshi', 'Hiragino Sans', system-ui, sans-serif; font-synthesis: none; letter-spacing: .05em;
+    opacity: 0; transform-origin: 50% 100%; transform: scaleY(.03); transition: opacity .25s linear, transform .3s cubic-bezier(.6, 0, .9, .4); }
+  #holo.on { opacity: 1; transform: none; transition: opacity .1s linear, transform .5s cubic-bezier(.16, 1, .3, 1); animation: holoFlick .7s steps(1) both; }
+  #holo .screen { position: relative; flex: none; overflow: hidden; padding: 11px 16px 13px;
+    background: repeating-linear-gradient(to bottom, rgba(170, 245, 255, .11) 0 1px, transparent 1px 3px),
+      linear-gradient(to top, rgba(80, 215, 255, .3), rgba(80, 215, 255, .09) 72%, rgba(80, 215, 255, .16)),
+      linear-gradient(rgba(5, 16, 28, .6), rgba(5, 16, 28, .6)); /* 字が読めるように、うしろを少し暗く（ボタンの上でも） */
+    border-top: 1px solid rgba(160, 242, 255, .75); border-bottom: 1px solid rgba(160, 242, 255, .55);
+    box-shadow: 0 0 20px rgba(80, 210, 255, .25), inset 0 0 18px rgba(80, 210, 255, .16);
+    text-shadow: 0 0 6px rgba(90, 225, 255, .95), 0 0 1px #fff;
+    clip-path: polygon(0 9px, 9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%); }
+  #holo .screen::after { content: ''; position: absolute; left: 0; right: 0; top: 0; bottom: 0; pointer-events: none;
+    background: linear-gradient(to bottom, transparent 0 44%, rgba(200, 250, 255, .16) 50%, transparent 56% 100%); animation: holoScan 3s linear infinite; }
+  #holo .hn { display: block; font-weight: normal; font-size: 20px; letter-spacing: .1em; color: #f2feff; margin-bottom: 4px; white-space: nowrap; }
+  #holo .hl { margin: 0; padding: 0; list-style: none; }
+  #holo .hl li { position: relative; padding-left: 1em; white-space: nowrap; }
+  #holo .hl li::before { content: '・'; position: absolute; left: 0; }
+  /* 光の柱：板の下から床の投影機まで（板と投影機のあいだの長さは画面の高さしだい） */
+  #holo .beam { flex: 1 1 auto; min-height: 12px; margin: 0 24%; pointer-events: none;
+    background: linear-gradient(to top, rgba(130, 238, 255, .55), rgba(130, 238, 255, .08)); clip-path: polygon(44% 100%, 56% 100%, 100% 0, 0 0);
+    animation: holoBeam 1.9s ease-in-out infinite alternate; }
+  #holo .base { flex: none; align-self: center; width: 36px; height: 3px; background: #c6f9ff; box-shadow: 0 0 8px #7fe9ff, 0 0 2px #fff; }
+  /* 12/9 夜：コロニーのAI（同じ光の板で短く話す・箇条書きの点なし・見出しがない時は出さない）と年表（投影機をタップ・スクロールできる） */
+  #holo.talk .hn:empty { display: none; }
+  #holo.talk .hl li { padding-left: 0; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; font-size: 16px; line-height: 1.45; margin-top: 3px; } /* 12/10 しょーくん「この説明文、めっちゃ小さい」：AIのことばは 字を小さくせず 空白のところで折り返す */
+  #holo.talk .hl li::before, #holo.log .hl li::before { content: none; }
+  #holo .hl li.bar { height: 3px; margin: 8px 0 2px; background: rgba(198, 249, 255, .16); } /* 12/10：留守を進めている間の 進み具合の光の線（数字なし） */
+  #holo .hl li.bar i { display: block; height: 100%; width: calc(var(--p, 0) * 100%); background: #c6f9ff; box-shadow: 0 0 6px #7fe9ff; transition: width .25s linear; }
+  #holo.log { top: calc(var(--win-t, 14vh) + 8px); } /* 年表の板は窓の中だけ（下のボタンにかからない）・多い時は板の中でスクロール */
+  #holo.log .screen { flex: 0 1 auto; max-height: calc(var(--win-b, 70vh) - var(--win-t, 14vh) - 16px); display: flex; flex-direction: column; min-height: 0; pointer-events: auto; }
+  #holo.log .hl { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none; }
+  #holo.log .hl li { display: flex; align-items: center; gap: 8px; padding-left: 0; white-space: normal; line-height: 1.35; margin: 4px 0; }
+  #holo.log .hl canvas { width: 24px; height: 24px; image-rendering: pixelated; flex: none; }
+  #holo.log .hl canvas.cause { width: 16px; height: 16px; filter: drop-shadow(0 0 3px rgb(var(--cc))) drop-shadow(0 0 1px rgb(var(--cc))); } /* きっかけの操作の絵と色の光（年表の行のおわり） */
+  #holo.log .hl i { flex: none; width: 5.8em; white-space: nowrap; font-style: normal; font-size: 11px; opacity: .72; }
+  #holo.log .hl span { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; }
+  #holo.log .beam { flex: 1 1 auto; min-height: 8px; }
+  #holo.log .hl li.sep { justify-content: center; margin: 7px 0; } #holo.log .hl li.sep::before, #holo.log .hl li.sep::after { content: ''; position: static; flex: 1 1 auto; height: 1px; background: rgba(170, 240, 255, .45); }
+  #holo.log .hl li.sep canvas { width: 16px; height: 16px; }
+  /* 床の投影機（窓の時だけ・さわると年表） */
+  #proj { position: fixed; left: calc(10px + min(300px, calc(100vw - 20px)) / 2 - 24px); bottom: calc(var(--dock-b) - 22px); width: 48px; height: 22px;
+    border: 0; padding: 0; background: none; opacity: 0; pointer-events: none; transition: opacity .5s; -webkit-tap-highlight-color: transparent; }
+  #proj.on { opacity: 1; pointer-events: auto; }
+  #proj::before { content: ''; position: absolute; left: 7px; right: 7px; bottom: 9px; height: 3px; background: #7fe0f2; box-shadow: 0 0 6px #5fd6ff, 0 0 1px #fff; opacity: .5; animation: holoBeam 2.6s ease-in-out infinite alternate; }
+  @keyframes holoFlick { 0% { opacity: 0; } 12% { opacity: .85; } 22% { opacity: .2; } 36% { opacity: 1; } 50% { opacity: .55; } 64%, 100% { opacity: 1; } }
+  @keyframes holoScan { from { transform: translateY(-60%); } to { transform: translateY(60%); } }
+  @keyframes holoBeam { from { opacity: .45; } to { opacity: .85; } }
+  /* 12/12 音量：上の壁の左の小さなスピーカー → 音楽・効果音の2本の光の線（src/view/volume.js）。枠なし・数字なし */
+  #snd { position: fixed; z-index: 4; top: var(--corner-t); left: max(6px, env(safe-area-inset-left)); height: var(--rowh); min-width: 44px; padding: 0 10px;
+    display: flex; align-items: center; border: 0; background: none; opacity: .6; transition: opacity .25s; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  #snd.open, #snd:active { opacity: 1; }
+  #snd canvas, #vol canvas { width: calc(16 * var(--px)); height: calc(16 * var(--px)); image-rendering: pixelated; flex: none; filter: drop-shadow(0 1px 0 #000c); }
+  #vol { position: fixed; z-index: 4; top: calc(var(--corner-t) + var(--rowh) + 4px); left: max(10px, env(safe-area-inset-left)); width: min(290px, calc(100vw - 20px)); box-sizing: border-box;
+    padding: 6px 16px 8px 12px; display: grid; background: linear-gradient(180deg, #0a0c24f2, #0a0c24d9); box-shadow: inset 0 1px 0 #dfe4ff40, 0 10px 28px #0009;
+    color: var(--ink); font: normal 16px/1 'Stick Hoshi', 'Hiragino Sans', system-ui, sans-serif; font-synthesis: none; letter-spacing: .12em;
+    opacity: 0; transform: translateY(-6px); pointer-events: none; transition: opacity .18s linear, transform .35s cubic-bezier(.16, 1, .3, 1); }
+  #vol.on { opacity: 1; transform: none; pointer-events: auto; }
+  #vol .vr { display: grid; grid-template-columns: auto 4.4em minmax(0, 1fr); align-items: center; gap: 10px; min-height: 46px; }
+  #vol b { font-weight: normal; white-space: nowrap; text-shadow: 0 1px 0 #000d; }
+  #vol input { -webkit-appearance: none; appearance: none; width: 100%; height: 40px; margin: 0; background: transparent; touch-action: none; cursor: pointer; }
+  #vol input::-webkit-slider-runnable-track { height: 2px; background: linear-gradient(90deg, #f2feff calc(var(--v, .5) * 100%), #8a90c055 0); box-shadow: 0 0 6px #8fa2ff66; }
+  #vol input::-moz-range-track { height: 2px; background: linear-gradient(90deg, #f2feff calc(var(--v, .5) * 100%), #8a90c055 0); }
+  #vol input::-webkit-slider-thumb { -webkit-appearance: none; width: 11px; height: 11px; margin-top: -4.5px; border: 0; background: #f2feff; transform: rotate(45deg); box-shadow: 0 0 8px #8fa2ff, 0 0 2px #fff; }
+  #vol input::-moz-range-thumb { width: 11px; height: 11px; border: 0; border-radius: 0; background: #f2feff; transform: rotate(45deg); box-shadow: 0 0 8px #8fa2ff; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .txt, .rule { transition-duration: .01s !important; }
+    .pb.sweep::after, .rule::after, .spark, #turn canvas { animation: none; }
+    #toast.go { animation-duration: 2s; }
+    #holo.on, #holo .screen::after, #holo .beam { animation: none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="sky"></canvas>
+<div id="dock"></div>
+<div id="toast"><canvas width="16" height="16"></canvas></div>
+<div id="turn"><canvas width="16" height="16"></canvas></div>
+<div id="safe"></div>
+<div id="shot"><div class="card"><img alt=""><button id="send" hidden><canvas width="16" height="16"></canvas>送る</button></div></div>
+<div id="flash"></div>
+<div id="holo"><div class="screen"><b class="hn"></b><ul class="hl"></ul></div><i class="beam"></i><i class="base"></i></div>
+<button id="proj" aria-label="星の あゆみ" tabindex="-1"></button>
+<button id="snd" aria-label="音量" tabindex="-1"><canvas width="16" height="16"></canvas></button>
+<div id="vol"></div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>

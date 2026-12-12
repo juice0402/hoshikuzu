@@ -1,4 +1,4 @@
-// 音のまとめ役（12/12）：assets/main.js からは ここだけを使う
+// 音のまとめ役（12/12）：src/main.js からは ここだけを使う
 // ・unlock()：さわるたびに呼ぶ（はじめの1回で音の土台を作る・止まっていたら動かす）
 // ・mood(info, inSpace, fog)：毎こま（中で 250ms ごとに まとめる）・press(k)：ボタン・se(name)：効果音・events(fresh)：できごと
 // ・音量は セーブ（hoshikuzu.v1）とは別のキー hoshikuzu.sound に（星の結果に まざらない）

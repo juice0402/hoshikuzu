@@ -53,7 +53,7 @@ export const SE = {
   rebirth(E) { const t = S(E); let u = t; for (let i = 0; i < 10; i++) { E.bell(pickOne([81, 83, 86, 88, 90, 93, 95, 98]), u, R(0.3, 0.6), { bus: 's', dec: 2, send: 0.7 }); u += R(0.12, 0.25); } },
 };
 
-// 下の壁・上の壁のボタン（assets/main.js の ACTIONS の key）→ 音
+// 下の壁・上の壁のボタン（src/main.js の ACTIONS の key）→ 音
 export const PRESS_SE = {
   gather: 'tap', gravity: 'pull', collector: 'pull', down: 'down',
   rock: 'rock', rock2: 'rock', ice: 'ice', ice2: 'ice', mystic: 'mystic', mystic2: 'mystic',
