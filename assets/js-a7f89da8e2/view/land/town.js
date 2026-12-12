@@ -48,7 +48,7 @@ const r=makeRng('land-town',model.fixed.terrainSeed,c.id,i),k=h0*7 + i;
 const z=0.36 +((k*0.37 + r.next()*0.08)%0.36),y=h.rowOf(g,z),w=Math.round(64*h.scaleAt(z)*1.3);
 const ruin=c.state==='ruin'?Math.min(1,0.5 + c.ruin*0.5):0,base={cid:c.id,i,energy:c.energy,ruin};
 if(look.deep&&g.water.length>40){
-const d=deepSpot(g,z,(k*0.618)%1,h);
+const d=deepSpot(g,c===off?0.3 + 0.05*i:z,(k*0.618)%1,h);
 if(d){
 const kind=i===0?'spire':DEEP_KINDS[hashString(`${c.cultureSeed}:${i}`)%DEEP_KINDS.length],key=`dp:${c.cultureSeed}:${i}:${kind}:${look.sig}`;
 out.push({...base,...d,key,bd:memo(key,()=>({d:{foundation:'underwater'},img:drawDeep(cul,look,kind,`w${i}`)})),float:false,deep:true,nomad:false});

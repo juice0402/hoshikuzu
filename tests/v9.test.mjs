@@ -184,7 +184,9 @@ test('崩壊 → 星屑 → 生まれかけ → できあがり を act で通�
   assert.ok(!s.ark.length, 'みんなもどった');
   const back = s.lineages.filter((L) => ark.includes(L.id));
   assert.ok(back.length > 0);
-  for (const L of back) assert.equal(JSON.stringify(L.genome), before.get(L.id), `${L.id} の遺伝子はそのまま`);
+  const had = back.filter((L) => before.has(L.id)); // 12/12：くだける前の 数 tick に生まれた系統も保管庫に入ることがある（その系統は くらべる前の値がない）
+  assert.ok(had.length > 0);
+  for (const L of had) assert.equal(JSON.stringify(L.genome), before.get(L.id), `${L.id} の遺伝子はそのまま`);
   assert.ok(s.history.some((e) => e.type === 'return'));
   assert.ok(s.oldRuins?.length === 1 && s.oldRuins[0].techs.length > 0, '前の町は地層の下の遺跡に');
   assert.ok((s.eras || []).some((e) => e.collapse === 1), '崩壊の層');

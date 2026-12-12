@@ -102,15 +102,25 @@ const nb=[i - 1,i + 1,i - W,i + W].some((j)=>j>=0&&j<n&&(g.mask[j]===K.WATER||g.
 if(nb){put(i,Wt.frozen>0.45?G.snow:G.sand);if(g.cls[i]!==8)g.cls[i]=7;}
 }};
 for(let y=HZ + 2;y<H;y +=24){yield;shoreRows(y,Math.min(H,y + 24));}
-const waterRange=(q0,q1)=>{for(let q=q0;q<q1;q++){
-const i=g.water[q],x=i%W,y=(i / W)|0;
-let d=255;
-for(let k=1;k<64&&k<d;k++)if((x - k>=0&&g.mask[i - k]!==K.WATER)||(x + k<W&&g.mask[i + k]!==K.WATER)){d=k;break;}
-for(let k=1;k*2<d&&k<32;k++)if((y - k>HZ&&g.mask[i - k*W]!==K.WATER)||(y + k<H&&g.mask[i + k*W]!==K.WATER)){d=k*2;break;}
-g.rank[i]=d;
-}};
-for(let q=0;q<g.water.length;q +=1500){yield;waterRange(q,Math.min(g.water.length,q + 1500));}
+if(g.water.length){
+const D=new Float32Array(n).fill(1e4);
+for(let y=HZ + 1;y<H;y +=32){yield;shorePass(D,g.mask,W,H,HZ,y,Math.min(H,y + 32),1);}
+for(let y=H - 1;y>HZ;y -=32){yield;shorePass(D,g.mask,W,H,HZ,y,Math.max(HZ,y - 32),-1);}
+for(const i of g.water)g.rank[i]=Math.min(255,Math.round(D[i]));
+}
 return g;
+}
+const DG=Math.sqrt(5);
+export function shorePass(D,mask,W,H,HZ,y0,y1,dir){
+for(let y=y0;dir>0?y<y1:y>y1;y +=dir)for(let k=0;k<W;k++){
+const x=dir>0?k:W - 1 - k,i=y*W + x;
+if(mask[i]!==K.WATER){D[i]=0;continue;}
+let d=D[i];
+const yy=y - dir;
+if(x - dir>=0&&x - dir<W)d=Math.min(d,D[i - dir]+ 1);
+if(yy>HZ&&yy<H){const r=yy*W + x;d=Math.min(d,D[r]+ 2);if(x>0)d=Math.min(d,D[r - 1]+ DG);if(x<W - 1)d=Math.min(d,D[r + 1]+ DG);}
+D[i]=d;
+}
 }
 export function lightLand(g,model,L,out,y0=0,y1=g.H){
 const{W,H,HZ,alb,face,far,edge}=g,mask=g.smask||g.mask,haze=model.sky.haze;

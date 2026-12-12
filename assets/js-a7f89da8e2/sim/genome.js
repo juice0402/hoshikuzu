@@ -1,6 +1,6 @@
 import{makeRng,clamp}from '../core/rng.js';
 import{randomDNA,mutate as mutateDNA,drawCreature}from '../art/creature.js';
-import{partsFromDna,syncDevs,partTraits,mutateParts,mixParts,growPart,partSize,partsSig}from './body.js';
+import{partsFromDna,syncDevs,partTraits,mutateParts,mixParts,growPart,partSize,partsSig,dropIdle}from './body.js';
 import{COEF}from './params.js';
 const r2=(v)=>Math.round(v*100)/ 100;
 const WAYS=['winter','roam','herd'];
@@ -13,6 +13,7 @@ if(g.winter==null){const r=makeRng('genome-genes8',g.dna?.seed??'');g={...g,wint
 return g;
 }
 export const withParts=(d)=>(d.parts?d:syncDevs({...d,parts:partsFromDna(d)}));
+export function withoutIdle(g){const P=dropIdle(g.dna?.parts,g.dna?.bodyPlan);return P===g.dna?.parts?g:{...g,dna:syncDevs({...g.dna,parts:P})};}
 export function firstGenome(seed,env){
 const r=makeRng('genome-first',seed);
 let dna=randomDNA(`life-${seed}`);
@@ -80,7 +81,7 @@ const plan=r.pick([...(PLAN_TO[c.dna.bodyPlan]||['quad','blob']),...(PLAN_MORE[c
 c.dna={...c.dna,bodyPlan:plan};
 if(WALKERS[plan]&&!c.dna.parts.some((x)=>x.t==='leg'))c.dna.parts.push({t:'leg',n:WALKERS[plan],s:0.3,at:'under',sym:1});
 }
-c.dna=syncDevs(c.dna);
+c.dna=syncDevs({...c.dna,parts:dropIdle(c.dna.parts,c.dna.bodyPlan)});
 c.diet=c.meat>0.3?'omni':'plant';
 const r8=makeRng('genome-mutate8',g.dna.seed,key);
 for(const k of WAYS)if(r8.chance(0.3))c[k]=r2(clamp((c[k]??0)+ r8.range(-0.16,0.16),0,1));
@@ -113,7 +114,7 @@ const ORG=['armDev','legDev','eyeDev','wingDev','tailDev','tentacleDev','finDev'
 const LEGLESS=['blob','floater','plantoid','crystal','serpent','fish'];
 const hueMix=(a,b,t)=>Math.round(((((a??0)+(((((b??0)-(a??0))%360)+ 540)%360 - 180)*t)%360)+ 360)%360);
 const fixLegs=(d)=>{
-if(d.parts){const parts=!LEGLESS.includes(d.bodyPlan)&&!d.parts.some((x)=>x.t==='leg')?[...d.parts,{t:'leg',n:d.bodyPlan==='quad'?2:1,s:0.3,at:'under',sym:1}]:d.parts;return syncDevs({...d,parts});}
+if(d.parts){const P=dropIdle(d.parts,d.bodyPlan),parts=!LEGLESS.includes(d.bodyPlan)&&!P.some((x)=>x.t==='leg')?[...P,{t:'leg',n:d.bodyPlan==='quad'?2:1,s:0.3,at:'under',sym:1}]:P;return syncDevs({...d,parts});}
 return LEGLESS.includes(d.bodyPlan)?{...d,legDev:0}:(d.legDev??0)<0.15?{...d,legDev:0.3}:d;
 };
 export function fuseGenome(g0,h0,key,boost=1){

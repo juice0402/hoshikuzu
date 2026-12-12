@@ -53,7 +53,8 @@ export function seasonState(y, orb) {
 const bump = (d) => { const x = Math.cos(d); return x > 0 ? x * x : 0; }; // 90度ずつの4つの山（足すと1）
 const KID0 = 0.19, KID1 = 1.5 * Math.PI;
 export function seasonLook(S, model) {
-  const tT = model.tT ?? 15, hot = (model.temp ?? 15) > 60, a = cl(S.A * 1.6), wet = cl(S.wet, -1, 1); // a：見た目の季節の強さ（温帯のよく傾いた星で t は ±0.5 ほど）
+  // 12/12：雪と氷は 温めた分（heatBias のプラス）を引いた気温で（land/model.js の tSnow・連打しても冬は冬）
+  const tT = model.tSnow ?? model.tT ?? 15, hot = (model.tempSnow ?? model.temp ?? 15) > 60, a = cl(S.A * 1.6), wet = cl(S.wet, -1, 1); // a：見た目の季節の強さ（温帯のよく傾いた星で t は ±0.5 ほど）
   const raw = [bump(S.th), bump(S.th - Math.PI / 2), bump(S.th - Math.PI), bump(S.th - 1.5 * Math.PI)], w = raw.map((x) => x * a); // 春・夏・秋・冬
   const snow = hot ? 0 : cl(-S.t * 1.8 - 0.3) * cl((34 - tT) / 20); // 雪の量は寒さの深さ（暑い窓ほど少なく・とても暑い所は雪なし）
   const ice = hot ? 0 : cl((-S.t - 0.4) * 2) * cl((26 - tT) / 18); // 寒さが深いと、水が岸から凍る

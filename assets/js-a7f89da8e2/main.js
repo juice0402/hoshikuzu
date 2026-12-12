@@ -8,7 +8,7 @@ import{roomLight,tintRoom,drawRoomLamp,drawRoomDay}from './view/room-light.js';
 import{makeDock,makeToast,eventIcon}from './view/ui.js';
 import{drawIcon}from './view/icons.js';
 import{makeShareCard}from './view/share.js';
-import{pickCreature,focus,castNow}from './view/land/things.js';
+import{pickCreature,focus,castNow,ghostOf}from './view/land/things.js';
 import{creatureInfo}from './view/creature-info.js';
 import{makeHolo}from './view/holo.js';
 import{setLifeDebug,setContractDebug,eraOf,costsOf}from './view/land/life.js';
@@ -26,7 +26,7 @@ setLifeDebug(QS.get('life'),{tilt:QS.get('tilt'),ecc:QS.get('ecc'),peri:QS.get('
 setContractDebug({era:QS.get('era'),under:QS.get('under'),marks:QS.get('marks'),acts:QS.get('acts'),crisis:QS.get('crisis'),stage:QS.get('stage'),cp:QS.get('cp'),avert:QS.get('avert')});
 const dbg={scene:false,fps60:false,panel:null};
 const pressed={};
-if(QS.get('wx'))pressed[QS.get('wx')]=Date.now()- 1500;
+let wxWait=QS.get('wx'),winReady=false;
 const cv=document.getElementById('sky'),ctx=cv.getContext('2d',{alpha:false});
 const $=(id)=>document.getElementById(id);
 const sound=makeSound();
@@ -55,7 +55,7 @@ try{localStorage.setItem(SAVE_KEY,JSON.stringify({v:1,universe:s,mode,last,revea
 function save(){if(!document.hidden)last=Date.now()- jobTicksLeft(job)*1000;persist();}
 load();
 let dockRows=6;
-let L,pix,back,front,scene,glow,shade,fx,lamp,litFront,tintKey=null,glowKey=null;
+let L,pix,back,front,scene,glow,shade,shadeLo,fx,lamp,litFront,tintKey=null,glowKey=null;
 const canvasOf=(w,h)=>{const c=typeof OffscreenCanvas!=='undefined'?new OffscreenCanvas(w,h):Object.assign(document.createElement('canvas'),{width:w,height:h});return{c,ctx:c.getContext('2d'),w,h};};
 function resize(){
 const dpr=devicePixelRatio||1,safe=getComputedStyle($('safe'));
@@ -71,6 +71,7 @@ fx=canvasOf(Math.ceil((L.win.w*L.scale)/ 2),Math.ceil((L.win.h*L.scale)/ 2));
 const gw=Math.ceil(cv.width / 2),gh=Math.ceil(cv.height / 2),k=L.scale / 2;
 glow=canvasOf(gw,gh);
 shade=canvasOf(gw,gh);shade.ctx.setTransform(k,0,0,k,L.ox / 2,L.oy / 2);drawRoomShade(shade.ctx,L);
+shadeLo=canvasOf(L.W,L.H);drawRoomShade(shadeLo.ctx,L);
 const st=document.documentElement.style,ui=L.ui;
 for(const[k2,val]of[['--ip',ui.ip],['--px',ui.px],['--rowh',ui.rowh],['--gap',ui.gap],['--dock-r',ui.dockR],['--dock-b',ui.dockB],['--corner-t',ui.cornerT],['--toast-t',ui.toastT]])st.setProperty(k2,`${val}px`);
 st.setProperty('--win-t',`${(L.oy + L.win.y0*L.scale)/ dpr}px`);
@@ -165,7 +166,7 @@ let cam={z:1,tx:0,ty:0};
 let wallTaps=[];
 const holo=makeHolo($('holo'));
 {const talk=holo.talk;holo.talk=(...a)=>{sound.se('ai');return talk(...a);};}
-let holoUntil=0;
+let holoUntil=0,holoLast=false;
 const ai=makeAssistant(holo,undefined,{rand:Math.random,look:()=>(lastInSpace?null:windowLook(lastInfo,castNow()))});
 let welcomeFrom=null;
 const JOB_MS=30,JOB_FIRST=120,FOG_IN=0.45,FOG_OUT=0.9,SETTLE_MAX=4000;
@@ -233,15 +234,15 @@ $('proj').addEventListener('click',()=>{if(holo.mode==='log'){holo.hide();sound.
 let winShift=[0,0];
 function tapWindow(bx,by){
 const vv=view(s),ids=new Set(vv.lineages.map((o)=>o.id));
-const hit=bx>=0&&by>=0&&bx<L.win.w&&by<L.win.h&&!windowBooting()&&!job&&!settleAt?pickCreature(bx,by,(lid)=>ids.has(lid)):null;
-const v=hit&&vv,l=v&&v.lineages.find((o)=>o.id===hit.lid);
+const hit=bx>=0&&by>=0&&bx<L.win.w&&by<L.win.h&&!windowBooting()&&!job&&!settleAt?pickCreature(bx,by,(lid)=>ids.has(lid)||!!ghostOf(lid)):null;
+const v=hit&&vv,l=v&&(v.lineages.find((o)=>o.id===hit.lid)||ghostOf(hit.lid));
 if(!l){focus.lid=focus.wid=null;if(holo.mode==='info'){holo.hide();sound.se('holo_off');}return;}
-focus.lid=hit.lid;focus.wid=hit.wid;holoUntil=performance.now()+ 14000;
-holo.show(creatureInfo(l,v),l.id);sound.se('holo_on');
+focus.lid=hit.lid;focus.wid=hit.wid;holoUntil=performance.now()+ 14000;holoLast=!ids.has(l.id);
+holo.show(creatureInfo(l,v,{last:holoLast}),l.id);sound.se('holo_on');
 }
 function holoTick(v,now){
 if(!holo.key)return;
-if(mode!=='window'||now>holoUntil||!v.lineages.some((o)=>o.id===holo.key)){focus.lid=focus.wid=null;holo.hide();}
+if(mode!=='window'||now>holoUntil||(!holoLast&&!v.lineages.some((o)=>o.id===holo.key))){focus.lid=focus.wid=null;holo.hide();}
 }
 cv.addEventListener('pointerdown',(e)=>{
 if(e.clientY<innerHeight*0.1){
@@ -369,6 +370,7 @@ g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,glow.w,glow.h);
 g.setTransform(k,0,0,k,L.ox / 2,L.oy / 2);
 if(RL.lamp>0.01){g.globalAlpha=RL.lamp;drawRoomGlow(g,L);g.globalAlpha=1;}
 drawRoomDay(g,L,RL);
+g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='destination-out';g.drawImage(shade.c,0,0);g.globalCompositeOperation='source-over';
 }
 let acc=0,prev=performance.now();
 let ema=0.033,lite=false,slowFor=0;
@@ -413,6 +415,7 @@ if(v.planet)firstPick=null;
 const inSpace=frozen?lastInSpace:!(mode==='window'&&v.planet),st=inSpace&&!frozen?spaceState(v):null;
 const info=frozen?lastInfo:inSpace?drawSpace(v,t,st):drawWindow(scene,v,t,s.seed,{phase:debugTime,season:debugSeason,year:debugYear,fx:pressed,lite,fast:catching,rush:fog>0.5,descend:descendAt?Math.min(1,(now - descendAt)/ DESCEND_MS):1});
 lastInfo=info;lastInSpace=inSpace;
+if(!winReady&&(inSpace||!windowBooting())&&!job&&!settleAt){winReady=true;document.documentElement.dataset.ready='1';if(wxWait&&!inSpace)pressed[wxWait]=Date.now()- 1500;}
 sound.mood(info,inSpace,fog);
 mark('win');
 scene.ctx.putImageData(scene.img,0,0);
@@ -426,6 +429,7 @@ p.drawImage(back.c,0,0);tintRoom(p,L.W,L.H,RL);p.drawImage(scene.c,L.win.x0,L.wi
 if(fog>0.01)drawFog(p,t,job?jobProg():1);
 p.drawImage(litFront.c,0,0);
 if(RL.lamp>0.01){p.globalAlpha=RL.lamp;p.drawImage(lamp.c,0,0);p.globalAlpha=1;}
+p.drawImage(shadeLo.c,0,0);
 winShift=inSpace?[0,0]:[info.shake||0,info.lift||0];
 info.lamp=RL.lamp;
 mark('room');
@@ -444,11 +448,12 @@ fx.ctx.setTransform(1,0,0,1,0,0);fx.ctx.clearRect(0,0,fx.w,fx.h);
 fx.ctx.setTransform(k,0,0,k,0,0);
 info.lite=lite;if(st)st.lite=lite;
 if(inSpace)drawSpaceGlow(fx.ctx,sp,info,t,st);else drawWindowGlow(fx.ctx,info);
+fx.ctx.setTransform(1,0,0,1,0,0);fx.ctx.globalCompositeOperation='destination-out';fx.ctx.drawImage(shade.c,(L.ox + L.win.x0*L.scale)/ 2,(L.oy + L.win.y0*L.scale)/ 2,fx.w,fx.h,0,0,fx.w,fx.h);fx.ctx.globalCompositeOperation='source-over';
 }
 if(fog<0.99){ctx.globalAlpha=1 - fog;ctx.drawImage(fx.c,L.ox + L.win.x0*L.scale,L.oy + L.win.y0*L.scale,fx.w*2,fx.h*2);ctx.globalAlpha=1;}
 }
 mark('glow');
-ctx.globalCompositeOperation='source-over';ctx.drawImage(shade.c,0,0,cv.width,cv.height);
+ctx.globalCompositeOperation='source-over';
 ctx.setTransform(1,0,0,1,0,0);
 const veiled=!!job||!!settleAt;
 if(!veiled)buttons(v);if(veiled)seenHistory=histMark(v.history||[]);else news(v);holoTick(v,now);ai.tick(v,veiled||(mode!=='window'&&!(v.cycle>0||v.planet?.shatter||v.wreck)),mode==='window'&&!!v.planet);

@@ -2,7 +2,7 @@
 import { makeRng, clamp } from '../core/rng.js';
 import { COEF, REGIONS, NEIGHBORS, RULE_VERSION, SCHEMA_VERSION } from './params.js';
 import { relationsIx } from './ecology.js';
-import { firstGenome, mutateGenome, fuseGenome, takeoverGenome, traits, withGenes, reachOf, thornOk } from './genome.js';
+import { firstGenome, mutateGenome, fuseGenome, takeoverGenome, traits, withGenes, withoutIdle, reachOf, thornOk } from './genome.js';
 import { regionGeo, rollRare, lookMaps, rareBandOf, LAND, COAST, TW, TH, lowElev, colonySpot } from './geo.js';
 import { updateCivs, compactRuins } from './civ.js';
 import { addEvent, eventText, markOf, markPower, milestonesFromHistory, milestoneText } from './events.js';
@@ -98,17 +98,25 @@ function apply(s, a) {
     if (a.type === 'nurture') p.regions.forEach((g) => { g.nutrient = r6(clamp(g.nutrient + COEF.nurtureSoil * pw, 0, 1)); g.plantBiomass = r6(clamp(g.plantBiomass + COEF.nurturePlant * pw * (1 - g.plantBiomass), 0, 1)); });
     if (a.type === 'spread') spreadNow(s, p, COEF.spreadMove * pw);
     if (a.type === 'prosper') p.pollution = r6(p.pollution + COEF.prosperDirt * pw);
-    if (a.type === 'wisdom' && eraOf(s) === 'life') s.lore = r6(Math.min(1, (s.lore || 0) + COEF.loreAdd * pw)); // ルール版12：町の前の知恵＝次の町の向き（伝える・考える・調べる）と はじめの知識（civ.js）。町の早さは変えない
+    if (a.type === 'wisdom' && eraOf(s) === 'life') { s.lore = r6(Math.min(1, (s.lore || 0) + COEF.loreAdd * pw)); wiseUp(s, pw); } // ルール版12：町の前の知恵＝次の町の向き（伝える・考える・調べる）と はじめの知識（civ.js）。町の早さは変えない
   }
   else if (p && !isForming(s) && !ERA_ACTS[a.type] && s.stardust >= (COEF.costs[a.type] ?? Infinity)) {
     s.stardust -= COEF.costs[a.type];
     if (a.type === 'warm') p.heatBias = clamp(p.heatBias + COEF.actionHeat, -COEF.heatBiasMax, COEF.heatBiasMax);
     if (a.type === 'cool') p.heatBias = clamp(p.heatBias - COEF.actionHeat, -COEF.heatBiasMax, COEF.heatBiasMax);
-    if (a.type === 'rain') p.water = clamp(p.water + COEF.actionRain, 0, 2);
+    if (a.type === 'rain') { p.water = clamp(p.water + COEF.actionRain, 0, 2); p.regions.forEach((g) => { if (!g.ocean) g.plantBiomass = r6(clamp(g.plantBiomass + COEF.rainPlant * (1 - g.plantBiomass), 0, 1)); }); } // ルール版16：雨の陸は すぐ少し緑に（水のいっぱいの星でも 雨が見える）
     if (a.type === 'enrich') p.regions.forEach((r) => { r.nutrient = clamp(r.nutrient + COEF.actionEnrich, 0, 1); });
     if (a.type === 'mutate') p.mutagen = clamp((p.mutagen || 0) + COEF.mutagenAdd, 0, 1); // ふしぎな光の雨：しばらく変異と枝分かれが起きやすい
     if (COEF.markTicks[a.type]) addMark(s, a.type, 1); // しるし（あとから来る効き目の「もと」・cause に使う）
   }
+}
+// ルール版16（しょーくん「押した時は体感で方向が変わって欲しい」）：町の前の知恵 → かしこい命（知性が wiseSap×wiseHold 以上・いなければ いちばんかしこい系統）が もっとかしこく・協力しあう
+//   ＝かしこい命が早く町の芽に（町ができるかは 手・数・場所しだい＝決め打ちで町を作らない）
+function wiseUp(s, pw) {
+  const A = s.lineages.filter((L) => !L.extinct), T = A.map((L) => traits(L.genome).sapience);
+  let ids = A.filter((L, i) => T[i] >= COEF.wiseSap * COEF.wiseHold);
+  if (!ids.length && A.length) ids = [A[T.indexOf(Math.max(...T))]];
+  for (const L of ids) { const g = L.genome; L.genome = { ...g, brainPotential: r3(clamp(g.brainPotential + COEF.wisdomBrain * pw, 0, 1)), cooperation: r3(clamp(g.cooperation + COEF.wisdomCoop * pw, 0, 1)) }; }
 }
 function addMark(s, act, power) {
   const m = s.marks || (s.marks = []);
@@ -452,6 +460,7 @@ export function step(s, k = 1) {
   if (p.shatter) { if (s.tick >= p.shatter.until) finishCollapse(s, p); return s; } // ルール版9：星がくだけている間（そのあと星屑へ）
   if ((s.ruleVersion || 0) < RULE_VERSION) { // 前のセーブ：系統に新しい遺伝子を・星にルール版5の地域を足して、新しいルールでそのまま続く
     s.lineages.forEach((L) => { L.genome = withGenes(L.genome); });
+    if ((s.ruleVersion || 0) < 16) s.lineages.forEach((L) => { L.genome = withoutIdle(L.genome); }); // ルール版16：はたらかない首・くちばし
     if ((s.ruleVersion || 0) < 5) migrate5(s, p);
     if ((s.ruleVersion || 0) < 9) { // ルール版9：回0・しるしと疲れなし。町のあったセーブは、ここから危機が来うる（陸の命はもういる）
       s.cycle = s.cycle || 0; s.marks = s.marks || []; s.fatigue = s.fatigue || {};
@@ -573,7 +582,7 @@ export function step(s, k = 1) {
   // 地域ごとに、この歩のあいだ同じ値（急な気温の変化の死・陸の育む・冬と乾季）
   const SHOCK = regs.map((reg, ri) => clamp((Math.abs(reg.temperature - prevRegT[ri]) / k) * COEF.shockDeath, 0, 0.5));
   const LANDF = regs.map((reg) => (reg.ocean ? 1 : 1 + COEF.nurtureLand * MK.nurture)), SR = regIds.map((id) => SEA.S[id]), SEAR = regIds.map((id) => SEA.r[id]);
-  const thr = 0.06 * (1 - 0.6 * MK.spread), nurtB = 1 + COEF.nurtureBirth * MK.nurture, nurtG = 1 + COEF.nurtureGrow * MK.nurture;
+  const thr = 0.06 * (1 - 0.6 * MK.spread), nurtB = 1 + COEF.nurtureBirth * MK.nurture, nurtG = 1 + COEF.nurtureGrow * MK.nurture, rainG = 1 + COEF.rainGrow * markOf(s, 'rain'); // ルール版16：雨のあとしばらく 陸の草がよく育つ
   const ROOM = zeros(RN), SC = zeros(RN), WFm = new Array(RN); // 系統ごとの覚え（NaN＝まだ）
   for (let j = 0; j < sub; j++) {
     // ルール版7：まとめて進める時は、刻みごとに関係（かる・押し合う・共生）と合いかた（植物・枯れた物・かりの獲物）を、
@@ -596,7 +605,7 @@ export function step(s, k = 1) {
       const tf = clamp(1 - Math.abs(g.temperature - g.plantCenter) / COEF.plantWidth, 0, 1);
       const wf = regionWet(p, g, d), kind = regionKind(g), cap = capOf(g);
       const def = 1 - 0.12 * (g.thorn || 0) - 0.12 * (g.toxin || 0) + 0.06 * (g.tall || 0); // 身を守る草はそだちが少しおそい・高い木は光をとる
-      const grow = COEF.plantGrowth * clamp(d.light * 1.2 * regionLight(p, g), 0, 1) * wf * clamp(g.nutrient * 2, 0, 1) * tf * b * (1 - b) * def * dt * nurtG; // 育む：草がよく育つ
+      const grow = COEF.plantGrowth * clamp(d.light * 1.2 * regionLight(p, g), 0, 1) * wf * clamp(g.nutrient * 2, 0, 1) * tf * b * (1 - b) * def * dt * nurtG * (g.ocean ? 1 : rainG); // 育む：草がよく育つ・雨（ルール版16）：陸の草も
       press[ri] = clamp(eat / cap, 0, 1);
       const graze = press[ri] * 0.02 * g.plantBiomass * dt;
       const die = COEF.plantDeath * g.plantBiomass * (tf < 0.2 ? 3 : 1) * dt;
@@ -637,7 +646,7 @@ export function step(s, k = 1) {
         const reg = regs[ri], wf = wfOf(ri);
         const f = fv[ri], rel = P0[ri] > 0 ? P / P0[ri] : 0, hr = HR[ri];
         const scar = (reg.scar || 0) * scK; // 町のあった土地は、むれる命・すみかを作る命にくらしやすく、ほかには少しくらしにくい
-        const births = P * g.birthRate * f * roomOf(ri) * cost * c09 * symB[o + ri] * civB * (1 + scar * 0.6) * wf.birth * nurtB; // 町の発明（食べ物・育てる・すみか・治す）でふえやすい・ねむる命は少ない
+        const births = P * g.birthRate * f * roomOf(ri) * cost * c09 * symB[o + ri] * civB * (1 + scar * 0.6) * (wf.birth + nurtB - 1); // 町の発明（食べ物・育てる・すみか・治す）でふえやすい・ねむる命は少ない・ルール版16：育むでふえる分は ねむる命にも同じだけ（前はかけ算で、育むの連打で ねむる命が損をした＝季節の差が小さくなった）
         const shock = SHOCK[ri];
         const poison = TOXP[ri] * om * ot * PLB[ri]; // 毒の草：毒に強い体（毒をもつ系統）は平気
         const deaths = P * (COEF.baseDeath + COEF.misfitDeath * (1 - f) ** 2 + shock + poison + wf.die) + (kill[o + ri] * hr + hurt[o + ri] + symD[o + ri]) * rel;

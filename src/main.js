@@ -12,7 +12,7 @@ import { roomLight, tintRoom, drawRoomLamp, drawRoomDay } from './view/room-ligh
 import { makeDock, makeToast, eventIcon } from './view/ui.js';
 import { drawIcon } from './view/icons.js';
 import { makeShareCard } from './view/share.js';
-import { pickCreature, focus, castNow } from './view/land/things.js';
+import { pickCreature, focus, castNow, ghostOf } from './view/land/things.js';
 import { creatureInfo } from './view/creature-info.js';
 import { makeHolo } from './view/holo.js';
 import { setLifeDebug, setContractDebug, eraOf, costsOf } from './view/land/life.js';
@@ -36,7 +36,7 @@ setContractDebug({ era: QS.get('era'), under: QS.get('under'), marks: QS.get('ma
 const dbg = { scene: false, fps60: false, panel: null };
 // ボタンを押した時刻（窓の外がすぐ反応する：雨・雪と霜・強い日ざし）。?wx=rain なども確かめ用
 const pressed = {};
-if (QS.get('wx')) pressed[QS.get('wx')] = Date.now() - 1500;
+let wxWait = QS.get('wx'), winReady = false; // 12/12：?wx は窓ができてから押す（重い時に くもりの間に手ごたえが終わっていた）。できたら html の data-ready（tools/shot.mjs が待つ）
 const cv = document.getElementById('sky'), ctx = cv.getContext('2d', { alpha: false }); // 画面ぜんぶをおおうので不透明（重ねる手間がへる）
 const $ = (id) => document.getElementById(id);
 // 12/12 音（src/audio/）：BGM は光の和音（ほぼ環境音）・効果音はコード。はじめてさわった時に鳴りはじめる・音量は上の壁の左（src/view/volume.js）
@@ -73,7 +73,7 @@ load();
 // ---- コロニーの部屋の割りつけ（上の壁・窓・下の壁・つやのある床）と、動かない層 ----
 // ドット絵の層は低い解像度で整数倍（にじませない）。光の層は半分の解像度でなめらか（room.js）
 let dockRows = 6;
-let L, pix, back, front, scene, glow, shade, fx, lamp, litFront, tintKey = null, glowKey = null;
+let L, pix, back, front, scene, glow, shade, shadeLo, fx, lamp, litFront, tintKey = null, glowKey = null;
 const canvasOf = (w, h) => { const c = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h }); return { c, ctx: c.getContext('2d'), w, h }; };
 function resize() {
   const dpr = devicePixelRatio || 1, safe = getComputedStyle($('safe'));
@@ -89,6 +89,7 @@ function resize() {
   const gw = Math.ceil(cv.width / 2), gh = Math.ceil(cv.height / 2), k = L.scale / 2;
   glow = canvasOf(gw, gh); // 部屋のなめらかな光（屋内灯・外から入る光）は、明かりが変わった時に roomGlow で描く
   shade = canvasOf(gw, gh); shade.ctx.setTransform(k, 0, 0, k, L.ox / 2, L.oy / 2); drawRoomShade(shade.ctx, L);
+  shadeLo = canvasOf(L.W, L.H); drawRoomShade(shadeLo.ctx, L); // 12/12 軽く：まわりの影は 低い解像度の絵に先にかける（全画面の drawImage を1つへらす）。なめらかな光（glow・fx）には同じ影を destination-out で先に
   // ボタン（1行の文字と光の線）と知らせの大きさ・場所。ドット絵の1ピクセルは画面の点の整数倍（にじまない）
   const st = document.documentElement.style, ui = L.ui;
   for (const [k2, val] of [['--ip', ui.ip], ['--px', ui.px], ['--rowh', ui.rowh], ['--gap', ui.gap], ['--dock-r', ui.dockR], ['--dock-b', ui.dockB], ['--corner-t', ui.cornerT], ['--toast-t', ui.toastT]]) st.setProperty(k2, `${val}px`);
@@ -205,7 +206,7 @@ let wallTaps = [];
 // 生き物のホログラム（12/9）：窓の生き物をタップ → 左下に名前と生態。ほかの所をタップ・14秒たつ・その系統がいなくなると消える
 const holo = makeHolo($('holo'));
 { const talk = holo.talk; holo.talk = (...a) => { sound.se('ai'); return talk(...a); }; } // AIが話す時に小さな鈴（できごとの音のすぐあとは はぶく）
-let holoUntil = 0;
+let holoUntil = 0, holoLast = false;
 // コロニーのAI（12/9 夜・src/view/assistant.js）：おかえり・つながり・時代のかわり目・年表（床の投影機 #proj をタップ）
 const ai = makeAssistant(holo, undefined, { rand: Math.random, look: () => (lastInSpace ? null : windowLook(lastInfo, castNow())) }); // 12/10：言い方は毎回えらぶ・窓の様子（つぶやき・新しい体）
 let welcomeFrom = null; // 留守の前の様子（窓のくもりが晴れたら おかえり）
@@ -277,16 +278,16 @@ function settled(now) { // 窓が今の星になった（地形の作りなお�
 $('proj').addEventListener('click', () => { if (holo.mode === 'log') { holo.hide(); sound.se('holo_off'); } else { focus.lid = focus.wid = null; ai.timeline(view(s)); sound.se('log'); } });
 let winShift = [0, 0]; // 景色のずれ（地ゆれ・降りる途中・scene.js の info.shake と info.lift）
 function tapWindow(bx, by) {
-  const vv = view(s), ids = new Set(vv.lineages.map((o) => o.id)); // いない系統（早回しで消えかけ・ほろびた最後の1体）は とばして、近くの いる子を
-  const hit = bx >= 0 && by >= 0 && bx < L.win.w && by < L.win.h && !windowBooting() && !job && !settleAt ? pickCreature(bx, by, (lid) => ids.has(lid)) : null; // 窓がうすく暗い間（絵づくり）は、前のこまの生き物を拾わない
-  const v = hit && vv, l = v && v.lineages.find((o) => o.id === hit.lid);
+  const vv = view(s), ids = new Set(vv.lineages.map((o) => o.id)); // いない系統（早回しで消えかけ）は とばして、近くの いる子を。12/12：ほろびた種の最後の1体（ghostOf）は さわれる
+  const hit = bx >= 0 && by >= 0 && bx < L.win.w && by < L.win.h && !windowBooting() && !job && !settleAt ? pickCreature(bx, by, (lid) => ids.has(lid) || !!ghostOf(lid)) : null; // 窓がうすく暗い間（絵づくり）は、前のこまの生き物を拾わない
+  const v = hit && vv, l = v && (v.lineages.find((o) => o.id === hit.lid) || ghostOf(hit.lid));
   if (!l) { focus.lid = focus.wid = null; if (holo.mode === 'info') { holo.hide(); sound.se('holo_off'); } return; }
-  focus.lid = hit.lid; focus.wid = hit.wid; holoUntil = performance.now() + 14000;
-  holo.show(creatureInfo(l, v), l.id); sound.se('holo_on');
+  focus.lid = hit.lid; focus.wid = hit.wid; holoUntil = performance.now() + 14000; holoLast = !ids.has(l.id);
+  holo.show(creatureInfo(l, v, { last: holoLast }), l.id); sound.se('holo_on');
 }
 function holoTick(v, now) {
   if (!holo.key) return;
-  if (mode !== 'window' || now > holoUntil || !v.lineages.some((o) => o.id === holo.key)) { focus.lid = focus.wid = null; holo.hide(); }
+  if (mode !== 'window' || now > holoUntil || (!holoLast && !v.lineages.some((o) => o.id === holo.key))) { focus.lid = focus.wid = null; holo.hide(); } // 最後の1体は 窓から出ていっても 14秒まで
 }
 cv.addEventListener('pointerdown', (e) => {
   if (e.clientY < innerHeight * 0.1) {
@@ -432,6 +433,7 @@ function roomGlow(RL) {
   g.setTransform(k, 0, 0, k, L.ox / 2, L.oy / 2);
   if (RL.lamp > 0.01) { g.globalAlpha = RL.lamp; drawRoomGlow(g, L); g.globalAlpha = 1; }
   drawRoomDay(g, L, RL);
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'destination-out'; g.drawImage(shade.c, 0, 0); g.globalCompositeOperation = 'source-over'; // 影の分だけ光を弱く（前は 光のあとに影を重ねていた＝同じ色）
 }
 
 // ---- くり返し：シミュレーションは固定の tick、描画は毎こま ----
@@ -484,6 +486,7 @@ function frame(now) {
   const inSpace = frozen ? lastInSpace : !(mode === 'window' && v.planet), st = inSpace && !frozen ? spaceState(v) : null;
   const info = frozen ? lastInfo : inSpace ? drawSpace(v, t, st) : drawWindow(scene, v, t, s.seed, { phase: debugTime, season: debugSeason, year: debugYear, fx: pressed, lite, fast: catching, rush: fog > 0.5, descend: descendAt ? Math.min(1, (now - descendAt) / DESCEND_MS) : 1 });
   lastInfo = info; lastInSpace = inSpace;
+  if (!winReady && (inSpace || !windowBooting()) && !job && !settleAt) { winReady = true; document.documentElement.dataset.ready = '1'; if (wxWait && !inSpace) pressed[wxWait] = Date.now() - 1500; }
   sound.mood(info, inSpace, fog); // 窓の景色で BGM の空気が なめらかに移る（中で 250ms ごと）
   mark('win');
   // 重ねる：部屋のうしろ（外の光の色）→ 窓の外 → 窓わく・つる（同じ色）→ 屋内灯（ドット絵は低い解像度で重ねてから整数倍）→ 光を足す → まわりを暗く
@@ -498,6 +501,7 @@ function frame(now) {
   if (fog > 0.01) drawFog(p, t, job ? jobProg() : 1); // ガラスのくもり（窓わくの下）
   p.drawImage(litFront.c, 0, 0);
   if (RL.lamp > 0.01) { p.globalAlpha = RL.lamp; p.drawImage(lamp.c, 0, 0); p.globalAlpha = 1; }
+  p.drawImage(shadeLo.c, 0, 0); // まわりの影（低い解像度・12/12）
   winShift = inSpace ? [0, 0] : [info.shake || 0, info.lift || 0];
   info.lamp = RL.lamp;
   mark('room');
@@ -516,11 +520,12 @@ function frame(now) {
       fx.ctx.setTransform(k, 0, 0, k, 0, 0);
       info.lite = lite; if (st) st.lite = lite;
       if (inSpace) drawSpaceGlow(fx.ctx, sp, info, t, st); else drawWindowGlow(fx.ctx, info);
+      fx.ctx.setTransform(1, 0, 0, 1, 0, 0); fx.ctx.globalCompositeOperation = 'destination-out'; fx.ctx.drawImage(shade.c, (L.ox + L.win.x0 * L.scale) / 2, (L.oy + L.win.y0 * L.scale) / 2, fx.w, fx.h, 0, 0, fx.w, fx.h); fx.ctx.globalCompositeOperation = 'source-over'; // 窓の光にも同じ影
     }
     if (fog < 0.99) { ctx.globalAlpha = 1 - fog; ctx.drawImage(fx.c, L.ox + L.win.x0 * L.scale, L.oy + L.win.y0 * L.scale, fx.w * 2, fx.h * 2); ctx.globalAlpha = 1; }
   }
   mark('glow');
-  ctx.globalCompositeOperation = 'source-over'; ctx.drawImage(shade.c, 0, 0, cv.width, cv.height);
+  ctx.globalCompositeOperation = 'source-over'; // まわりの影は pix・glow・fx に先にかけてある（12/12）
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   const veiled = !!job || !!settleAt; // くもっている間は 知らせ・AIの話を出さない（晴れたら おかえり）
   if (!veiled) buttons(v); if (veiled) seenHistory = histMark(v.history || []); else news(v); holoTick(v, now); ai.tick(v, veiled || (mode !== 'window' && !(v.cycle > 0 || v.planet?.shatter || v.wreck)), mode === 'window' && !!v.planet); // 宇宙では くだけた星と生まれかわりの話だけ

@@ -61,6 +61,7 @@ if((s.civs||[]).some((o)=>o!==c&&o.state==='alive')){w.talk +=0.6;w.move +=0.6;w
 if((s.civs||[]).some((o)=>o.state==='ruin'))w.sense +=0.8;
 if(ctx.want)for(const f of ctx.want)w[f]=(w[f]||0)+(ctx.wantW||1);
 if(c.lore){const k=COEF.loreNeed*c.lore;w.talk +=k;w.compute +=k*0.7;w.sense +=k*0.7;}
+if(ctx.explore){const k=COEF.exploreNeed*ctx.explore;w.move +=k;w.carry +=k;w.fly +=k*0.6;w.dive +=k*0.5;w.sense +=k*0.6;}
 return w;
 }
 const pickW=(r,w)=>{const ks=Object.keys(w).filter((k)=>w[k]>0);let x=r.next()*ks.reduce((a,k)=>a + w[k],0);for(const k of ks){x -=w[k];if(x<=0)return k;}return ks[0];};

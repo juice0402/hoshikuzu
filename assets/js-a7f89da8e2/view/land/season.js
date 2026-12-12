@@ -39,7 +39,7 @@ harsh:(yy)=>{const q=f(yy);return q.t<-COLD||q.wet<-DRY;},dryHarsh:ys.dry>ys.col
 const bump=(d)=>{const x=Math.cos(d);return x>0?x*x:0;};
 const KID0=0.19,KID1=1.5*Math.PI;
 export function seasonLook(S,model){
-const tT=model.tT??15,hot=(model.temp??15)>60,a=cl(S.A*1.6),wet=cl(S.wet,-1,1);
+const tT=model.tSnow??model.tT??15,hot=(model.tempSnow??model.temp??15)>60,a=cl(S.A*1.6),wet=cl(S.wet,-1,1);
 const raw=[bump(S.th),bump(S.th - Math.PI / 2),bump(S.th - Math.PI),bump(S.th - 1.5*Math.PI)],w=raw.map((x)=>x*a);
 const snow=hot?0:cl(-S.t*1.8 - 0.3)*cl((34 - tT)/ 20);
 const ice=hot?0:cl((-S.t - 0.4)*2)*cl((26 - tT)/ 18);

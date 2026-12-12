@@ -6,7 +6,7 @@
 //   技術 techLevel：えらんだ道の深さ。汚れ方は道でちがう（火と電気は汚れ、ほかは少ない）＝道で行く末が分かれる
 //   町どうし：同じ地域にいると出会う → 知識と道が伝わる・かる性質どうしは争う・共生の強い町どうしはまざる
 // 浮く建物は「低い重力＋浮遊鉱石＋浮く体か技術」のときだけ。滅びた町は遺跡になり、知識の痕跡を次へ残す
-import { clamp, makeRng } from '../core/rng.js';
+import { clamp, makeRng, rngHead } from '../core/rng.js';
 import { COEF, NEIGHBORS } from './params.js';
 import { addEvent } from './events.js';
 import { tryInvent, fuseTech, techEffects, techGuard, techLevelOf } from './tech.js';
@@ -22,8 +22,19 @@ function lineageIndex(list) {
   for (; e.n < list.length; e.n++) { const l = list[e.n]; if (!e.m.has(l.id)) e.m.set(l.id, l); }
   return e.m;
 }
-const homeOf = (L) => Object.keys(L.pops).reduce((a, r) => ((L.pops[r] || 0) > (L.pops[a] || 0) ? r : a), Object.keys(L.pops)[0] || 'r1');
+const homeOf = (L) => { let a = null; for (const r in L.pops) { if (a === null) a = r || 'r1'; else if ((L.pops[r] || 0) > (L.pops[a] || 0)) a = r; } return a ?? 'r1'; }; // いちばん多い地域（12/12：配列を作らない・前の reduce と同じ）
 
+// 12/12 軽く：発明の列から数える物（はたらきの数＝techEffects・段と汚れ方）は、列が変わった時だけ数えなおす（同じ値）
+//   列が変わるのは「後ろに新しい物を足す」か「取りのぞく」だけ（civ.js・tech.js・pulse.js）なので、列そのもの・長さ・最後の物が同じなら中身も同じ
+const TM = new WeakMap(), NONE = Object.freeze([]);
+const sameList = (m, a) => !!m && m.a === a && m.n === a.length && m.last === a[a.length - 1];
+function memoOf(c) { let m = TM.get(c); if (!m) TM.set(c, (m = { e: null, s: null })); return m; }
+function effOf(c) { const m = memoOf(c), a = c.techs || NONE; if (!sameList(m.e, a)) m.e = { a, n: a.length, last: a[a.length - 1], v: techEffects(c) }; return m.e.v; }
+function sumsOf(c) {
+  const m = memoOf(c), a = c.techs;
+  if (!sameList(m.s, a)) { let lv = 0, dsum = 0; for (const x of a) { lv = Math.max(lv, x.lv); dsum = dsum + (DIRTY[x.en] ?? 0.3); } m.s = { a, n: a.length, last: a[a.length - 1], lv, dsum }; } // 12/9 夜：段（techLevelOf）と汚れ方の合計（reduce と同じ順）を1回で
+  return m.s;
+}
 export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick の数（world.js の step）
   const p = s.planet, M = ctx.marks || {}, wi = M.wisdom || 0, pr = M.prosper || 0, ex = M.explore || 0; // ルール版9：知恵・繁栄・探求のしるし（world.js）
   // 町のある系統・ほろびてまもない系統（12/9 夜：系統ごとに町の列をさがさず1回で。この先の町の芽で変わるのは、その系統の物だけ）
@@ -34,10 +45,9 @@ export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick
   for (const L of ctx.alive) {
     const t = ctx.traits.get(L.id), pop = Math.min(ctx.total.get(L.id), ctx.lo?.get(L.id) ?? Infinity); // ずっと条件をみたしている時だけ（まとめて進める時は刻みのなかでいちばん少ない数）
     const has = rest.has(L.id); // ほろびた系統は、しばらく町を作らない
-    const swarm = L.genome.cooperation * (1 + COEF.herdCiv * (t.herd ?? 0) * (1 + 0.5 * (t.builder ?? 0))) * clamp(Math.log10(pop + 1) / 4, 0, 1); // ルール版8：群れる命は協力と合わさって少し考えやすい（巣を作る命はもう少し）
-    if (!wise && (t.sapience >= COEF.wiseSap * hold || swarm >= COEF.civSwarm * COEF.wiseSwarm * hold)) wise = 1;
-    const smart = t.sapience >= COEF.civSapience || swarm >= COEF.civSwarm;
-    const ready = !has && t.manipulation >= (t.sapience >= COEF.civSapience ? 0.25 : 0.12) && smart && pop >= COEF.civPopulation * (1 - COEF.prosperSeed * pr); // 繁栄：町の芽が出やすい
+    let sw; const swarm = () => sw ?? (sw = L.genome.cooperation * (1 + COEF.herdCiv * (t.herd ?? 0) * (1 + 0.5 * (t.builder ?? 0))) * clamp(Math.log10(pop + 1) / 4, 0, 1)); // ルール版8：群れる命は協力と合わさって少し考えやすい（巣を作る命はもう少し）・12/12：要る時だけ数える（同じ値）
+    if (!wise && (t.sapience >= COEF.wiseSap * hold || swarm() >= COEF.civSwarm * COEF.wiseSwarm * hold)) wise = 1;
+    const ready = !has && t.manipulation >= (t.sapience >= COEF.civSapience ? 0.25 : 0.12) && (t.sapience >= COEF.civSapience || swarm() >= COEF.civSwarm) && pop >= COEF.civPopulation * (1 - COEF.prosperSeed * pr); // smart（かしこい か 群れで考える）・繁栄：町の芽が出やすい
     if (ready) s.civProgress[L.id] = (s.civProgress[L.id] || 0) + k * (1 + pr); else delete s.civProgress[L.id]; // 0 の系統は記録しない（セーブがふくらまない）
     if (s.civProgress[L.id] >= COEF.civTicks) {
       if (live0 >= COEF.civFoundMax) s.civProgress[L.id] = COEF.civTicks; // ルール版15：生きている町が civFoundMax より多い時は、新しい町は待つ（芽はそのまま）
@@ -48,11 +58,13 @@ export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick
   // 2. 生きている文明の歩み
   let aliveN = 0; for (const c of s.civs) if (c.state === 'alive') aliveN++; // ルール版11：しずかな村は 町が civMax より多い時はつくらない・多すぎる時は しずかな村から遺跡に
   const LID = lineageIndex(s.lineages); // 系統を id で引く表（12/9：find のかわり・同じ物）
+  const RG = new Map(); for (const x of p.regions) if (!RG.has(x.id)) RG.set(x.id, x); // 地域を id で引く表（12/12：find のかわり・同じ物）
+  const stepRng = rngHead('civ-step', s.seed, s.tick); // makeRng('civ-step', s.seed, s.tick, c.id) と同じ（12/12：頭の hash を1回だけ）
   for (const c of s.civs) {
     if (c.state === 'ruin') { c.ruin = Math.round(clamp(c.ruin + 0.002 * k, 0, 1) * 1000) / 1000; continue; }
     const L = LID.get(c.lineageId);
     const pop = L && !L.extinct ? ctx.total.get(L.id) || 0 : 0, popHi = Math.max(pop, L && !L.extinct ? ctx.hi?.get(L.id) ?? 0 : 0); // 少ない日の判定は、刻みのなかでいちばん多い数で
-    const eff = techEffects(c), hs = eff.keep; // 12/9 夜：治す・すみかの数は、はたらきの数と1回で数える（発明はこの先の効きめまで変わらない）
+    const eff = effOf(c), hs = eff.keep; // 12/9 夜：治す・すみかの数は、はたらきの数と1回で数える（発明はこの先の効きめまで変わらない）
     c.low = popHi < 40 * (1 - 0.4 * Math.min(1, (hs) / 4)) ? (c.low || 0) + k : 0; // 数が少ない日がつづいたら、ほろびる（すぐにはほろびない・治す／すみかの発明で少し強い）
     if (!L || L.extinct) { // ルール版11：系統がいなくなっても、子や親の系統・その地域で多い手のある命が町を うけつぐ（なければ遺跡に）
       const heir = heirOf(s, c, ctx);
@@ -80,14 +92,14 @@ export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick
     const home = c.home && want !== c.home && s.tick - c.moveAt < COEF.civMoveHold ? c.home : want;
     if (home !== c.home) c.moveAt = null;
     if (c.home && home !== c.home) { // 移住（ルール版6）：系統のくらす場所が変わると、町もついていく。遠い移住（ちがう緯度・海と陸）は知識が少し失われる
-      const far = (p.regions.find((x) => x.id === home)?.band !== p.regions.find((x) => x.id === c.home)?.band) || (p.regions.find((x) => x.id === home)?.ocean !== p.regions.find((x) => x.id === c.home)?.ocean);
+      const far = (RG.get(home)?.band !== RG.get(c.home)?.band) || (RG.get(home)?.ocean !== RG.get(c.home)?.ocean);
       if (far) c.knowledge *= 0.9;
       c.moves = (c.moves || 0) + 1;
       addEvent(s, 'migrate', c.id, { from: c.home, to: home }, !s.history.some((e) => e.type === 'migrate'));
     }
     c.home = home;
     // ルール版11：気候に合わせた家（町の地域の気温と湿り気・しばらくつづいたら建てかえ）
-    const hg = p.regions.find((x) => x.id === c.home);
+    const hg = RG.get(c.home);
     if (hg) {
       const want = climOf(hg, ctx.wet ? ctx.wet(hg) : 0.5, c.clim);
       if (c.clim == null) c.clim = want;
@@ -97,9 +109,9 @@ export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick
     // ルール版6：技術は発明の組み合わせ（tech.js）。段に終わりはない。はたらきごとの効きめ（ふえる・考える・きれいにする…）
     if (!c.techs) c.techs = []; if (!c.energies) c.energies = [c.energy];
     c.knowledge += (pop / 1000) * (0.4 + g.brainPotential) * 0.06 * (1 + g.cooperation) * (c.means === 'swarm' ? 1.3 : 1) * (1 + eff.knowledge) * (1 + COEF.wisdomKnow * wi) * k;
-    const r = makeRng('civ-step', s.seed, s.tick, c.id), rate = 0.012 * (0.5 + g.brainPotential) * clamp(pop / 300, 0.3, 2) * (1 + eff.knowledge) * (1 + COEF.wisdomInvent * wi); // 知恵：発明が出やすい
+    const r = stepRng(c.id), rate = 0.012 * (0.5 + g.brainPotential) * clamp(pop / 300, 0.3, 2) * (1 + eff.knowledge) * (1 + COEF.wisdomInvent * wi) * (1 + COEF.exploreInvent * ex); // 知恵：発明が出やすい・探求（ルール版16）：調べに出て 発明が出やすい
     const tries = k === 1 ? (r.chance(rate) ? 1 : 0) : Math.min(4, Math.floor(rate * k + r.next()));
-    const ctx2 = { pop, manip: t.manipulation, buoyant: t.buoyancy > 0.4, water: c.habitat === 'water' || t.aquatic > 0.5, hunted: ((ctx.hunted instanceof Map ? ctx.hunted.get(L.id) : ctx.hunted?.[L.id]) || 0) > 1, want: ctx.want, wantW: ctx.wantW };
+    const ctx2 = { pop, manip: t.manipulation, buoyant: t.buoyancy > 0.4, water: c.habitat === 'water' || t.aquatic > 0.5, hunted: ((ctx.hunted instanceof Map ? ctx.hunted.get(L.id) : ctx.hunted?.[L.id]) || 0) > 1, want: ctx.want, wantW: ctx.wantW, explore: ex };
     for (let i = 0; i < tries; i++) {
       const x = tryInvent(s, c, L, ctx2);
       if (!x) continue;
@@ -112,7 +124,7 @@ export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick
     if (c.low > 0 && c.techs.length && r.chance(Math.min(1, 0.03 * k))) { const lost = c.techs.splice(r.int(0, c.techs.length - 1), 1)[0]; (c.lost || (c.lost = [])).push(lost); }
     if (c.techs.length > COEF.maxTechs) (c.lost || (c.lost = [])).push(...c.techs.splice(0, c.techs.length - COEF.maxTechs)); // 古い発明は記録だけに（処理の上限）
     if (c.lost && c.lost.length > COEF.maxTechs) c.lost.splice(0, c.lost.length - COEF.maxTechs);
-    let lv = 0, dsum = 0; for (const x of c.techs) { lv = Math.max(lv, x.lv); dsum = dsum + (DIRTY[x.en] ?? 0.3); } // 12/9 夜：段（techLevelOf）と汚れ方の合計（reduce と同じ順）を1回で
+    const { lv, dsum } = sumsOf(c);
     if (lv > c.techLevel) { c.techLevel = lv; addEvent(s, 'tech', c.id, { level: lv, energy: c.energy }, false); }
     c.techLevel = lv;
     c.buildings = clamp(Math.floor(pop / 120), 1, 16);
@@ -142,12 +154,13 @@ export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick
       }
     }
     // 町のあった土地（ルール版6）：町が大きく技術が進むほど、その地域の土地が変わる（あとまで残り、ゆっくりもどる）
-    const hr = p.regions.find((x) => x.id === c.home);
+    const hr = RG.get(c.home);
     if (hr) hr.scar = Math.round(clamp((hr.scar || 0) + 0.0002 * k * Math.min(6, lv + 1) * Math.min(2, pop / 500), 0, 1) * 1e5) / 1e5;
   }
   // 3. 町どうし（同じ地域にいる生きている町の組）：出会い・知識と道が伝わる・争い・まざる
   const alive = s.civs.filter((c) => c.state === 'alive' && c.home);
   s.civMet = s.civMet || {};
+  const tradeRng = rngHead('civ-trade', s.seed, s.tick), meetRng = rngHead('civ-meet', s.seed, s.tick); // makeRng と同じ並び（12/12）
   const NBC = new Map(), nb = (id) => { let v = NBC.get(id); if (!v) NBC.set(id, (v = id === 'r8' ? p.rareNb || [] : [...(NEIGHBORS[id] || []), ...(p.rareNb?.includes(id) ? ['r8'] : [])])); return v; }; // 12/9 夜：この歩のあいだ同じなので1回だけ
   for (let i = 0; i < alive.length; i++) for (let j = i + 1; j < alive.length; j++) {
     const a = alive[i], b = alive[j];
@@ -160,21 +173,21 @@ export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick
       const [hi, lo] = a.knowledge >= b.knowledge ? [a, b] : [b, a];
       lo.knowledge += (hi.knowledge - lo.knowledge) * COEF.civTrade * k * (1 + COEF.exploreMeet * ex);
       for (const [x, y] of [[a, b], [b, a]]) { const m = x.imports || (x.imports = []); if (y.material !== x.material && !m.includes(y.material)) m.push(y.material); }
-      const tr = makeRng('civ-trade', s.seed, s.tick, key);
+      const tr = tradeRng(key);
       shareTech(tr, hi, lo, 0.002 * k * (1 + COEF.exploreMeet * ex)); // 探求：交易で伝わりやすい
       if (tr.chance(Math.min(1, 0.0005 * k))) { const f = fuseTech(s, hi, lo); if (f) { hi.techs.push(f); addEvent(s, 'fuseTech', hi.id, { fn: f.fn, lv: f.lv }, !s.history.some((e) => e.type === 'fuseTech')); } }
       continue;
     }
     const key = `${a.id}-${b.id}`, La = LID.get(a.lineageId), Lb = LID.get(b.lineageId);
     if (!La || !Lb) continue;
-    const r = makeRng('civ-meet', s.seed, s.tick, key);
+    const r = meetRng(key);
     if (!s.civMet[key]) { s.civMet[key] = s.tick; addEvent(s, 'contact', a.id, { other: b.id }, !s.history.some((e) => e.type === 'contact')); }
     const [hi, lo] = a.knowledge >= b.knowledge ? [a, b] : [b, a];
     lo.knowledge += (hi.knowledge - lo.knowledge) * COEF.civShare * k * (1 + COEF.exploreMeet * ex); // 知識が伝わる（探求で速く）
     if (hi.energy !== lo.energy && r.chance(Math.min(1, 0.002 * k))) { lo.energy = hi.energy; addEvent(s, 'adopt', lo.id, { energy: hi.energy, from: hi.id }, false); }
     for (const x of hi.energies || []) if (!(lo.energies || (lo.energies = [])).includes(x) && r.chance(Math.min(1, 0.002 * k))) lo.energies.push(x);
     shareTech(r, hi, lo, 0.004 * k * (1 + COEF.exploreMeet * ex));
-    const fierce = La.genome.meat > 0.5 && Lb.genome.meat > 0.5, tight = (p.regions.find((g) => g.id === a.home)?.plantBiomass ?? 1) < 0.2;
+    const fierce = La.genome.meat > 0.5 && Lb.genome.meat > 0.5, tight = (RG.get(a.home)?.plantBiomass ?? 1) < 0.2;
     if (fierce || (tight && Math.max(La.genome.meat, Lb.genome.meat) > 0.35)) { // 争い：どちらの数もへる（弱い方が多くへる）
       for (let w = 0; w < 2; w++) { const L = w ? Lb : La, c = w ? b : a; L.pops[a.home] = Math.round((L.pops[a.home] || 0) * (1 - (c === lo ? 0.006 : 0.003) * (1 - techGuard(c)) * k) * 1000) / 1000; } // 守る発明で、へりにくい
       if (!s.civMet[`${key}:war`]) { s.civMet[`${key}:war`] = s.tick; addEvent(s, 'war', a.id, { other: b.id }, true); }

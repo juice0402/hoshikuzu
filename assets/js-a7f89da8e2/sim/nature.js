@@ -106,10 +106,10 @@ return r3(u<COEF.tiltFlat?r.range(0,1.5):u<1 - COEF.tiltBig?r.range(10,35):r.ran
 export const coldOf=(g)=>clamp((COEF.winterWarm - g.temperature)/ COEF.winterSpan,0,1);
 export const winterTemp=(g,amp)=>g.temperature - amp*COEF.winterDrop;
 export function seasonMap(p,d=null){
-const geo=d?d.geo:null,out={r:{},amp:{},S:{},wet:{}};
+const geo=d?d.geo:null,out={r:{},amp:{},S:{},wet:{}},warm=Math.max(0,p.heatBias||0)*COEF.winterKeep;
 for(const g of p.regions){
 const lat=regionLat(g,geo),st=statsOf(p,g,lat),k=kindOf(g);
-const cold=clamp((COEF.winterWarm -(g.temperature - st.harsh*COEF.winterDrop))/ COEF.winterSpan,0,1);
+const cold=clamp((COEF.winterWarm -(g.temperature - warm - st.harsh*COEF.winterDrop))/ COEF.winterSpan,0,1);
 const W=r3(clamp(COEF.winterAmp*st.amp + COEF.winterLen*st.winter + COEF.winterHarsh*st.harsh,0,1)*cold);
 const D=k==='sea'||k==='deep'?0:r3(clamp(st.dry*st.wet*COEF.dryK,0,1));
 out.r[g.id]={amp:st.amp,W,D,S:r3(Math.min(1,W + D)),polar:st.polar,wet:st.wet,lat:r3(lat),shape:st};

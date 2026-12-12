@@ -11,6 +11,7 @@ import{drawLandGlow}from './land/glow.js';
 import{skyBodies}from './space.js';
 import{seasonNow,seasonAtMs,seasonLand,seasonLandSteps,needSeasonLand,drawSeasonFx}from './land/season.js';
 import{drawTouch,drawMarks,touchActive}from './land/touch.js';
+import{drawTouchLand,landActive}from './land/touch-land.js';
 import{orbitOf,marksOf,crisisOf,shatterOf,avertDebug}from './land/life.js';
 import{crisisSeason,crisisWeather,crisisLight,drawCrisisSky,drawCrisisGlow,quakeOffset,shiftScene,drawCracks,avertGlow,shatterSmooth,shatterLight}from './land/crisis.js';
 import{seaFloorSteps,seaLight,drawSeaFx,drawSeaGlow}from './land/sea.js';
@@ -62,7 +63,7 @@ if(first&&SYNC_FIRST){geo=model.under?runAll(seaFloorSteps(model,GW,b.H)):buildL
 if(!vm||vm.length!==b.W*b.H)vm=new Uint8Array(b.W*b.H);
 const orb=orbitOf(v,model.where),fix={season:opts.season,year:opts.year},SE0=seasonNow(now,model,orb,fix);
 const CR=crisisOf(v),SH=shatterOf(v),sp=shatterSmooth(SH?SH.progress:null,t),quiet=t - lastT>5||!!opts.fast;lastT=t;
-const under=model.under,seaIce=under?Math.max(Math.max(0,Math.min(1,(-SE0.t - 0.4)*2))*Math.max(0,Math.min(1,(20 - model.tT)/ 20)),CR?CR.signs.cold:0):0;
+const under=model.under,seaIce=under?Math.max(Math.max(0,Math.min(1,(-SE0.t - 0.4)*2))*Math.max(0,Math.min(1,(20 -(model.tSnow??model.tT))/ 20)),CR?CR.signs.cold:0):0;
 const SE1=under?{...SE0,snow:0,ice:0,falling:0,flowers:0,spring:SE0.spring*0.4,summer:SE0.summer*0.4,autumn:SE0.autumn*0.4,winter:SE0.winter*0.4,tone:'0,0,0,0,0',key:`sea|${Math.round(seaIce*8)}`}:SE0;
 const SE=CR&&!under?crisisSeason(SE1,CR):SE1;
 const seasonFx=(ms)=>{if(ms===now)return SE;const k=`${model.key}|${orb.key}|${opts.season}|${opts.year}|${ms}`;if(!slotSeason.has(k)){if(slotSeason.size>8)slotSeason.clear();slotSeason.set(k,seasonAtMs(ms,model,orb,fix));}return slotSeason.get(k);};
@@ -110,6 +111,7 @@ const o=(y*b.W + x)*4,f=0.75 + 0.25*Math.sin(t*2 + gx*0.3);b.d[o]=255*f;b.d[o + 
 if((gx + y)%5===0&&info.lights.length<60)info.lights.push([x,y,'255,110,40',3,0.3]);
 }
 drawBlades(b,geo,vm,cam,wx,t,SE);
+landTouch(b,geo,vm,cam,info,opts.fx,v,now);
 info.wantTowns=touchActive(opts.fx,now)||marksOf(v).length>0||info.avert>0;
 const wait=thingsGated(b,geo,vm,cam,model,v,L,sun,t,info);
 drawTouch(b,vm,info,opts.fx,v,now);drawMarks(b,vm,info,v);
@@ -123,6 +125,12 @@ sceneMove(b,info,t);
 drawGlass(b,L,wx,t);
 if(wait)return dimWindow(b,info);
 return info;
+}
+function landTouch(b,geo,vm,cam,info,fx,v,now){
+if(!landActive(fx,now))return;
+const sn=geo.snowy,cls=geo.cls,GW=geo.W,H=b.H,HZ=geo.HZ;
+info.snowAt=(x,y)=>{if(y<=HZ + 1)return false;const i=y*GW + M - cam.shift(0.35 + 0.65*(y - HZ)/(H - HZ))+ x;return(!!sn&&sn[i]===1)||(!!cls&&cls[i]===8);};
+drawTouchLand(b,vm,info,fx,v,now);
 }
 function bootWindow(b,v,t,model,GW,gk,SE,opts,now,seasonFx,CR,under,seaIce){
 const phase=opts.phase??dayPhase(now,model),sun=sunAt(phase,SE.day),wx0=weatherAt(model,now,opts.fx,seasonFx),wx=CR?crisisWeather(wx0,CR):wx0;
@@ -142,6 +150,7 @@ return dimWindow(b,{under,W:b.W,H:b.H,HZ:Math.round(b.H*0.45),L,model,sun,phase,
 function drawSeaRest(b,geo,vm,cam,model,v,L,sun,t,info,opts,now,SE){
 info.sunVis=0;info.sea=true;
 drawBlades(b,geo,vm,cam,info.wx,t,SE);
+landTouch(b,geo,vm,cam,info,opts.fx,v,now);
 info.wantTowns=touchActive(opts.fx,now)||marksOf(v).length>0||info.avert>0;
 const wait=thingsGated(b,geo,vm,cam,model,v,L,sun,t,info);
 drawTouch(b,vm,info,opts.fx,v,now);drawMarks(b,vm,info,v);

@@ -47,6 +47,7 @@ for (const sc of scenes) {
   page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
   const qs = new URLSearchParams(); for (const k of ['time', 'wx', 'season', 'year', 'life', 'tilt', 'ecc', 'peri', 'lat', 'era', 'under', 'marks', 'sky', 'menu', 'acts', 'crisis', 'stage', 'cp', 'avert']) if (sc[k] != null) qs.set(k, sc[k]); // 季節・星の季節の形・くらし・ルール版9 の確かめ用も（12/9）
   await page.goto(qs.size ? `${url}?${qs}` : url);
+  await page.waitForFunction(() => document.documentElement.dataset.ready, null, { timeout: 40000 }).catch(() => console.log(sc.name, '窓ができるのを待ちきれなかった')); // 12/12：窓ができてから（?wx もそこで押す）
   await page.waitForTimeout(Number(process.env.SHOT_WAIT) || sc.wait0 || 2600); // SHOT_WAIT＝待つ ms（重い時に長く）
   if (sc.tap) { await page.getByText(sc.tap, { exact: true }).click(); await page.waitForTimeout(sc.wait || 1000); }
   if (sc.tapSel) { await page.click(sc.tapSel); await page.waitForTimeout(sc.wait || 1000); } // 字のない所（床の投影機など）

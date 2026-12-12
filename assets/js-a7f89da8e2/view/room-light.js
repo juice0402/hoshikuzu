@@ -10,9 +10,9 @@ return finish({lamp:1,dark:0.16,lite:0,liteC:[0,0,0],spill:0,spillC:[0,0,0],sun:
 const L=info.L,s=info.L.sea?{x:null,mx:null}:info.sun,over=L.over||0;
 const b=L.day*(1 - over*0.5);
 const lamp=1 - ss(0.3,0.85,b);
-const sky=mix(L.zen,L.hor,0.65);
-const liteC=mix(sky,[255,246,228],0.6);
-const spillC=mix(L.hor,[255,236,200],0.35);
+const sky=mix(L.zen,L.hor,0.65),twi=L.twi||0;
+const liteC=mix(mix(sky,[255,246,228],0.45),L.hor,Math.min(0.5,twi*0.6));
+const spillC=mix(L.hor,[255,236,200],0.35 - 0.15*twi);
 let sun=null,moon=null;
 if(s.x!=null&&s.elev>0){
 const a=ss(0,0.25,s.elev)*(1 - over*0.85)*L.day;
@@ -23,7 +23,7 @@ if(s.mx!=null&&L.night>0.3){
 const e=Math.sin(Math.PI*s.mx),a=L.night*ss(0,0.3,e)*(1 - over*0.9)*0.5;
 if(a>0.02)moon={x:0.5 -(s.mx - 0.5)*0.7,len:0.5 + 0.5*(1 - e),a,c:[176,196,255]};
 }
-return finish({lamp,dark:0.2*(1 - b),lite:0.2*b,liteC,spill:0.6*b + 0.3*L.twi,spillC,sun,moon});
+return finish({lamp,dark:0.2*(1 - b)*(1 - 0.3*twi),lite:0.26*b + 0.12*twi*(1 - over),liteC,spill:0.6*b + 0.3*twi,spillC,sun,moon});
 }
 function finish(r){
 r.tint=[q(r.dark,40),q(r.lite,40),...r.liteC.map((c)=>q(c,0.1))].join();
