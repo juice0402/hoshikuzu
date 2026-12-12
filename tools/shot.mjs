@@ -45,7 +45,7 @@ for (const sc of scenes) {
   const errs = [];
   page.on('pageerror', (e) => errs.push(process.env.SHOT_STACK ? e.stack : e.message));
   page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
-  const qs = new URLSearchParams(); for (const k of ['time', 'wx', 'season', 'year', 'life', 'tilt', 'ecc', 'peri', 'lat', 'era', 'under', 'marks', 'sky', 'menu', 'acts', 'crisis', 'stage', 'cp', 'avert']) if (sc[k] != null) qs.set(k, sc[k]); // 季節・星の季節の形・くらし・ルール版9 の確かめ用も（12/9）
+  const qs = new URLSearchParams(); for (const k of ['time', 'wx', 'season', 'year', 'life', 'tilt', 'ecc', 'peri', 'lat', 'era', 'under', 'marks', 'sky', 'menu', 'acts', 'crisis', 'stage', 'cp', 'avert', 'moves']) if (sc[k] != null) qs.set(k, sc[k]); // 季節・星の季節の形・くらし・ルール版9 の確かめ用も（12/9）
   await page.goto(qs.size ? `${url}?${qs}` : url);
   await page.waitForFunction(() => document.documentElement.dataset.ready, null, { timeout: 40000 }).catch(() => console.log(sc.name, '窓ができるのを待ちきれなかった')); // 12/12：窓ができてから（?wx もそこで押す）
   await page.waitForTimeout(Number(process.env.SHOT_WAIT) || sc.wait0 || 2600); // SHOT_WAIT＝待つ ms（重い時に長く）

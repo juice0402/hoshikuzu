@@ -31,7 +31,7 @@ const qn = (k) => (QS.get(k) == null ? undefined : Number(QS.get(k)));
 let debugSeason = qn('season'), debugYear = qn('year');
 setLifeDebug(QS.get('life'), { tilt: QS.get('tilt'), ecc: QS.get('ecc'), peri: QS.get('peri'), lat: QS.get('lat') });
 // ルール版9 の確かめ用：?era=planet|life|civ（時代）・?under=1|deep（海の底のコロニー）・?marks=nurture,spread（効き目のしるし）・?sky=1（空を開いておく）・?acts=1（まだしくみに無い操作のボタンも仮に）
-setContractDebug({ era: QS.get('era'), under: QS.get('under'), marks: QS.get('marks'), acts: QS.get('acts'), crisis: QS.get('crisis'), stage: QS.get('stage'), cp: QS.get('cp'), avert: QS.get('avert') });
+setContractDebug({ era: QS.get('era'), under: QS.get('under'), marks: QS.get('marks'), acts: QS.get('acts'), crisis: QS.get('crisis'), stage: QS.get('stage'), cp: QS.get('cp'), avert: QS.get('avert'), moves: QS.get('moves') });
 // デバッグ（上の壁を5回さわると開く・src/debug/panel.js）。scene：場面へジャンプした（セーブしない）・fps60：いつも60こま
 const dbg = { scene: false, fps60: false, panel: null };
 // ボタンを押した時刻（窓の外がすぐ反応する：雨・雪と霜・強い日ざし）。?wx=rain なども確かめ用

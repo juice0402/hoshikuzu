@@ -33,7 +33,7 @@ export function rule11Flow(s, then) {
   const [, what, arg = ''] = then.split(':'), p = s.planet, col = colonyOf(p), g = p.regions.find((x) => x.id === col.region);
   const W = { id: g.id, kind: g.kind || (g.ocean ? 'sea' : 'land'), band: g.band || null };
   if (what === 'adapt') { const L = shownLineages(s, W)[0]; if (L) for (const k of arg.split(',')) adaptLineage(s, L, g, k, true, 'scene'); }
-  if (what === 'body') shownLineages(s, W).forEach((L, i) => { const tok = arg.split(',')[i]; if (tok) L.genome = sceneBody(L.genome, tok); }); // ルール版14：窓の系統の体型を見るため（場面だけ・しくみは変えない）
+  if (what === 'body') { const sh = shownLineages(s, W), tot = (L) => Object.values(L.pops || {}).reduce((a, x) => a + x, 0) + (L.pops?.[W.id] || 0) * 3, more = s.lineages.filter((L) => !sh.includes(L) && tot(L) > 0).sort((a, b) => tot(b) - tot(a) || (a.id < b.id ? -1 : 1)); [...sh, ...more].forEach((L, i) => { const tok = arg.split(',')[i]; if (tok) L.genome = sceneBody(L.genome, tok); if (tok && tok.includes('+sap')) { L.genome = { ...L.genome, brainPotential: 1 }; L.traits = { ...L.traits, sapience: Math.max(L.traits?.sapience ?? 0, 0.8) }; } }); } // 見せる系統のあとは その地域に多い順（12/12）・+sap＝かしこい命（12/12 動きの場面） // ルール版14：窓の系統の体型を見るため（場面だけ・しくみは変えない）
   if (what === 'clim') for (const c of s.civs) if (c.state === 'alive') c.clim = arg;
   if (what === 'dormant') for (const c of s.civs) if (c.state === 'alive') { c.dormant = s.tick; c.buildings = 1; }
   return s;
@@ -228,4 +228,16 @@ export const SCENES = [
   sc('冬に温める（雪どけ・花）', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.12, season: 3, tilt: 45, lat: 0.45, wx: 'warm', wait0: 5000 }),
   sc('寒さの危機で温める（氷のふち）', 'window', 'land-rock-3', { gather: 300, form: 'rock', ticks: 6000 }, { time: 0.35, season: 1, crisis: 'ice', stage: 'omen', cp: 0.8, wx: 'warm', wait0: 5000 }),
   sc('海の底で広げる', 'window', 'v6i-1', { gather: 300, form: 'ice', ticks: 16000 }, { time: 0.35, under: '1', wx: 'spread', wait0: 3800 }),
+  // 147〜（12/12 しょーくん「生物がいろんな動作やアクションを」）：moves＝その動きを すぐ・くり返し（?moves・land/critters.js）。地ゆれは しくみのまま
+  sc('動き：鳥・ヘビ・カエル', 'window', 'v5-4', { gather: 300, form: 'rock', ticks: 14000, then: `v11:body:avian,hopper,${Array(10).fill('serpent')}` }, { time: 0.4, season: 1, moves: 'perch,tongue,coil', wait0: 2500 }),
+  sc('動き：恐竜・けだま・四つ足', 'window', 'v5-4', { gather: 300, form: 'rock', ticks: 14000, then: `v11:body:theropod,fluff,${Array(10).fill('quad')}` }, { time: 0.4, season: 1, moves: 'roar,roll,wag', wait0: 2500 }),
+  sc('動き：コウモリ・虫（昼）', 'window', 'v5-4', { gather: 300, form: 'rock', ticks: 14000, then: 'v11:body:bat+wing,insect+wing' }, { time: 0.4, season: 1, moves: 'hang,flower', wait0: 3000 }),
+  sc('動き：もぐる子・四つ足（のび）', 'window', 'v5-4', { gather: 300, form: 'rock', ticks: 14000, then: 'v11:body:digger,quad' }, { time: 0.4, season: 1, moves: 'mound,stretch', wait0: 2500 }),
+  sc('動き：かしこい命（石で木の実）', 'window', 'v5-4', { gather: 300, form: 'rock', ticks: 14000, then: 'v11:body:quad,quad+sap' }, { time: 0.4, season: 1, moves: 'tool', wait0: 2500 }),
+  sc('動き：雨やどり', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.35, season: 1, wx: 'rain', moves: 'shelter', wait0: 5000 }),
+  sc('動き：暑い日の水浴び', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.45, season: 1, wx: 'warm', moves: 'bathe', wait0: 2500 }),
+  sc('動き：雪ではしゃぐ', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.12, year: 0.75, tilt: 40, lat: 0.5, life: 'stay', moves: 'frolic', wait0: 2500 }),
+  sc('動き：オーロラを見上げる', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.0, year: 0.75, tilt: 60, lat: 0.9, moves: 'gaze', wait0: 2500 }),
+  sc('動き：地ゆれで びっくり', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.35, season: 1, crisis: 'core', stage: 'peak', cp: 0.6, wait0: 1200 }),
+  sc('動き：追いかけっこ・求愛ダンス（春）', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000 }, { time: 0.35, season: 0, life: 'pair', moves: 'court,tag', wait0: 2500 }),
 ];

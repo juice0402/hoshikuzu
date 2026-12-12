@@ -17,7 +17,7 @@ const url = `http://127.0.0.1:${server.address().port}/${process.env.SHOT_EXIT ?
 const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}); // CHROME_PATH＝入っている Chrome を使う（playwright の Chrome を落とせない時）
 // 窓の中（ドット）に少しでもかかる物だけ「ぱっと出る／消える」に数える（窓のはしの外での出入りは数えない・12/9 夜）
 const { roomLayout } = await import(join(root, 'src/view/room.js')), WIN_W = roomLayout({ cssW: 390, cssH: 844, dpr: 1 }).win.w;
-const hook = (WW) => import('./src/view/land/things.js').then((m) => {
+const hook = (WW) => import('/src/view/land/things.js').then((m) => { // 12/12：ページが src/index.html でも出口でも同じ所（/src/）
   const wOf = (it) => it.img?.pixels?.[0]?.length || 0, inWin = (it) => it.sx < WW && it.sx + (it.w ?? wOf(it)) > 0;
   const st = (window.__st = { frames: 0, jumps: {}, popIn: {}, popOut: {}, flat: {}, flips: {}, seenImg: new WeakSet(), prev: new Map() });
   m.debugThings.onFrame = (list) => {
@@ -58,7 +58,7 @@ for (let i = 0; i < SCENES.length; i++) {
   const page = await ctx.newPage(); const errs = [];
   page.on('pageerror', (e) => errs.push(e.message));
   await page.clock.install();
-  const qs = new URLSearchParams(); for (const k of ['time', 'wx', 'season', 'year', 'life', 'tilt', 'ecc', 'peri', 'lat', 'era', 'under', 'marks', 'sky', 'menu', 'acts', 'crisis', 'stage', 'cp', 'avert']) if (sc[k] != null) qs.set(k, sc[k]); // 季節・星の季節の形・くらし・ルール版9 の確かめ用も（12/9）
+  const qs = new URLSearchParams(); for (const k of ['time', 'wx', 'season', 'year', 'life', 'tilt', 'ecc', 'peri', 'lat', 'era', 'under', 'marks', 'sky', 'menu', 'acts', 'crisis', 'stage', 'cp', 'avert', 'moves']) if (sc[k] != null) qs.set(k, sc[k]); // 季節・星の季節の形・くらし・ルール版9 の確かめ用も（12/9）
   await page.goto(qs.size ? `${url}?${qs}` : url);
   await page.clock.runFor(2500);
   await page.evaluate(hook, WIN_W);

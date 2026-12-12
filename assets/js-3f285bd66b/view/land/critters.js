@@ -1,10 +1,11 @@
 import{drawCreature,FRAMES,isGrounded}from '../../art/creature.js';
-import{frogOf}from '../../art/creature-plans2.js';
+import{frogOf,butterflyOf}from '../../art/creature-plans2.js';
 import{ROLE}from '../../art/palette.js';
 import{hashString}from '../../core/rng.js';
 import{K}from './terrain.js';
-import{lifeOf,nocturnal}from './life.js';
-import{poseImg,grassAt,dustAt,sparkleAt,holeAt,printsAt,wakeAt,ringAt,splashAt,bubblesAt}from './acts.js';
+import{lifeOf,nocturnal,movesDebug}from './life.js';
+import{poseImg,grassAt,dustAt,sparkleAt,holeAt,printsAt,wakeAt,ringAt,splashAt,bubblesAt,bowImg,squashImg}from './acts.js';
+import{inkCols,liftImg,bowBackImg,mouthImg,wagImg,rollImg,flipVImg,coilImg,tongueAt,bugAt,roarAt,puffAt,toolAt,moundAt,petalAt,movesOf,MOVE_SEC,MOVE_WALK}from './moves.js';
 import{causeColor}from './touch.js';
 const cl=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 const FLAPPERS=['avian','bat','insect'],SIDE_BOW=['quad','theropod','hopper','digger','insect'];
@@ -39,17 +40,6 @@ if(a>=0&&a<1.4){ring=a;if(sp&&a<0.7)splash=a;}
 }
 return{d,jump,ring,splash};
 }
-const colMemo=new WeakMap();
-function inkCols(img){
-let k=colMemo.get(img);
-if(k)return k;
-const px=img.pixels,n=px.length,top=new Int16Array(n).fill(-1);
-let l=n,r=-1,t=n,b=-1;
-for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(px[y][x]){if(top[x]<0)top[x]=y;if(x<l)l=x;if(x>r)r=x;if(t===n)t=y;b=y;}
-k={top,l,r,t,b,n};
-colMemo.set(img,k);
-return k;
-}
 function riderTop(host,hostFlip,rider,riderFlip,ro,top,grow,mi,m2){
 const H=inkCols(host),R=inkCols(rider);
 if(R.b<0||H.b<0)return grow?top + Math.round(mi*0.38):top - Math.round(m2*0.55);
@@ -62,9 +52,61 @@ if(back==null||H.top[hc]<back)back=H.top[hc];
 }
 return top +(back??H.t)- R.b;
 }
+const mounds=[];
+let quake0=0,quakeAt=-1e9,lastSpecial=-1e9;
+const PERCH_KIND={perch:['bd','gi','st','tr','pl'],flower:['pl'],hang:['bd','gi','st','pl']};
+const SHELTER_KIND=['bd','gi','st','tr','pl'];
+const kindOf=(it)=>it.kind||(String(it.pid||'').startsWith('pl:')?'pl':'');
+const colOf=(it,I,c)=>it.gx +(it.flip?I.n - 1 - c:c);
+function spotFor(k,list,x,z,mi,mAt=null){
+let best=null,bd=Infinity;
+for(const it of list){
+const kd=kindOf(it);
+if(it.kind==='cr'||!PERCH_KIND[k].includes(kd)||(!mAt&&Math.abs((it.z??0)- z)>0.2))continue;
+const I=inkCols(it.img),ih=I.b - I.t + 1;
+if(mAt)mi=mAt(it.z??z);
+if(I.b<0||(k==='perch'&&ih<mi*(kd==='pl'?0.25:0.45))||(k==='flower'&&ih<3))continue;
+let sx,sy,side=0;
+if(k==='hang'){
+if(ih<mi*0.6)continue;
+const px=it.img.pixels,lim=I.t + Math.round(ih*0.6),ext=(y)=>{let a=-1,c=-1;for(let q=0;q<I.n;q++)if(px[y][q]){if(a<0)a=q;c=q;}return[a,c];};
+let wy=-1,wl=0,wr=-1;
+for(let y=I.t;y<=lim;y++){const[a,c]=ext(y);if(a>=0&&c - a>=wr - wl){wy=y;wl=a;wr=c;}}
+if(wy<0||it.y -(it.top + wy)<mi*0.6)continue;
+const below=Math.min(I.b,wy + Math.round(mi*0.7)),okR=[...Array(below - wy)].every((_,q)=>ext(wy + 1 + q)[1]<=wr),okL=[...Array(below - wy)].every((_,q)=>{const e=ext(wy + 1 + q)[0];return e<0||e>=wl;});
+if(!okR&&!okL)continue;
+const right=okR?!it.flip:it.flip;
+sx=right?colOf(it,I,it.flip?wl:wr)+ 1:colOf(it,I,it.flip?wr:wl)- 1;sy=it.top + wy;side=right?1:-1;
+}else{
+const c=Math.round((I.l + I.r)/ 2);
+if(I.top[c]<0)continue;
+sx=colOf(it,I,c);sy=it.top + I.top[c];
+}
+const d=Math.abs(sx - x)+(kd==='pl'&&k==='perch'?40:0);
+if(d<130&&d<bd){bd=d;best={pid:it.pid,x:sx,y:sy,y0:it.y,side,z:mAt?it.z:null};}
+}
+return best;
+}
+function shelterFor(list,x,z,m,lo,hi){
+let best=null,bd=Infinity;
+for(const it of list){
+if(it.kind==='cr'||!SHELTER_KIND.includes(kindOf(it))||Math.abs((it.z??0)- z)>0.1)continue;
+const I=inkCols(it.img);
+if(I.b<0||I.b - I.t + 1<m*0.55)continue;
+const L0=colOf(it,I,it.flip?I.r:I.l),R0=colOf(it,I,it.flip?I.l:I.r);
+for(const tx of[L0 - Math.round(m*0.8),R0 - Math.round(m*0.2)]){if(tx<lo||tx>hi)continue;const d=Math.abs(tx - x);if(d<90&&d<bd){bd=d;best={x:tx,pid:it.pid};}}
+}
+return best;
+}
+const ease=(u)=>{const x=cl(u);return x*x*(3 - 2*x);};
 export function drawCritters(b,list,g,cam,model,v,L,t,info,h,quiet){
 const{walkers,walk,enter,edgeOf,walkSpan,runs,rowOf,scaleAt,memo,sized,reborn,rnd,lookDna}=h;
 const se=info.season,soil=model.ground.soil,grassC=model.ground.grass;
+const qk=info.quake||0;if(qk>0.25&&quake0<=0.25&&!quiet)quakeAt=t;quake0=qk;
+const forced=movesDebug(),wx=info.wx||{};
+let movers=0;for(const[,o]of walkers)if(o.act&&o.act.mv&&t<o.act.until&&Math.abs(o.t - t)<1)movers++;
+const pidSet=new Set();for(const it of list)if(it.pid)pidSet.add(it.pid);
+for(let k=mounds.length - 1;k>=0;k--){const mo=mounds[k],age=t - mo.t;if(age>24||age<0||quiet){mounds.splice(k,1);continue;}moundAt(b,cam.x(mo.gx,mo.z),mo.y,mo.w,Math.max(1,Math.round(mo.h*cl((24 - age)/ 6))),L,soil);}
 const W=model.where||{id:'r1',kind:'land',band:'t'},COASTOF={p:'r4',t:'r5',e:'r6'},LANDOF={p:'r0',t:'r1',e:'r2'},seaNear=model.water.cover>0.2;
 const locMemo=new Map(),local=(l)=>{let n=locMemo.get(l);if(n==null){n=local0(l);locMemo.set(l,n);}return n;};
 const local0=(l)=>{
@@ -154,39 +196,89 @@ if(sleepy&&(fly||swim))speed*=0.4;
 let chase=false;
 if(prev&&prev.away==null&&!ghost&&wp==='out'){
 let want=null,wd=0,ox=0,hunt=false;
+const huntOn=(t + rnd(l.id,'hph')*40)%40<24&&!(plan==='bat'&&L.day>0.45);
 for(const[,o]of walkers){
 if(o===prev||o.lid===l.id||o.z==null||o.away!=null||o.rest||Math.abs(o.z - z)>0.15||Math.abs(o.t - t)>1)continue;
 const dx=o.x - prev.x,dist=Math.abs(dx);
-if(l.traits.meat>0.55&&o.meat<0.45&&dist<90&&!sleepy){want=dx>0;wd=dist;ox=o.x;hunt=true;speed*=1.7;break;}
+if(l.traits.meat>0.55&&o.meat<0.45&&dist<90&&!sleepy&&huntOn){want=dx>0;wd=dist;ox=o.x;hunt=true;speed*=1.7;break;}
 if(o.meat>0.55&&l.traits.meat<0.45&&dist<45){want=dx<0;wd=dist;speed*=1.5;break;}
+if((o.sz??0)>(l.traits.size??0.4)*1.8&&(o.sz??0)>0.5&&l.traits.meat<0.45&&dist<26&&o.lid!==l.host){want=dx<0;wd=dist;speed*=1.4;break;}
 }
 const wall=(want?(edge.r?Infinity:hi - prev.x):(edge.l?Infinity:prev.x - lo))<Math.max(m,12)||(hunt&&(want?ox>hi:ox<lo));
 if(want!=null&&want!==prev.dir&&!wall&&wd>(hunt?Math.max(m,12):4)&&t -(prev.turnT??-9)>(hunt?2:0.8)){prev.dir=want;prev.turnT=t;}
 chase=want!=null;
+if(chase&&!prev.chase&&want!==(l.traits.meat>0.55))prev.fleeAt=t;
+prev.chase=chase;
 }
 let act=prev&&prev.act&&t<prev.act.until&&!chase&&!ghost&&wp==='out'?prev.act:null;
+const frog=plan==='hopper'&&frogOf(l.dna),cands=ghost?[]:movesOf(l.dna,l.traits,{fly,swim,frog,butterfly:plan==='insect'&&butterflyOf(l.dna)});
+const front0=prev?Math.round(prev.x +(prev.dir?m*0.9:m*0.1)):0;
+const moleIdle=(tt)=>{const C=15,ph=(tt + rnd(id,'mo0')*C)%C;return ph<C - MOLE_D - MOLE_H - MOLE_U - 0.3;};
+const okMove=(k)=>(k==='mound'?moleIdle(t)&&moleIdle(t + MOVE_SEC.mound):k==='perch'||k==='flower'||k==='hang'?!!spotFor(k,list,front0,z,m,fly?(zz)=>Math.max(6,Math.round(32*scaleAt(zz))):null):k==='court'||k==='tag'?n>=2:true);
+const startMove=(k,extra={})=>{const dur=MOVE_SEC[k];prev.lastMv=k;if(cands.includes(k))prev.lastSp=k;prev.mvAt=prev.mvAt||{};prev.mvAt[k]=t;return{k,t0:t,until:t + dur,mv:cands.includes(k),...extra};};
+const qNew=quakeAt>(prev?.qk??-1e9)&&t - quakeAt<2,qAgain=qk>0.25&&prev&&prev.qk!=null&&t - prev.qkT>6 + rnd(id,`qa${Math.floor(prev.qkT)}`)*3;
+if(prev&&!ghost&&wp==='out'&&!swim&&(qNew||qAgain||(qk>0.25&&prev.qk==null&&!quiet))){prev.qk=quakeAt;prev.qkT=t;const d0=rnd(id,`qd${Math.round(t*10)}`)*0.4;act={k:'startle',t0:t + d0,until:t + d0 + MOVE_SEC.startle,run:rnd(id,`qr${Math.round(t*10)}`)>0.5};}
 if(prev&&!chase&&!ghost&&wp==='out'&&!fly&&!swim){
 if(sleepy)act=act&&act.k==='rest'?act:{k:'rest',until:t + 1e9};
 else if(act&&act.k==='rest')act=null;
+if(act&&act.k==='shelter'&&(wx.rain??0)<0.2)act=null;
 if(!act&&t>=(prev.actNext??0)){
 prev.ak=(prev.ak||0)+ 1;
-const r=rnd(id,`act${prev.ak}`),r2=rnd(id,`ad${prev.ak}`),row=rowOf(g,prev.zs??z),front=Math.round(prev.x +(prev.dir?m*0.9:m*0.1));
+const r=rnd(id,`act${prev.ak}`),r2=rnd(id,`ad${prev.ak}`),rs=rnd(id,`as${prev.ak}`),row=rowOf(g,prev.zs??z),front=Math.round(prev.x +(prev.dir?m*0.9:m*0.1));
 prev.actNext=t + 6 + r2*10;
 const cell=(x,y)=>g.mask[Math.min(g.H - 1,Math.max(0,y))*g.W + Math.min(g.W - 1,Math.max(0,x))];
 const water=[0,1,2,-1,3].some((dy)=>[0,2,4,-1].some((dx)=>cell(front +(prev.dir?dx:-dx),row + dy)===K.WATER));
 const fi=row*g.W + Math.min(g.W - 1,Math.max(0,front)),grass=g.cls&&g.cls[fi]===4&&!snowAt(front,row);
 const grazer=l.traits.meat<0.3&&(l.genome?.photo??0)<0.5;
-if(water&&r<0.6)act={k:'drink',until:t + 2.5 + r2*2};
+const waterTx=()=>{if(water)return null;for(let d=2;d<80;d++)for(const sg of[1,-1]){const x2=Math.round(prev.x + m / 2 + sg*d);if([0,1,2].some((dy)=>cell(x2,row + dy)===K.WATER)){const tx=sg>0?x2 - Math.round(m*0.9):x2 - Math.round(m*0.1);return tx>=lo&&tx<=hi?tx:null;}}return null;};
+const wtx=waterTx();
+const hot=(wx.heat??0)>0.4||(se&&se.summer>0.55&&L.day>0.7&&(model.temp??15)>22),snowy=se&&se.snow>0.3&&snowAt(front,row),spring=se&&(se.spring>0.35||(se.kid!=null&&se.kid<0.35));
+const skyEv=info.aurora>0.25||(wx.mutate??0)>0.3||(info.crisis?.kind==='asteroid'&&L.night>0.4)?0.8:L.night>0.6&&(info.moons||[]).length?0.2:0;
+const pickSpecial=()=>{const cs=cands.filter((k)=>k!==prev.lastSp&&t -(prev.mvAt?.[k]??-1e9)>60&&okMove(k));return cs.length?cs[Math.floor(rs*7.3*cs.length)%cs.length]:null;};
+const fks=forced.filter((k)=>(cands.includes(k)||!['perch','preen','coil','flick','tongue','hang','roll','roar','flower','mound','wag','stretch','tool'].includes(k))&&okMove(k)&&(k!=='bathe'||water||wtx!=null)),fk=fks.find((k)=>k!==prev.lastMv)||fks[0];
+if(fk){act=startMove(fk);prev.actNext=act.until + 0.5;}
+else if((wx.rain??0)>0.3&&rs<0.8)act=startMove('shelter');
+else if((water||wtx!=null)&&hot&&rs<0.7)act=startMove('bathe');
+else if(water&&r<0.6)act={k:'drink',until:t + 2.5 + r2*2};
 else if(grazer&&grass&&r<0.65)act={k:'eat',until:t + 3 + r2*3};
 else if(nest&&l.traits.builder>0.45&&r<0.8)act={k:'build',until:t + 25,tx:nest.x,stay:7 + r2*5};
 else if(n>=2&&r>0.8)act={k:'play',t0:t,until:t + 2.4};
+else if(skyEv&&rs<skyEv*0.7)act=startMove('gaze');
+else if(snowy&&rs<0.5)act=startMove('frolic');
+else if(t - lastSpecial<8){}
+else if(n>=2&&spring&&rs<0.16&&t -(prev.mvAt?.court??-1e9)>90){act=startMove('court');lastSpecial=t;}
+else if(n>=2&&rs<0.1&&t -(prev.mvAt?.tag??-1e9)>60){act=startMove('tag');lastSpecial=t;}
+else if(cands.length&&movers<2&&rs<0.32){const k=pickSpecial();if(k){act=startMove(k);movers++;lastSpecial=t;}}
+if(act&&act.k==='bathe'&&!water&&wtx!=null){act.tx=wtx;act.until=t + 25;}
+if(act&&act.k==='shelter'){const sh=shelterFor(list,prev.x,z,m,lo,hi);act.tx=sh?sh.x:null;act.until=t + MOVE_SEC.shelter;}
+if(act&&(act.k==='perch'||act.k==='hang'||act.k==='flower')){act.spot=spotFor(act.k,list,front,z,m);if(!act.spot)act=null;}
 }
 }
-if(prev){prev.act=act;prev.rest=act&&act.k==='rest';}
+if(prev&&!chase&&!ghost&&wp==='out'&&fly&&!info.under&&!act&&t>=(prev.actNext??0)){
+prev.ak=(prev.ak||0)+ 1;
+const rs=rnd(id,`as${prev.ak}`),x0=prev.x + m / 2;
+prev.actNext=t + 8 + rnd(id,`ad${prev.ak}`)*10;
+const fk=forced.find((k)=>cands.includes(k)&&(k==='perch'||k==='hang'||k==='flower')),dayBat=plan==='bat'&&L.day>0.45;
+const pf=cands.find((c)=>c==='perch'||c==='flower'),k=fk||(dayBat&&rs<0.85?'hang':pf&&movers<2&&rs<0.4&&t - lastSpecial>=8&&t -(prev.mvAt?.[pf]??-1e9)>45?pf:null);
+const mAt=(zz)=>Math.max(6,Math.round(32*scaleAt(zz)));
+const spot=k&&cands.includes(k)?spotFor(k,list,x0,z,m,mAt)||(k==='hang'?spotFor('perch',list,x0,z,m,mAt):null):null;
+if(spot){act=startMove(k,{spot});if(k==='hang'&&!fk)act.until=t +(dayBat?60 + rs*60:MOVE_SEC.hang);prev.actNext=act.until + 1;movers++;if(k!=='hang')lastSpecial=t;}
+}
+if(act&&act.spot&&!pidSet.has(act.spot.pid)&&act.until - t>1.6)act.until=t + 1.6;
+if(act&&act.k==='hang'&&L.day<0.3&&act.until - t>1.6)act.until=t + 1.6;
+if(prev){prev.act=act;prev.rest=act&&act.k==='rest';prev.sz=l.traits.size;}
 let target=null,hold=false,migSide=null,hx=null;
 if(act&&prev){
+const age=t -(act.t0??t);
 if(act.k==='build'){if(Math.abs(prev.x - act.tx)<=2){if(!act.at){act.at=t;act.until=t + act.stay;}hold=true;}else target=act.tx;}
-else hold=true;
+else if(act.k==='shelter'){if(act.tx!=null&&Math.abs(prev.x - act.tx)>2)target=act.tx;else hold=true;}
+else if(act.k==='bathe'&&act.tx!=null&&!act.at){if(Math.abs(prev.x - act.tx)>2)target=act.tx;else{act.at=act.t0=t;act.until=t + MOVE_SEC.bathe;hold=true;}}
+else if(act.k==='startle'){if(age<0.7)hold=true;else{if(!act.ran){act.ran=true;if(prev.dir!==act.run){prev.dir=act.run;prev.turnT=t;}}speed*=2.2;}}
+else if(act.k==='tag'){speed*=1.9;if(!act.flip&&age>MOVE_SEC.tag / 2){act.flip=true;prev.dir=!prev.dir;prev.turnT=t;}}
+else if(act.k==='roll')speed*=1.3;
+else if(act.k==='frolic')speed*=1.15;
+else if(act.k==='court'){hold=true;const c=Math.floor(age / 2.4);if(c!==act.c&&age>0.3){act.c=c;prev.dir=!prev.dir;prev.turnT=t;}}
+else if(!MOVE_WALK.has(act.k))hold=true;
 }
 if(wp==='leaving'&&life.winter==='sleep'){
 hold=false;target=hx=nest?nest.x:Math.round(lo0 +((j*0.618)%1)*(hi0 - lo0));
@@ -233,7 +325,8 @@ const kid=i>=n&&i<total,kk=kid?ks:1;
 const zt=fly?zd:Math.min(1,Math.max(0.26,zd +(i?((i%2?1:-1)*0.04*Math.ceil(i / 2)):0)+(life.social==='pair'&&i===1?0.05:0)));
 w.fz=w.fz||[];
 const zi0=fly||!i?zt:(w.fz[i]=w.fz[i]==null||!prev?zt:w.fz[i]+(zt - w.fz[i])*Math.min(1,dtz*1.5));
-const zi=fly?zi0:Math.max(0.2,zi0 - goP*(swim?0.18:0.3)),sci=scaleAt(zi),mi=Math.max(4,Math.round(32*sci*kk*planK*(1 + 0.1*(l.dna.grow||0)))),ground=rowOf(g,zi);
+const pu=i===0&&act&&act.spot&&(act.k==='perch'||act.k==='flower'||act.k==='hang')&&wp==='out'&&!ghost?Math.min(ease((t - act.t0)/(act.T??1.6)),ease((act.until - t)/(act.T??1.6))):0;
+const zi=fly?zi0 +(act&&act.spot&&act.spot.z!=null?(act.spot.z - zi0)*pu:0):Math.max(0.2,zi0 - goP*(swim?0.18:0.3)),sci=scaleAt(zi),mi=Math.max(4,Math.round(32*sci*kk*planK*(1 + 0.1*(l.dna.grow||0)))),ground=rowOf(g,zi);
 const y0=fly?Math.round(g.HZ -(0.12 +(((j + i*37)*0.29)%0.4))*g.H*0.9*sci):ground;
 let x=Math.round(w.x),dir=w.dir;
 if(i){
@@ -250,23 +343,41 @@ w.cs[i]=(c>0.9||c<0.14)&&near?'in':w.cs[i]==='in'&&c<0.14?'in':'out';
 st=w.cs[i];
 }
 if(playing>=0&&playing<1.2&&i===1)tx=w.x +(w.dir?1:-1)*mi*0.3;
+if(act&&act.k==='shelter'&&hold&&i<n)tx=w.x +(w.dir?-1:1)*i*mi*0.45;
+if(act&&act.k==='court'&&i===1)tx=w.x +(Math.floor((t - act.t0)/ 2.4)%2?1:-1)*mi*0.75;
+if(act&&act.k==='tag'&&i===1)tx=w.x +(w.dir?-1:1)*mi*0.6;
 if(w.dg[0]!=null&&hx!=null)tx=hx;
 tx=Math.max(edge.l?edge.L:lo,Math.min(edge.r?edge.R:hi,tx));
-const fx=w.fx[i]??(w.wake===t?w.x:w.ent===t?w.x +(w.dir?-1:1)*i*mi*0.85:tx),step=speed*(playing>=0&&i===1?3:2.2)*dtz*(st==='in'?0:1);
+const fx=w.fx[i]??(w.wake===t?w.x:w.ent===t?w.x +(w.dir?-1:1)*i*mi*0.85:tx),step=speed*((playing>=0||(act&&(act.k==='tag'||act.k==='court')))&&i===1?3:2.2)*dtz*(st==='in'?0:1);
 const nx=fx + Math.max(-step,Math.min(step,tx - fx));
 w.fx[i]=nx;x=Math.round(nx);
-if(Math.abs(tx - nx)>4)dir=tx>nx;else if(w.fd[i]!=null)dir=colony?w.fd[i]:w.dir;
+if(act&&act.k==='court'&&i===1)dir=w.x>nx;else if(Math.abs(tx - nx)>4)dir=tx>nx;else if(w.fd[i]!=null)dir=colony?w.fd[i]:w.dir;
 w.fd[i]=dir;
 if(hx!=null&&w.dg[0]!=null&&Math.abs(nx - hx)<=2&&w.dg[i]==null)w.dg[i]=t;
 }
 const moving=Math.abs((w.lx[i]??x)-(i?w.fx[i]:w.x))>0.01;w.lx[i]=i?w.fx[i]:w.x;
+if(!moving&&w.hm?.[i])(w.hst||=[])[i]=t;
 const grounded=isGrounded(l.dna),still=!moving&&grounded&&!fly&&!swim;
 let jy=0,fj=null;
-if(bouncy&&moving&&!fly&&!swim&&wp==='out'&&!ghost){
-const P=plan==='hopper'?0.85:0.6,ph=((t + rnd(id,`hp${i}`)*P)/ P)%1,air=ph<0.5?Math.sin((ph / 0.5)*Math.PI):0;
-jy=-Math.round(air*mi*(plan==='hopper'?0.3:0.12));
+w.hs=w.hs||[];w.hm=w.hm||[];
+const P0=plan==='hopper'?0.85:0.6;
+const cyc=(tt)=>Math.floor((tt - w.hs[i])/ P0),last=w.hst?.[i];
+if(bouncy&&moving&&!w.hm[i]&&(w.hs[i]==null||last==null||cyc(t)!==cyc(last)||(t - w.hs[i])%P0>=0.5*P0))w.hs[i]=t;
+w.hm[i]=moving;
+const finishing=bouncy&&!moving&&w.hs[i]!=null&&last!=null&&cyc(t)===cyc(last)&&(t - w.hs[i])%P0<0.5*P0;
+if(bouncy&&(moving||finishing)&&!fly&&!swim&&wp==='out'&&!ghost){
+const P=P0,ph=((t - w.hs[i])/ P)%1,air=ph<0.5?Math.sin((ph / 0.5)*Math.PI):0;
+jy=-Math.round(air*(mi / planK)*(plan==='hopper'?0.3:0.12));
 fj=plan==='hopper'?(air>0?2:ph<0.62?3:ph<0.85?0:1):air>0.15?3:1;
 }
+const age=act?t -(act.t0??t):0,hopK=(k)=>-Math.max(1,Math.round(mi*k));
+if(act&&wp==='out'&&!fly&&!swim){
+if(act.k==='frolic'&&moving)jy=Math.min(jy,-Math.round(Math.abs(Math.sin(t*5.5 + i*1.3))*mi*0.1));
+if(act.k==='startle'&&age>=0&&age<0.3)jy=Math.min(jy,hopK(0.08));
+if(act.k==='court'&&i<=1&&age>0.3&&age%2.4<0.35)jy=Math.min(jy,hopK(0.07));
+}
+if(prev&&prev.fleeAt!=null&&t - prev.fleeAt<0.3&&!fly&&!swim)jy=Math.min(jy,hopK(0.08));
+if(kid&&moving&&!fly&&!swim&&Math.abs((w.fx[i]??x)- w.x)>mi*2.2)jy=Math.min(jy,-Math.round(Math.abs(Math.sin(t*7 + i))*mi*0.08));
 let mole=0;
 if(plan==='digger'&&!fly&&!swim&&wp==='out'&&!ghost&&w.dg[i]==null){
 const C=15,ph=(t + rnd(id,`mo${i}`)*C)%C,t0=C - MOLE_D - MOLE_H - MOLE_U,q=ph - t0;
@@ -283,19 +394,47 @@ if(fv<=0.02||digF<=0)continue;
 const key=`cr:${l.dna.seed}:${l.dna.ad||0}:${f}${paddle?'s':flap?'f':''}`,base=memo(key,()=>drawCreature(lookDna(l),f,motion)),simg=sized(key,base,mi,[ROLE.EYE,ROLE.GLOW]);
 let pose=null;
 if(digF<1)pose='dig';
-else if(act&&still)pose=act.k==='rest'?'rest':act.k==='drink'&&i===0?'drink':act.k==='eat'&&l.traits.meat<0.3?'eat':act.k==='build'&&i===0&&act.at?'build':null;
-const img=pose?poseImg(memo,key,simg,pose,t,i,SIDE_BOW.includes(plan)):simg;
+else if(act&&still)pose=act.k==='rest'?'rest':act.k==='drink'&&(i===0||kid)?'drink':act.k==='eat'&&l.traits.meat<0.3?'eat':act.k==='build'&&i===0&&act.at?'build':act.k==='mound'&&i===0?'build':act.k==='bathe'&&(i===0||i%2)?'drink':null;
+let img=pose?poseImg(memo,key,simg,pose,t,i,SIDE_BOW.includes(plan)):simg;
+let perched=0,pinY=null;
+if(!pose&&act&&digF>=1&&wp==='out'&&!ghost){
+const ak=act.k,lead=i===0,side=SIDE_BOW.includes(plan),k1=mi>=18?2:1,mk=(tag,fn)=>memo(`mv:${key}:${mi}:${tag}`,fn);
+if((ak==='preen'&&lead&&still)||(ak==='tool'&&lead)){if(Math.floor(t*(ak==='tool'?1.6:2.5))%2)img=mk(`pb${side?1:0}`,()=>bowImg(simg,k1,side));}
+else if(ak==='coil'&&lead)img=mk('coil',()=>coilImg(simg));
+else if(ak==='tongue'&&lead&&age>=1.5&&age<1.8)img=mk('gulp',()=>squashImg(simg,1));
+else if((ak==='roll'||(ak==='frolic'&&plan==='fluff'))&&moving){const q=Math.floor(x / Math.max(2,mi*0.25))%4;img=mk(`roll${dir?q:(4 - q)%4}`,()=>rollImg(simg,dir?q:4 - q));}
+else if(ak==='roar'&&lead&&age>0.3&&age<2.3)img=mk('roar',()=>mouthImg(liftImg(simg,k1)));
+else if(ak==='gaze'&&still&&age>rnd(id,`gz${i}`)*0.8)img=mk('lift',()=>liftImg(simg,k1));
+else if(ak==='wag'&&still&&(lead||i%2)){const d=Math.floor(t*7 + i)%2?1:-1;img=mk(`wag${d}`,()=>wagImg(simg,d));}
+else if(ak==='stretch'&&lead&&still)img=age<1.2?mk('stf',()=>bowImg(simg,2,true)):mk('stb',()=>bowBackImg(simg,2));
+else if(ak==='shelter'&&hold&&still)img=mk('hud',()=>squashImg(simg,1));
+if(lead&&act.spot&&(ak==='perch'||ak==='flower'||ak==='hang')){
+const sp2=act.spot,R=inkCols(simg),n2=R.n,fl=!dir,cc=fl?n2 - 1 -(R.l + R.r)/ 2:(R.l + R.r)/ 2;
+const hangs=ak==='hang'&&sp2.side!==0,tx2=hangs?sp2.x -(sp2.side>0?(fl?n2 - 1 - R.r:R.l):(fl?n2 - 1 - R.l:R.r)):sp2.x - cc,ty2=hangs?sp2.y + 1 -(n2 - 1 - R.b):sp2.y - 1 - R.b;
+if(act.T==null)act.T=Math.max(1.4,Math.hypot(tx2 - x,ty2 -(y0 - mi + 1))/ 30);
+perched=pu;
+act.px=tx2;act.py=ty2;
+if(perched>0.9){
+const fk=ak==='flower'?Math.floor(t*1.2)%FRAMES:0,rk=`cr:${l.dna.seed}:${l.dna.ad||0}:${fk}${ak==='flower'&&flap?'f':''}`;
+const rimg=flap||paddle?sized(rk,memo(rk,()=>drawCreature(lookDna(l),fk,ak==='flower'&&flap?motion:null)),mi,[ROLE.EYE,ROLE.GLOW]):simg;
+if(hangs)img=memo(`mv:${rk}:${mi}:hang`,()=>flipVImg(rimg));
+else img=ak==='perch'&&Math.floor(t*1.6)%3===0?memo(`mv:${rk}:${mi}:pb${side?1:0}`,()=>bowImg(rimg,k1,side)):rimg;
+}
+if(perched>0.5)pinY=sp2.y0 + 0.05;
+}
+}
 const sw=swim?swimPhase(rnd,id,i,t,deep,leap):null,swk=cl(1 - Math.abs(w.sink - m*(fishy?0.5:0.38))/(m*0.5))*(1 - goP);
 if(sw){sw.d*=swk;sw.jump*=swk;}
 const wob=swim?Math.sin(t*1.7 + j + i*1.3)*0.8:0;
 const bob=fly?Math.round(Math.sin(t*1.3 + j + i)*3*sci):0,sink=Math.round(w.sink +(swim?goP*mi*0.6:0)+ wob +(sw?sw.d*mi*0.72 - sw.jump*mi*0.6:0));
 const drop=w.drop!=null?Math.round(-(1 - cl((t - w.drop)/ 4))*g.H*0.22):0;
 const lift=fly&&goP>0?Math.round(-goP*g.H*0.3):0,hp=hop&&i<=1?-Math.max(1,Math.round(2*sci)):0;
-const top=y0 - mi + 1 + bob + sink + drop + lift + hp + jy + Math.round(mole*mi);
+let top=y0 - mi + 1 + bob + sink + drop + lift + hp + jy + Math.round(mole*mi);
+if(perched>0){x=Math.round(x +(act.px - x)*perched);top=Math.round(top +(act.py - top)*perched);}
 const sx=cam.x(x,zi);
 if(mole>0){holeAt(b,sx + mi / 2,ground,mi,L);if(mole<1)dustAt(b,sx + mi / 2,ground,t,L,soil);}
 if(mole>=1)continue;
-const it={wid:`${id}:${i}`,lid:l.id,y:ground,kind:'cr',img,gx:x,top,z:zi,flip:!dir,fly,swim,wy:swim?y0 - 1:Infinity,fade:Math.min(fade,fv,digF),cut:mole>0?ground:Infinity};
+const it={wid:`${id}:${i}`,lid:l.id,y:pinY??ground,kind:'cr',img,gx:x,top,z:zi,flip:!dir,fly:fly||perched>0.05,swim,wy:swim?y0 - 1:Infinity,fade:Math.min(fade,fv,digF),cut:mole>0?ground:Infinity};
 if(mi>w.ms)w.ms=mi;
 list.push(it);w.last.push(it);
 if(sw&&fade>0.3){
@@ -306,12 +445,34 @@ if(sw.splash!=null)splashAt(b,mx,y0,mi,sw.splash,L,wc);
 if(sw.d>0.6)bubblesAt(b,mx,top + mi*0.55,y0,t + i,L,wc,2);
 }
 if(paddle&&fly&&fade>0.3&&(t + j*0.37 + i)%5<1.6)bubblesAt(b,sx +(dir?mi*0.75:mi*0.25),top + mi*0.5,top - mi*0.6,t + i,L,model.water.col,3);
+if(act&&fade>0.3&&wp==='out'&&!ghost&&digF>=1){
+const ak=act.k,R=inkCols(img),n2=R.n,d=dir?1:-1,fc=dir?R.r:n2 - 1 - R.r;
+const frontX=sx + fc + d,mouthY=top +(R.top[R.r]>=0?R.top[R.r]+ Math.max(1,Math.round(mi*0.06)):Math.round(R.t +(R.b - R.t)*0.3));
+if(i===0&&ak==='tongue'){
+const bx=frontX + d*Math.max(3,Math.round(mi*0.45)),by=mouthY + Math.round(Math.sin(t*5));
+if(age<1.2)bugAt(b,bx,by,t,L);
+else if(age<1.35)tongueAt(b,frontX,mouthY,Math.round(Math.abs(bx - frontX)*(age - 1.2)/ 0.15)+ 1,d,L);
+else if(age<1.5){const len=Math.round(Math.abs(bx - frontX)*(1.5 - age)/ 0.15)+ 1;tongueAt(b,frontX,mouthY,len,d,L);bugAt(b,frontX + d*len,mouthY,t,L);}
+}
+if(i===0&&(ak==='coil'||ak==='flick')&&(t*(ak==='coil'?0.9:1.4))%1<0.3)tongueAt(b,frontX,mouthY,Math.max(2,Math.round(mi*0.1)),d,L,true);
+if(i===0&&ak==='roar'&&age>0.5&&age<2.3)roarAt(b,frontX + d*2,mouthY,d,age,mi,L);
+if(i===0&&ak==='tool'&&still)toolAt(b,frontX,ground,d,age,mi,L,model.terrain?.stone||[128,128,136],soil);
+if(i===0&&ak==='mound'){
+const mw=Math.max(2,Math.round(mi*0.22)),mh=Math.max(2,Math.round(mi*0.18)),mx=frontX + d*mw;
+if(age>0.6&&age<3.2)dustAt(b,mx,ground,t,L,soil);
+if(age>1&&age<2.6)moundAt(b,mx,ground,mw,Math.max(1,Math.round(mh*(age - 1)/ 1.6)),L,soil);
+if(age>=2.6&&!act.made){act.made=true;mounds.push({gx:x +(mx - sx),z:zi,y:ground,w:mw,h:mh,t});if(mounds.length>12)mounds.shift();}
+}
+if(ak==='bathe'&&(i===0||i%2)&&still)puffAt(b,frontX,ground,(t*1.7 + i*0.3)%1,mi,L,model.water.col.map((c)=>c*0.35 + 255*0.65),5);
+if(ak==='frolic'&&moving&&se&&se.snow>0.05&&Math.floor(t*4 + i)%3===0)puffAt(b,sx + mi / 2,ground,(t*2 + i*0.4)%1,mi,L,[240,244,252],3);
+if(ak==='court'&&i===0&&age>0.4)petalAt(b,sx + mi / 2,top + R.t - 1,age,L,[255,196,214]);
+}
 if(pose==='eat')grassAt(b,sx +(dir?mi*0.85:mi*0.15),ground,mi,t,L,grassC);
 if(pose==='build'||pose==='dig')dustAt(b,sx + mi / 2,ground,t,L,soil);
 if(arrive!=null&&i===0)sparkleAt(b,info,sx + mi / 2,top + mi*0.6,mi,t - arrive,causeColor(v,'speciation',l.id));
 w.pts=w.pts||[];
-if(moving&&se&&se.snow>0.05&&!fly&&!swim&&snowAt(x +(mi>>1),ground)&&t -(w.pts[i]??-9)>0.45){w.pts[i]=t;prints.push({gx:x +(mi>>1)+(Math.floor(t*2.5)%2),sx:Math.round(sx + mi / 2)+(Math.floor(t*2.5)%2),y:ground,t});}
-const rdNow=i===0&&!ghost&&!bouncy?riders.find((o)=>o.host===l.id):null;
+if(moving&&!perched&&se&&se.snow>0.05&&!fly&&!swim&&snowAt(x +(mi>>1),ground)&&t -(w.pts[i]??-9)>0.45){w.pts[i]=t;prints.push({gx:x +(mi>>1)+(Math.floor(t*2.5)%2),sx:Math.round(sx + mi / 2)+(Math.floor(t*2.5)%2),y:ground,t});}
+const rdNow=i===0&&!ghost&&!bouncy&&!(act&&['hang','roll','perch','flower','coil','frolic'].includes(act.k))?riders.find((o)=>o.host===l.id):null;
 if(i===0){if(rdNow)w.rd=rdNow;const want2=rdNow?1:0,rv0=w.rv??(prev?0:want2);w.rv=rv0 + Math.max(-dtz*2,Math.min(dtz*2,want2 - rv0));}
 const rd=i===0&&w.rv>0.02&&w.rd;
 if(rd){
