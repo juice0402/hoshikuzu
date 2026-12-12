@@ -22,8 +22,11 @@ INFO = '寒陸暑浅海水深底空飛結晶森巨谷浮岩島光湖栄養作枯
 # コロニーのAI（src/view/assistant.js の TALK_KANJI と同じ・12/9 夜）
 TALK = '時季節新育繁探求子'
 
+# 音量（src/view/volume.js の ことば・12/12）
+SOUND = '音楽効果'
+
 def main(pkg, out, extra=''):
-    need = {ord(c) for c in KANA + KANJI + SHARE + INFO + TALK + extra}
+    need = {ord(c) for c in KANA + KANJI + SHARE + INFO + TALK + SOUND + extra}
     css = open(os.path.join(pkg, 'index.css'), encoding='utf-8').read()
     parts = []
     for block in re.findall(r'@font-face\s*{(.*?)}', css, re.S):

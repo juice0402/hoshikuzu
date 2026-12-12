@@ -133,6 +133,23 @@ ICONS.send = [
   '.....w.......', '.s..w........', '...w.........', '..w.....s....', '.w...........', 'w.......s....',
 ];
 ICONS.spark = ICONS.gather;
+// 12/12 音：スピーカー（上の壁の左）・音を消した時・音楽（音符）・効果音（鈴）
+ICONS.sound = [
+  '.....w.......', '....ww...s...', '...www....s..', 'wwwwww..s..s.', 'wbbbww...s.s.',
+  'wbbbww...s.s.', 'wwwwww..s..s.', '...www....s..', '....ww...s...', '.....w.......',
+];
+ICONS.mute = [
+  '.....w.......', '....ww.......', '...www.......', 'wwwwww.g...g.', 'wbbbww..g.g..',
+  'wbbbww...g...', 'wwwwww..g.g..', '...www.g...g.', '....ww.......', '.....w.......',
+];
+ICONS.note = [
+  '....wwwwwwww', '....wwwwwwww', '....w......w', '....w......w', '....w......w',
+  '....w......w', '.bbbw...bbbw', 'bbbbw..bbbbw', 'bbbbb..bbbbb', '.bbb....bbb.',
+];
+ICONS.bell = [
+  '.....y.....', '....yyy....', '...yywyy...', '..yywyyyy..', '..ywyyyyy..',
+  '..yyyyyyy..', '.yyyyyyyyy.', 'ooooooooooo', '.....o.....',
+];
 
 // canvas（16×16）に描く。dim のときは色をうすく
 export function drawIcon(cv, key, dim = false) {
