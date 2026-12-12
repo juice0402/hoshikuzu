@@ -20,9 +20,10 @@ export function roomLight(info, inSpace) {
   const L = info.L, s = info.L.sea ? { x: null, mx: null } : info.sun, over = L.over || 0; // 海の底（12/9 夜）：床に日だまりも月あかりもない・部屋は青み
   const b = L.day * (1 - over * 0.5); // 外の明るさ（くもりは半分）
   const lamp = 1 - ss(0.3, 0.85, b);
-  const sky = mix(L.zen, L.hor, 0.65);
-  const liteC = mix(sky, [255, 246, 228], 0.6);
-  const spillC = mix(L.hor, [255, 236, 200], 0.35);
+  const sky = mix(L.zen, L.hor, 0.65), twi = L.twi || 0;
+  // 12/12：部屋の色は 外の空の色を もう少し（緑の空の昼は 緑がかった部屋・金色の朝は 金色の部屋）。夕方は 地平の色（夕焼け）を足す
+  const liteC = mix(mix(sky, [255, 246, 228], 0.45), L.hor, Math.min(0.5, twi * 0.6));
+  const spillC = mix(L.hor, [255, 236, 200], 0.35 - 0.15 * twi);
   let sun = null, moon = null;
   if (s.x != null && s.elev > 0) {
     const a = ss(0, 0.25, s.elev) * (1 - over * 0.85) * L.day;
@@ -33,7 +34,7 @@ export function roomLight(info, inSpace) {
     const e = Math.sin(Math.PI * s.mx), a = L.night * ss(0, 0.3, e) * (1 - over * 0.9) * 0.5;
     if (a > 0.02) moon = { x: 0.5 - (s.mx - 0.5) * 0.7, len: 0.5 + 0.5 * (1 - e), a, c: [176, 196, 255] };
   }
-  return finish({ lamp, dark: 0.2 * (1 - b), lite: 0.2 * b, liteC, spill: 0.6 * b + 0.3 * L.twi, spillC, sun, moon });
+  return finish({ lamp, dark: 0.2 * (1 - b) * (1 - 0.3 * twi), lite: 0.26 * b + 0.12 * twi * (1 - over), liteC, spill: 0.6 * b + 0.3 * twi, spillC, sun, moon });
 }
 function finish(r) {
   // tint：ドット絵の色の重ね方が変わった時だけ、まえの層を塗りなおす。key：なめらかな光を描きなおす目安

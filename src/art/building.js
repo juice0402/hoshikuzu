@@ -116,7 +116,7 @@ function layout(dna, cu) {
   if (!cu.hands && fn === 'tower') w += 2; // 広い入口のぶん柱を太く
   if (fn === 'tower' && cu.material === 'crystal') roofH += 7; // 結晶の見張りの塔は、上を高くとがらせる（低いと丸く見える）
   const y1 = { ground: GROUND_Y, underground: GROUND_Y, underwater: 48, floating: 46 }[dna.foundation] ?? GROUND_Y;
-  let devR = 8 + dna.scaleTier, look = 10;
+  let devR = 6 + dna.scaleTier, look = 10; // 12/12：発電の装置は 本体と つり合う大きさに（前は 8〜10 で本体の2倍あった）
   const need = fn === 'workshop' ? h + roofH + 9 : fn === 'power' ? h + 4 + 2 * devR : fn === 'tower' ? h + look + roofH + 2 : h + roofH + 2;
   const k = Math.min(1, (y1 - 2) / need);
   if (k < 1) { h = Math.max(8, Math.floor(h * k)); roofH = Math.max(fn === 'power' ? 0 : 4, Math.floor(roofH * k)); devR = Math.max(5, Math.floor(devR * k)); look = Math.max(7, Math.floor(look * k)); }
