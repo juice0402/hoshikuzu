@@ -11,6 +11,7 @@
 //                                                    ほろびた種＝最後の1体がはしから出ていく（骨の跡はそのあと・things.js）
 //   瞬間移動・ぱっと出る／消えるはしない（tools/motion.mjs で確かめる）
 import { drawCreature, FRAMES, isGrounded } from '../../art/creature.js';
+import { frogOf } from '../../art/creature-plans2.js';
 import { ROLE } from '../../art/palette.js';
 import { hashString } from '../../core/rng.js';
 import { K } from './terrain.js';
@@ -38,6 +39,7 @@ export const kidScale = (k) => 0.6 + 0.4 * cl(k ?? 1);
 const known = new Set(), arrivals = new Map(), drawn = new Map(), ghosts = new Map(), holes = new Map(), prints = [];
 const GHOSTS = 3; // ほろびた種の最後の1体は、一度に3体まで
 export const ghostActive = (lid) => ghosts.has(lid);
+export const ghostOf = (lid) => ghosts.get(lid)?.l || null; // 12/12：ほろびた種の最後の1体も さわれる（ホログラムの中身は いなくなる前の系統）
 export const debugLife = { arrivals, ghosts, holes, prints };
 
 // 行き先へ向かう（向きを変えるのは0.8秒に1回まで・近い時は変えない）。気まぐれのふりむきは しない
@@ -156,6 +158,7 @@ export function drawCritters(b, list, g, cam, model, v, L, t, info, h, quiet) {
     const paddle = swim || (fly && info.under && l.traits.aquatic > 0.45 && l.traits.buoyancy <= 0.5 && l.dna.bodyPlan !== 'floater');
     const deep = swim && l.traits.aquatic > 0.7, leap = swim && l.traits.aquatic > 0.65 && (l.traits.legs ?? 0) < 0.2;
     const plan = l.dna.bodyPlan, bouncy = plan === 'hopper' || plan === 'fluff'; // ルール版14：はねる子・けだま
+    const planK = plan === 'hopper' ? (frogOf(l.dna) ? 1.3 : 1.15) : 1; // 12/12：はねる子は かがんだ絵で ほかより小さく見えた（カエルは とくに）
     const flap = !paddle && fly && FLAPPERS.includes(plan), fishy = plan === 'fish'; // ルール版13：空の鳥は はばたくこま（ルール版14：コウモリ・虫も）・魚は水に深く（背びれと背中が見える）
     const motion = paddle ? 'swim' : flap ? 'flap' : null;
     // 巣と塚（この系統の）：colony はそのまわり・巣づくりはそこへ。巣の行のすぐ手前を歩く
@@ -278,7 +281,7 @@ export function drawCritters(b, list, g, cam, model, v, L, t, info, h, quiet) {
       const zt = fly ? zd : Math.min(1, Math.max(0.26, zd + (i ? ((i % 2 ? 1 : -1) * 0.04 * Math.ceil(i / 2)) : 0) + (life.social === 'pair' && i === 1 ? 0.05 : 0)));
       w.fz = w.fz || []; // 12/10：ついていく子の奥行きも ゆっくり（つがい⇔群れが変わった時に、1こまで7行とんでいた）
       const zi0 = fly || !i ? zt : (w.fz[i] = w.fz[i] == null || !prev ? zt : w.fz[i] + (zt - w.fz[i]) * Math.min(1, dtz * 1.5));
-      const zi = fly ? zi0 : Math.max(0.2, zi0 - goP * (swim ? 0.18 : 0.3)), sci = scaleAt(zi), mi = Math.max(4, Math.round(32 * sci * kk * (1 + 0.1 * (l.dna.grow || 0)))), ground = rowOf(g, zi);
+      const zi = fly ? zi0 : Math.max(0.2, zi0 - goP * (swim ? 0.18 : 0.3)), sci = scaleAt(zi), mi = Math.max(4, Math.round(32 * sci * kk * planK * (1 + 0.1 * (l.dna.grow || 0)))), ground = rowOf(g, zi);
       const y0 = fly ? Math.round(g.HZ - (0.12 + (((j + i * 37) * 0.29) % 0.4)) * g.H * 0.9 * sci) : ground; // 遠い空の物は地平に近く見える
       let x = Math.round(w.x), dir = w.dir;
       if (i) {

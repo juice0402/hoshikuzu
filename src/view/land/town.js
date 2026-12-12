@@ -65,7 +65,7 @@ export function buildingSlots(g, model, v, h) {
         const ruin = c.state === 'ruin' ? Math.min(1, 0.5 + c.ruin * 0.5) : 0, base = { cid: c.id, i, energy: c.energy, ruin };
         // 深い海の町：海面の塔・浮きと、海の中のドーム（文明の色）
         if (look.deep && g.water.length > 40) {
-          const d = deepSpot(g, z, (k * 0.618) % 1, h);
+          const d = deepSpot(g, c === off ? 0.3 + 0.05 * i : z, (k * 0.618) % 1, h); // 12/12：沖の町は 沖（地平に近い・小さく）に。手前の水に大きく浮かない
           if (d) {
             const kind = i === 0 ? 'spire' : DEEP_KINDS[hashString(`${c.cultureSeed}:${i}`) % DEEP_KINDS.length], key = `dp:${c.cultureSeed}:${i}:${kind}:${look.sig}`;
             out.push({ ...base, ...d, key, bd: memo(key, () => ({ d: { foundation: 'underwater' }, img: drawDeep(cul, look, kind, `w${i}`) })), float: false, deep: true, nomad: false });

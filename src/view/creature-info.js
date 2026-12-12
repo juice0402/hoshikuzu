@@ -13,11 +13,14 @@ const mainRegion = (pops) => Object.entries(pops || {}).sort((a, b) => b[1] - a[
 
 // ルール版11（12/10）：さいきん すむ所に合わせて変わった所（AI のことば ADAPT_SAY と同じ所を言う）
 export const ADAPT_INFO = { big: 'ちかごろ からだが 大きく なった', slim: 'ちかごろ からだが ほっそり した', frill: 'ちかごろ くびに えりが できた', pale: 'ちかごろ 色が しろっぽく なった', bright: 'ちかごろ 色が あざやかに なった', camo: 'ちかごろ 色が まわりに まぎれてきた', shell: 'ちかごろ 殻が できた', spikes: 'ちかごろ とげが ふえた', horns: 'ちかごろ 角が のびた', eyes: 'ちかごろ 目が 大きく なった', fins: 'ちかごろ ヒレが のびた', legs: 'ちかごろ あしが ながく なった' , neck: 'ちかごろ くびが ながく なった', beak: 'ちかごろ くちばしが できた' , plates: 'ちかごろ せなかに いたが ならんだ', lamp: 'ちかごろ からだが ひかるように なった' };
-export function creatureInfo(l, v) {
+// opt.last（12/12）：ほろびた種の最後の1体（窓から出ていく子）。はじめの行で そう伝える
+export const LAST_INFO = 'なかまの さいごの いっぴき';
+export function creatureInfo(l, v, opt = {}) {
   const g = l.genome || {}, t = l.traits || {}, d = l.dna || {}, others = (v.lineages || []).filter((o) => o.id !== l.id);
   const nameOf = (id) => others.find((o) => o.id === id)?.name || null;
   const lines = [];
   const add = (s) => { if (s && !lines.includes(s)) lines.push(s); };
+  if (opt.last) add(LAST_INFO);
   // すむ所（空・ただよう・地域）
   const home = mainRegion(l.pops);
   if (t.buoyancy >= 0.55 && d.bodyPlan !== 'floater') add('空を飛んでくらす');
