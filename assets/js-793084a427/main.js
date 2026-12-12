@@ -202,7 +202,7 @@ const{x0,y0,w,h}=L.win,lv=Math.round(fog*10),band=Math.round(h*0.45);
 p.globalAlpha=fog*0.45;p.fillStyle='#8e9aa8';p.fillRect(x0,y0,w,h);p.globalAlpha=1;
 if(lv>0){p.fillStyle=fogPattern(p,lv);p.fillRect(x0,y0,w,h - band);p.fillStyle=fogPattern(p,Math.min(14,lv + 2));p.fillRect(x0,y0 + h - band,w,band);}
 if(fog>0.3){
-const r=makeRng('fog',w,h).next,n=Math.round(w*h / 260);
+const rg=makeRng('fog',w,h),r=()=>rg.next(),n=Math.round(w*h / 260);
 p.globalAlpha=Math.min(1,(fog - 0.3)*1.6);
 for(let i=0;i<n;i++){
 const x=x0 + 1 + Math.floor(r()*(w - 3)),y=y0 + 1 + Math.floor(r()*(h - 3)),big=r()<0.3;

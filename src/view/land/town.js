@@ -39,8 +39,21 @@ const TENT_TICKS = 400;
 const youngCiv = (c, tick) => c.state === 'alive' && tick - (c.born ?? -1e9) < TENT_TICKS && !(c.techLevel > 0) && !(c.techs || []).length;
 // 深い海の町の絵から、海の中の所だけ（海面より上を消す・下にそろったまま）
 const seabed = (img) => ({ ...img, pixels: img.pixels.map((row, y) => (y < DEEP_WL - 1 ? row.map(() => 0) : row)) });
+// 12/12 軽く：町の見た目 civLook を 毎こま 全部の町で作りなおしていた（大きい町の星で 1こま 約0.18ms）→ 見た目に効く値が同じ間は とっておく（絵は同じ）。
+//   効く値：発明（中身は書きかえられず、足す・けずるだけ＝数と はじめ・おわりの id）・段・材料・エネルギー・すみか・場所・気候・しずか・菌の育ちの段（年月）
+const lookMemo = new Map();
+const growStage = (c, tick) => { const age = Math.max(0, tick - (c.born ?? tick)); return age > 9000 ? 3 : age > 4500 ? 2 : age > 1800 ? 1 : 0; }; // building-civ.js の grown と同じ
+export function civLookOf(c, tick, gk = '') {
+  const T = c.techs || [], k = `${c.state}|${T.length}|${T[0]?.id}|${T[T.length - 1]?.id}|${c.techLevel}|${c.material}|${c.energy}|${c.habitat}|${c.home}|${c.clim}|${c.dormant != null}|${growStage(c, tick)}`;
+  const id = `${gk}:${c.id}`, m = lookMemo.get(id);
+  if (m && m.k === k) return m.look;
+  const look = civLook(c, tick);
+  if (lookMemo.size > 300) lookMemo.clear();
+  lookMemo.set(id, { k, look });
+  return look;
+}
 export function buildingSlots(g, model, v, h) {
-  const civs = v.civs, looks = new Map(civs.map((c) => [c.id, civLook(c, v.tick)]));
+  const civs = v.civs, looks = new Map(civs.map((c) => [c.id, civLookOf(c, v.tick, g.key)]));
   const sig = civs.map((c) => `${c.id}${youngCiv(c, v.tick) ? 'y' : ''}${c.state}${c.buildings}${c.floatTech ? 'f' : ''}${c.material}${Math.round(c.ruin * 5)}${c.habitat}${c.techLevel}${c.energy}${c.blend ? 'b' : ''}${looks.get(c.id).sig}`).join(',');
   return h.memo(`bd:${g.key}:${sig}`, () => {
     // 場所は「町と何軒目か」だけで決める（12/8：どこかの町が大きくなると、ほかの町の家がぜんぶとんでいた）

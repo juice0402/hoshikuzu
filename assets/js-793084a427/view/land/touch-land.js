@@ -53,21 +53,27 @@ function spot(h,i,s,lo=0.08){
 const y=Math.round(h.HZ + 3 +(lo +(1 - lo)*hash(i,s + 1))*(h.H - h.HZ - 4)),x=Math.round(hash(i,s)*(h.W - 2))+ 1;
 return{x,y,z:cl((y - h.HZ)/(h.H - h.HZ))};
 }
-function sprout(h,x,y,z,g,a,leaf=false){
+const luma=(c)=>c[0]*0.299 + c[1]*0.587 + c[2]*0.114;
+function sprout(h,x,y,z,g,a,leaf=false,dew=null){
 if(g<=0)return;
-const base=h.get(x,y),gr=h.grass,c=[0,1,2].map((q)=>Math.min(255,base[q]*0.3 + gr[q]*0.8 + 8));
+const base=h.get(x,y),gr=h.grass,lb=luma(base);
+let c=[0,1,2].map((q)=>Math.min(255,base[q]*0.3 + gr[q]*0.8 + 8));
+if(lb>190)c=base.map((q)=>q*0.62);
+else{const dl=luma(c)- lb;if(dl<44)c=c.map((q)=>Math.min(255,q + 44 - dl));}
 const hm=Math.max(1,Math.round((1 + 4*z)*g));
 debugLand.sprouts++;
 for(let k=1;k<=hm;k++)h.put(x,y - k,k===hm?c.map((q)=>Math.min(255,q*1.12)):c,a);
 if(leaf&&hm>=2){h.put(x - 1,y - hm + 1,c,a*0.8);if(z>0.5)h.put(x + 1,y - hm,c,a*0.7);}
+if(dew&&hm>=2)h.put(x,y - hm - 1,dew,a*0.75);
 }
 function rainLand(h,e,str,age){
 const{W,H,HZ,L,t,put,get,kind,snow,light,lit,info}=h,C=ACT_COL.rain;
 const n=Math.round((h.lite?7:14)*(0.5 + 0.5*str)),m=Math.round((h.lite?12:30)*(0.5 + 0.5*str));
+const dew=lit(C.map((q)=>q*0.5 + 255*0.5));
 for(let i=0;i<m;i++){
 const p=spot(h,i,40,0.15);
 if(kind(p.x,p.y)!==K.GROUND||snow(p.x,p.y))continue;
-sprout(h,p.x,p.y,p.z,smooth((e.up - 0.25 - hash(i,43)*0.35)/ 0.4),0.9*e.out*str,hash(i,44)>0.5);
+sprout(h,p.x,p.y,p.z,smooth((e.up - 0.25 - hash(i,43)*0.35)/ 0.4),0.9*e.out*str,hash(i,44)>0.5,hash(i,45)>0.55?dew:null);
 }
 if(h.under){
 const c=lit([200,226,255]);

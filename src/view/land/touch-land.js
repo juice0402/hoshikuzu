@@ -69,13 +69,20 @@ function spot(h, i, s, lo = 0.08) {
   return { x, y, z: cl((y - h.HZ) / (h.H - h.HZ)) };
 }
 // 草がのびる（雨・広げる）：足もとの色を明るく、少し緑へ（草のゆれ wind.js と同じ考え）
-function sprout(h, x, y, z, g, a, leaf = false) {
+//   12/12：草と地面が同じような色の星（紫の草など）では 見えにくかった → 足もとより はっきり明るく（明るい地面では こく）。
+//   dew＝雨の草：先に ときどき しずくの光（雨のボタンの色）
+const luma = (c) => c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114;
+function sprout(h, x, y, z, g, a, leaf = false, dew = null) {
   if (g <= 0) return;
-  const base = h.get(x, y), gr = h.grass, c = [0, 1, 2].map((q) => Math.min(255, base[q] * 0.3 + gr[q] * 0.8 + 8)); // 星の草の色（明るめ）に足もとの色を少し
+  const base = h.get(x, y), gr = h.grass, lb = luma(base);
+  let c = [0, 1, 2].map((q) => Math.min(255, base[q] * 0.3 + gr[q] * 0.8 + 8)); // 星の草の色（明るめ）に足もとの色を少し
+  if (lb > 190) c = base.map((q) => q * 0.62); // 明るい地面：こい草
+  else { const dl = luma(c) - lb; if (dl < 44) c = c.map((q) => Math.min(255, q + 44 - dl)); } // 足もとより はっきり明るく
   const hm = Math.max(1, Math.round((1 + 4 * z) * g));
   debugLand.sprouts++;
   for (let k = 1; k <= hm; k++) h.put(x, y - k, k === hm ? c.map((q) => Math.min(255, q * 1.12)) : c, a);
   if (leaf && hm >= 2) { h.put(x - 1, y - hm + 1, c, a * 0.8); if (z > 0.5) h.put(x + 1, y - hm, c, a * 0.7); }
+  if (dew && hm >= 2) h.put(x, y - hm - 1, dew, a * 0.75);
 }
 
 // ---- 雨：水たまり（空がうつる）と波紋・草が少しのびる。海の底：上から粒がふり、底の草がのびる ----
@@ -83,10 +90,11 @@ function rainLand(h, e, str, age) {
   const { W, H, HZ, L, t, put, get, kind, snow, light, lit, info } = h, C = ACT_COL.rain;
   const n = Math.round((h.lite ? 7 : 14) * (0.5 + 0.5 * str)), m = Math.round((h.lite ? 12 : 30) * (0.5 + 0.5 * str));
   // 草（水たまりより先に・足もとの色を読む）
+  const dew = lit(C.map((q) => q * 0.5 + 255 * 0.5));
   for (let i = 0; i < m; i++) {
     const p = spot(h, i, 40, 0.15);
     if (kind(p.x, p.y) !== K.GROUND || snow(p.x, p.y)) continue;
-    sprout(h, p.x, p.y, p.z, smooth((e.up - 0.25 - hash(i, 43) * 0.35) / 0.4), 0.9 * e.out * str, hash(i, 44) > 0.5);
+    sprout(h, p.x, p.y, p.z, smooth((e.up - 0.25 - hash(i, 43) * 0.35) / 0.4), 0.9 * e.out * str, hash(i, 44) > 0.5, hash(i, 45) > 0.55 ? dew : null);
   }
   if (h.under) { // 海の底：上から 光る粒が ゆっくりふる（雨の色）
     const c = lit([200, 226, 255]);

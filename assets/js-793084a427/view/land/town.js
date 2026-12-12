@@ -27,8 +27,19 @@ return null;
 const TENT_TICKS=400;
 const youngCiv=(c,tick)=>c.state==='alive'&&tick -(c.born??-1e9)<TENT_TICKS&&!(c.techLevel>0)&&!(c.techs||[]).length;
 const seabed=(img)=>({...img,pixels:img.pixels.map((row,y)=>(y<DEEP_WL - 1?row.map(()=>0):row))});
+const lookMemo=new Map();
+const growStage=(c,tick)=>{const age=Math.max(0,tick -(c.born??tick));return age>9000?3:age>4500?2:age>1800?1:0;};
+export function civLookOf(c,tick,gk=''){
+const T=c.techs||[],k=`${c.state}|${T.length}|${T[0]?.id}|${T[T.length - 1]?.id}|${c.techLevel}|${c.material}|${c.energy}|${c.habitat}|${c.home}|${c.clim}|${c.dormant!=null}|${growStage(c,tick)}`;
+const id=`${gk}:${c.id}`,m=lookMemo.get(id);
+if(m&&m.k===k)return m.look;
+const look=civLook(c,tick);
+if(lookMemo.size>300)lookMemo.clear();
+lookMemo.set(id,{k,look});
+return look;
+}
 export function buildingSlots(g,model,v,h){
-const civs=v.civs,looks=new Map(civs.map((c)=>[c.id,civLook(c,v.tick)]));
+const civs=v.civs,looks=new Map(civs.map((c)=>[c.id,civLookOf(c,v.tick,g.key)]));
 const sig=civs.map((c)=>`${c.id}${youngCiv(c,v.tick)?'y':''}${c.state}${c.buildings}${c.floatTech?'f':''}${c.material}${Math.round(c.ruin*5)}${c.habitat}${c.techLevel}${c.energy}${c.blend?'b':''}${looks.get(c.id).sig}`).join(',');
 return h.memo(`bd:${g.key}:${sig}`,()=>{
 const out=[],memo=h.memo;
