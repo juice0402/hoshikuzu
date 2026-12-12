@@ -477,6 +477,7 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
     }
     if (glowRoles.length && info.lights.length < 50) collectGlow(s, x, glowRoles, L, info);
   }
+  if (info.after) { for (const f of info.after) f(); info.after = null; } // 12/12：生き物の動きの粒（石・舌・声・しぶき）は 絵のあとに（critters.js）
   markFocus(b, t);
   if (debugThings.onFrame) debugThings.onFrame(list, t);
 }
