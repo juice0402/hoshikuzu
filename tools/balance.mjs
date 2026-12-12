@@ -1,10 +1,10 @@
 // ゲームバランスの確かめ（開発者向け・画面には出さない・12/10 ルール版14 のデバッグ）
 // 遊ぶ人と同じ流れ（星屑 → 材料2つ → 生まれかけでスパイス → できあがり）で、いくつもの星を通常の速さ（1 tick ずつ）で進め、
 // テンポ（できあがり・命・陸・かしこい命・町・危機）・体型のかたより（星ぜんたいと窓）・季節の差・セーブの大きさを数える。
-// 使い方：node tools/balance.mjs [--seeds 100] [--from 0] [--ticks 9000] [--player none|mix|nurture|spread|warm|cool|rain|wisdom|prosper|explore] [--every 120] [--tag bal] [--json out.json]
+// 使い方：node tools/balance.mjs [--seeds 100] [--from 0] [--ticks 9000] [--player none|mix|nurture|mutate|spread|warm|cool|rain|wisdom|prosper|explore] [--every 120] [--tag bal] [--json out.json]
 //   --player：遊ぶ人のまね。none＝何もしない・mix＝その時に押せるボタンを seed の乱数で1つ・ほか＝そのボタンだけ（押せる時に）
 //   星（seed・材料・スパイス）は --player によらず同じ＝ボタンの効きを同じ星どうしでくらべられる
-import { createUniverse, act, step, canAct, view, CHOICES, SPICES, isForming, colonyOf, derive } from '../src/sim/world.js';
+import { createUniverse, act, step, canAct, view, CHOICES, SPICES, isForming, colonyOf, derive, eraOf } from '../src/sim/world.js';
 import { seasonMap } from '../src/sim/nature.js';
 import { traits } from '../src/sim/genome.js';
 import { shownLineages } from '../src/sim/pulse.js';
@@ -14,7 +14,7 @@ import { writeFile } from 'node:fs/promises';
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
 const N = Number(arg('seeds', 100)), FROM = Number(arg('from', 0)), TICKS = Number(arg('ticks', 9000)), PLAYER = arg('player', 'none');
 const EVERY = Number(arg('every', 120)), TAG = arg('tag', 'bal'), JSONOUT = arg('json', null), SAMPLE = 30;
-const PRESS = ['nurture', 'spread', 'warm', 'cool', 'rain', 'wisdom', 'prosper', 'explore'];
+const PRESS = ['nurture', 'mutate', 'spread', 'warm', 'cool', 'rain', 'wisdom', 'prosper', 'explore']; // 12/12：ゆらぎ（mutate）も（ボタンの行と同じ9つ）
 
 function born(seed) {
   const s = createUniverse(seed), r = makeRng('bal-born', seed), spices = SPICES.filter(() => r.next() < 0.5);
@@ -97,6 +97,74 @@ function run(i) {
   });
   return o;
 }
+
+// ---- 12/12 ルール版16（しょーくん「ボタンを押した時は、体感で方向性が変わって欲しい」）：--dir ボタンの向き ----
+// 同じ星を とちゅうで2つに分け、片方は何もしない・片方はそのボタンだけを ときどき（--every）押して、10・20・30分あとの「窓に見える物」をくらべる。
+//   大気と生命のボタンは 20分（--dirAt）から・知恵（町の前）はかしこい命が出た時から・文明のボタンは はじめの町から（どれも 9000 tick まで）
+//   node tools/balance.mjs --dir all|warm,cool,… [--seeds 40] [--json out.json]
+const DIRS = { // ボタン → 見る物と向き（+ ふえる・− へる）
+  warm: [['T', 1], ['tc', 1]], cool: [['T', -1], ['tc', -1], ['ice', 1]], rain: [['plant', 1], ['water', 1]],
+  nurture: [['pop', 1], ['born', 1]], mutate: [['looks', 1], ['born', 1]], spread: [['range', 1], ['win', 1]], // range：1つの系統がすむ地域の数（数の重み）・win：窓の地域にいる系統の数・far：遠くへ行く発明
+  wisdomLife: [['sap', 1], ['civ', 1]], wisdom: [['techs', 1], ['know', 1]], prosper: [['bld', 1], ['civs', 1]], explore: [['techs', 1], ['far', 1]],
+};
+const LANDK = new Set(['land', 'coast', 'rare']);
+function dirMetrics(s) {
+  const p = s.planet, A = alive(s), d = derive(p), land = p.regions.filter((g) => LANDK.has(g.kind || (g.ocean ? 'sea' : 'land')));
+  let pop = 0, tc = 0, range = 0; const reg = {}, looks = new Set(), col = colonyOf(p)?.region;
+  for (const L of A) { const n = sum(L.pops); pop += n; tc += L.genome.tempCenter * n; range += n * Object.values(L.pops).filter((x) => x > 5).length; looks.add(`${L.genome.dna.bodyPlan}|${(L.genome.dna.parts || []).map((x) => `${x.t}${x.n}${Math.round(x.s * 3)}`).sort().join('')}`); for (const [r, x] of Object.entries(L.pops)) reg[r] = (reg[r] || 0) + x; }
+  const C = s.civs.filter((c) => c.state === 'alive');
+  return {
+    T: land.reduce((a, g) => a + g.temperature, 0) / Math.max(1, land.length), tc: pop ? tc / pop : 0, ice: d.iceCover + land.filter((g) => g.temperature < 0).length / Math.max(1, land.length),
+    plant: land.reduce((a, g) => a + g.plantBiomass, 0) / Math.max(1, land.length), water: d.liquidCover, pop, born: s.nextLineage, looks: looks.size,
+    regions: Object.values(reg).filter((x) => x > 5).length, range: pop ? range / pop : 0, win: A.filter((L) => (L.pops[col] || 0) > 5).length, sap: Math.max(0, ...A.map((L) => traits(L.genome).sapience)), civ: s.civs.length,
+    techs: C.reduce((a, c) => a + (c.techs?.length || 0), 0), know: C.reduce((a, c) => a + c.knowledge, 0), bld: C.reduce((a, c) => a + (c.buildings || 0), 0), civs: C.length, homes: new Set(C.map((c) => c.home)).size, far: C.reduce((a, c) => a + (c.techs || []).filter((x) => ['move', 'carry', 'fly', 'dive'].includes(x.fn)).length, 0),
+  };
+}
+function branch(s0, btn, seed) { // 何もしない（btn null）か、そのボタンだけを ときどき。10・20・30分の値
+  const s = structuredClone(s0), pr = makeRng('bal-dir', seed, btn || 'none'), at = s.tick, out = [];
+  let next = at, presses = 0;
+  const key = btn === 'wisdomLife' ? 'wisdom' : btn;
+  for (const m of [600, 1200, 1800]) {
+    while (s.tick < at + m) {
+      if (key && s.tick >= next && canAct(s, key)) { act(s, key); presses++; next = s.tick + Math.round(EVERY * (0.5 + pr.next())); }
+      step(s);
+    }
+    out.push(s.planet ? dirMetrics(s) : null);
+  }
+  return { out, presses };
+}
+async function dirMode() {
+  const want = arg('dir', 'all') === 'all' ? Object.keys(DIRS) : arg('dir').split(','), START = Number(arg('dirAt', 1200)), res = {};
+  for (const b of want) res[b] = [];
+  for (let i = FROM; i < FROM + N; i++) {
+    const seed = `${TAG}-${i}`, { s } = born(seed);
+    while (s.tick < START) step(s);
+    const pick = (keys) => { const base = branch(s, null, seed); for (const b of keys) { const x = branch(s, b, seed); res[b].push({ seed, base: base.out, btn: x.out, presses: x.presses }); } };
+    pick(want.filter((b) => ['warm', 'cool', 'rain', 'nurture', 'mutate', 'spread'].includes(b)));
+    const late = want.filter((b) => ['wisdomLife', 'wisdom', 'prosper', 'explore'].includes(b));
+    if (late.length) {
+      let wiseDone = !late.includes('wisdomLife');
+      while (s.tick < TICKS && s.planet) {
+        if (!wiseDone && s.wise && eraOf(s) === 'life') { wiseDone = true; pick(['wisdomLife']); }
+        if (eraOf(s) === 'civ') { pick(late.filter((b) => b !== 'wisdomLife')); break; }
+        step(s);
+      }
+    }
+    process.stdout.write('.');
+  }
+  console.log('');
+  const med = (a) => { const b = a.filter((x) => x != null && isFinite(x)).sort((x, y) => x - y); return b.length ? b[(b.length - 1) >> 1] : null; };
+  for (const b of want) {
+    const R = res[b].filter((o) => o.base[2] && o.btn[2]), line = [];
+    for (const [k, sg] of DIRS[b]) for (const [j, mn] of [[0, 10], [1, 20], [2, 30]]) {
+      const dv = R.map((o) => (o.btn[j][k] - o.base[j][k]) * sg), ok = dv.filter((x) => x > 1e-9).length, bad = dv.filter((x) => x < -1e-9).length;
+      line.push(`${k}${mn}分 ${ok}/${ok + bad}（差 ${(med(dv.map((x) => x * sg)) ?? 0).toFixed(k === 'T' || k === 'tc' ? 1 : 2)}）`);
+    }
+    console.log(`${b}（${R.length}星・押した中央値 ${med(R.map((o) => o.presses))}）：${line.join('・')}`);
+  }
+  if (JSONOUT) await writeFile(JSONOUT, JSON.stringify(res));
+}
+if (process.argv.includes('--dir')) { await dirMode(); process.exit(0); }
 
 const rows = [];
 for (let i = FROM; i < FROM + N; i++) {
