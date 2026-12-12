@@ -145,10 +145,10 @@ export const winterTemp = (g, amp) => g.temperature - amp * COEF.winterDrop;
 //   冬のきびしさ W＝（季節の強さ・寒い時期の長さ・寒さの深さ）×その地域の冬の寒さ。乾季 D＝かわく時期の長さ×雨の動きの強さ（海の中は0）
 //   amp・S・wet は地域ごとの表でも（ecology.js の relations）
 export function seasonMap(p, d = null) {
-  const geo = d ? d.geo : null, out = { r: {}, amp: {}, S: {}, wet: {} };
+  const geo = d ? d.geo : null, out = { r: {}, amp: {}, S: {}, wet: {} }, warm = Math.max(0, p.heatBias || 0) * COEF.winterKeep; // ルール版16：温めた分は冬の寒さに入れない
   for (const g of p.regions) {
     const lat = regionLat(g, geo), st = statsOf(p, g, lat), k = kindOf(g);
-    const cold = clamp((COEF.winterWarm - (g.temperature - st.harsh * COEF.winterDrop)) / COEF.winterSpan, 0, 1);
+    const cold = clamp((COEF.winterWarm - (g.temperature - warm - st.harsh * COEF.winterDrop)) / COEF.winterSpan, 0, 1);
     const W = r3(clamp(COEF.winterAmp * st.amp + COEF.winterLen * st.winter + COEF.winterHarsh * st.harsh, 0, 1) * cold);
     const D = k === 'sea' || k === 'deep' ? 0 : r3(clamp(st.dry * st.wet * COEF.dryK, 0, 1));
     out.r[g.id] = { amp: st.amp, W, D, S: r3(Math.min(1, W + D)), polar: st.polar, wet: st.wet, lat: r3(lat), shape: st };
