@@ -1,0 +1,65 @@
+import{RARE}from '../sim/geo.js';
+import{lifeOf}from './land/life.js';
+import{lastSeason}from './land/season.js';
+const HOME={r0:'寒い陸にくらす',r1:'陸にくらす',r2:'暑い陸にくらす',r3:'浅い海にくらす',r4:'寒い水べにくらす',r5:'水べにくらす',r6:'暑い水べにくらす',r7:'深い海の底にくらす'};
+const hueGap=(a,b)=>{const d=Math.abs(((a??0)-(b??0))%360);return Math.min(d,360 - d);};
+const mainRegion=(pops)=>Object.entries(pops||{}).sort((a,b)=>b[1]- a[1])[0]?.[0]||null;
+export const ADAPT_INFO={big:'ちかごろ からだが 大きく なった',slim:'ちかごろ からだが ほっそり した',frill:'ちかごろ くびに えりが できた',pale:'ちかごろ 色が しろっぽく なった',bright:'ちかごろ 色が あざやかに なった',camo:'ちかごろ 色が まわりに まぎれてきた',shell:'ちかごろ 殻が できた',spikes:'ちかごろ とげが ふえた',horns:'ちかごろ 角が のびた',eyes:'ちかごろ 目が 大きく なった',fins:'ちかごろ ヒレが のびた',legs:'ちかごろ あしが ながく なった',neck:'ちかごろ くびが ながく なった',beak:'ちかごろ くちばしが できた',plates:'ちかごろ せなかに いたが ならんだ',lamp:'ちかごろ からだが ひかるように なった'};
+export function creatureInfo(l,v){
+const g=l.genome||{},t=l.traits||{},d=l.dna||{},others=(v.lineages||[]).filter((o)=>o.id!==l.id);
+const nameOf=(id)=>others.find((o)=>o.id===id)?.name||null;
+const lines=[];
+const add=(s)=>{if(s&&!lines.includes(s))lines.push(s);};
+const home=mainRegion(l.pops);
+if(t.buoyancy>=0.55&&d.bodyPlan!=='floater')add('空を飛んでくらす');
+else if(d.bodyPlan==='floater')add(t.aquatic>=0.4||home==='r3'||home==='r7'?'海をふわふわとただよう':'空にうかんでただよう');
+else if(home==='r8'&&v.planet?.rare)add(`${RARE[v.planet.rare]}にくらす`);
+else add(HOME[home]);
+if(l.adapt&&(v.tick??0)- l.adapt.t<7200&&ADAPT_INFO[l.adapt.kind])add(ADAPT_INFO[l.adapt.kind]);
+const here=(o)=>Object.keys(o.pops||{}).some((r)=>(l.pops?.[r]||0)>0&&(o.pops[r]||0)>0);
+if((g.photo??0)>=0.5)add('光から栄養を作る');
+else if((g.decomp??0)>=0.5)add('枯れた物を食べ、\u200b土にかえす');
+else if((g.meat??0)>=0.55){
+const prey=others.filter((o)=>o.id!==l.host&&o.host!==l.id&&here(o)&&(o.genome?.meat??0)<0.45&&(o.traits?.size??0)<=(t.size??0)+ 0.1).sort((a,b)=>b.pop - a.pop)[0];
+add(prey?`${prey.name}を\u200bかる`:'ほかの生き物を\u200bかる');
+}else if((g.meat??0)>=0.3)add('草も肉も食べる');
+else add(t.aquatic>=0.55?'海の草を食べる':'草を食べる');
+const legsN=(d.parts||[]).filter((x)=>x.t==='leg'&&x.s>=0.15).reduce((a,x)=>a + x.n*(x.sym?2:1),0);
+if(d.bodyPlan==='serpent')add(t.buoyancy>=0.55?'りゅうのように 空を飛ぶ':legsN>=4?'たくさんの あしで\u200bはって すすむ':'からだを くねらせて すすむ');
+else if(d.bodyPlan==='fish')add(legsN?'ヒレと あしで\u200b水べを あるく':'水の なかを すいすい およぐ');
+else if(d.bodyPlan==='avian'&&t.buoyancy<0.55)add('とべないけれど\u200bはやく あるく');
+else if(d.bodyPlan==='insect')add(t.buoyancy>=0.55?'はねで ひらひら とぶ':'ちいさな あしで\u200bちょこちょこ あるく');
+else if(d.bodyPlan==='theropod')add((g.meat??0)>=0.5?'おおきな あごで\u200bえものを かむ':'ふたつの あしで\u200bどしどし あるく');
+else if(d.bodyPlan==='hopper')add('ぴょんぴょん はねて\u200bすすむ');
+else if(d.bodyPlan==='digger')add('つちに トンネルを\u200bほって くらす');
+else if(d.bodyPlan==='bat')add(t.buoyancy>=0.55?'よるの 空を\u200bとびまわる':'まくの はねを\u200bたたんで くらす');
+else if(d.bodyPlan==='fluff')add('ふわふわの けで\u200bさむさに つよい');
+if((t.heads??1)>=2)add('あたまが ふたつ ある');
+if((t.lamp??0)>=0.3)add((d.parts||[]).some((x)=>x.t==='lamp'&&x.at==='head'&&x.s>=0.3)?'あたまの ひかりで\u200bえものを さそう':'くらい ところで\u200bからだが ひかる');
+if((t.plate??0)>=0.2)add('せなかの いたで\u200bあつさを にがす');
+if((t.neck??0)>=0.3)add((g.meat??0)<0.5?'ながい くびで\u200bたかい きの はを 食べる':'ながい くびで\u200bとおくまで みわたす');
+if((t.beak??0)>=0.3)add('くちばしで ついばむ');
+const life=lifeOf(l),se=lastSeason(),dry=se?.dryHarsh;
+if(!se||se.harshYear){
+if(life.winter==='sleep')add(dry?'かわく きせつは 土に\u200bもぐって ねむる':'ふゆは 土に\u200bもぐって ねむる');
+else if(life.winter==='migrate')add(dry?'雨をおって\u200bとおくへ わたる':'寒くなると\u200bとおくへ わたる');
+}
+if(l.host&&nameOf(l.host))add((g.parasite??0)>=0.5?`${nameOf(l.host)}に\u200bすみつく`:`${nameOf(l.host)}と\u200bたすけあう`);
+if((v.civs||[]).some((c)=>c.state==='alive'&&c.lineageId===l.id))add('町をつくってくらす');
+else if((t.sapience??0)>=0.55)add('知恵がある');
+const parts=d.parts||[],has=(k,s=0.3)=>parts.some((x)=>x.t===k&&x.s>=s);
+const model=(g.toxin??0)<0.3&&(t.colorful??0)>=0.5&&others.find((o)=>(o.genome?.toxin??0)>=0.5&&(o.traits?.colorful??0)>=0.5&&o.dna?.pattern===d.pattern&&hueGap(o.dna?.hue,d.hue)<30);
+if((g.toxin??0)>=0.5)add((t.colorful??0)>=0.6?'毒をもち、\u200b目立つ色で知らせる':'毒で身を守る');
+else if(model)add(`毒のある\u200b${model.name}に\u200b似せて身を守る`);
+else if(has('shell'))add('かたい殻で身を守る');
+else if(has('spike'))add('トゲで身を守る');
+else if(has('horn',0.4))add('角で身を守る');
+else if((t.camo??0)>=0.75)add('まわりの色にまぎれる');
+const tc=g.tempCenter??15;
+add(tc<=3?'寒い所を好む':tc>=30?'暑い所を好む':(g.tempWidth??20)>=27?'暑さにも寒さにも強い':'おだやかな気温を好む');
+const SOCIAL={solo:'ひとりでくらす',pair:'つがいでくらす',herd:'群れでくらす',colony:'すを つくって\u200b群れでくらす'};
+add(life.given?SOCIAL[life.social]:(g.cooperation??0)>=0.5?'群れでくらす':(g.cooperation??0)<=0.15?'ひとりでくらす':'');
+if((t.speed??0)>=0.75)add('とても速く動く');
+return{name:l.name,lines:lines.filter(Boolean).slice(0,5)};
+}
+export const INFO_KANJI='寒陸暑浅海水深底空飛結晶森巨谷浮岩島光湖栄養作枯物食土生肉草町知恵毒目立色身守似殻角所好気温強群速動';

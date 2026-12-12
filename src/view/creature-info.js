@@ -1,7 +1,7 @@
 // 生き物のホログラムの中身（12/9 しょーくん）：名前と、生態の箇条書き（数字なし・3〜5行）
 //   \u200b は行を折り返してよい所（名前のあと「を・に・と」の次。ホログラムは word-break: keep-all）
 //   裏の数値（すむ所・食べ方・気温の好み・群れ・身の守り方・共生・町）から、なぜこの体なのかが伝わる行を選ぶ
-//   漢字はフォント（assets/fonts/stick-hoshi.woff2）に入っている物だけ。足したら tools/font_subset.py の INFO
+//   漢字はフォント（src/fonts/stick-hoshi.woff2）に入っている物だけ。足したら tools/font_subset.py の INFO
 //   12/9 ルール版8：冬のすごし方（冬ごもり・渡り）と群れの形（ひとり・つがい・群れ・巣）は land/life.js の lifeOf から
 import { RARE } from '../sim/geo.js';
 import { lifeOf } from './land/life.js';

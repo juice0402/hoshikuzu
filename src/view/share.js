@@ -1,6 +1,6 @@
 // シェア画像（01 の 7・05 の Phase E）：窓の景色＋惑星名・経過時間・特徴・歴史の短文。思い出の1枚
 // 画面には出さない惑星名と歴史の文は、ここでだけ使う。レア度・総数・コンプリート率・しくみの数値はのせない
-// 文字は Stick（assets/fonts/stick-hoshi.woff2）。ここの文に漢字を足したら tools/font_subset.py でフォントを作りなおす
+// 文字は Stick（src/fonts/stick-hoshi.woff2）。ここの文に漢字を足したら tools/font_subset.py でフォントを作りなおす
 import { landModel } from './land/model.js';
 import { BIOMES } from './land/biome.js';
 import { RARE } from './look.js';

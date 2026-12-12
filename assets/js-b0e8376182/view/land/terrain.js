@@ -1,0 +1,165 @@
+import{makeRng}from '../../core/rng.js';
+import{makeNoise,dither}from '../planet.js';
+import{mix}from '../pixels.js';
+import{skyColor}from './sky.js';
+import{makeNoise2}from './noise.js';
+export const K={SKY:1,FAR:2,MID:3,GROUND:4,WATER:5,ICE:6};
+const cl=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
+const hashF=(x,y)=>{const h=Math.sin(x*12.9898 + y*78.233)*43758.5453;return h - Math.floor(h);};
+const quantile=(vals,f)=>{const s=Float32Array.from(vals).sort();return s[Math.min(s.length - 1,Math.max(0,Math.floor(f*s.length)))];};
+export function buildLand(model,W,H){const it=buildLandSteps(model,W,H);for(;;){const r=it.next();if(r.done)return r.value;}}
+export function*buildLandSteps(model,W,H){
+const HZ=Math.round(H*0.5),n=W*H,T=model.terrain,G=model.ground,Wt=model.water;
+const g={W,H,HZ,blades:[],key:`${model.key}|${W}x${H}`,mask:new Uint8Array(n),alb:new Uint8ClampedArray(n*3),face:new Float32Array(n),far:new Float32Array(n),edge:new Uint8Array(n),z:new Float32Array(n),emit:[],water:[],cls:new Uint8Array(n),rank:new Uint8Array(n)};
+const nt=makeNoise(model.fixed.terrainSeed,5),ns=makeNoise(`${model.fixed.terrainSeed}:s`,2),nd=makeNoise(`${model.fixed.terrainSeed}:d`,4);
+const nw=makeNoise2(model.fixed.waterSeed,4),nv=makeNoise2(`${model.fixed.floraSeed}:g`,4),nvF=makeNoise2(`${model.fixed.floraSeed}:g`,2),n2=makeNoise2(`${model.fixed.terrainSeed}:d2`,3);
+const wrap=(u)=>u - Math.floor(u);
+const farH=new Float32Array(W),midH=new Float32Array(W);
+for(let x=0;x<W;x++){
+const u=x / W;
+if(T.style==='range'){const rid=1 - Math.abs(2*nt(wrap(u*0.55 + 0.1),0.3)- 1);farH[x]=0.22 + 0.78*(0.62*rid**1.7 + 0.38*nt(wrap(u*1.6 + 0.4),0.7));}
+else if(T.style==='dome')farH[x]=0.18 + 0.82*ns(wrap(u*0.45),0.3)**1.4;
+else if(T.style==='valley'){const a=Math.abs(2*u - 1);farH[x]=0.08 + 0.92*a**1.1*(0.62 + 0.38*nt(wrap(u*2.4),0.5))+ 0.12*(nd(wrap(u*5),0.3)- 0.5);}
+else farH[x]=0.14 + 0.32*ns(wrap(u*0.6),0.3);
+midH[x]=T.style==='valley'?0.1 + 0.9*Math.abs(2*u - 1)**1.6*(0.6 + 0.4*ns(wrap(u*1.3 + 0.3),0.6)):0.25 + 0.75*ns(wrap(u*0.9 + 0.3),0.6)**1.2;
+}
+if(T.style==='spire'){
+const r=makeRng('land-spire',model.fixed.terrainSeed);
+for(let k=model.rare==='crystalForest'?r.int(9,13):r.int(4,7);k>0;k--){
+const cx=r.int(0,W - 1),w=r.int(2,6),h=r.range(0.55,1.05);
+for(let x=cx - w;x<=cx + w;x++)if(x>=0&&x<W)farH[x]=Math.max(farH[x],h*(1 - Math.abs(x - cx)/(w + 1)));
+}
+}
+const farTop=Int16Array.from(farH,(h)=>HZ - 1 - Math.round(H*0.2*T.relief*h));
+const midTop=Int16Array.from(midH,(h)=>HZ + 1 - Math.round(H*0.065*T.relief*(T.hills??1)*h));
+g.farTop=farTop;g.midTop=midTop;
+const NG=Math.max(0,H - HZ - 2)*W,gv=new Float32Array(NG),wv=new Float32Array(NG);
+let gp=0;
+const groundUV=(x,y)=>{const z=(y - HZ)/(H - HZ),D=1 /(z*0.94 + 0.06);return[z,((x - W / 2)/ W)*D*2.2,D];};
+const noiseRows=(y0,y1)=>{for(let y=y0;y<y1;y++)for(let x=0;x<W;x++){
+const[z,X,D]=groundUV(x,y);
+gv[gp]=D>5?nvF(X*1.1,D*2.6):nv(X*1.1,D*2.6);
+wv[gp++]=nw(X*0.7 + 3,D*1.7)+(x / W - 0.5)*0.3 - z*0.38 +(z>0.86?-0.3:0);
+}};
+for(let y=HZ + 2;y<H;y +=8){yield;noiseRows(y,Math.min(H,y + 8));}
+yield;
+const gTh=quantile(gv,G.vegNear);
+yield;
+const wTh=Wt.cover>0.01?quantile(wv,1 - Wt.cover):Infinity;
+yield;
+const snowTh=T.snowNear>0?quantile(gv,1 - T.snowNear):Infinity;
+yield;
+let gi=0;
+const put=(i,c)=>{g.alb[i*3]=c[0];g.alb[i*3 + 1]=c[1];g.alb[i*3 + 2]=c[2];};
+const mainRows=(y0,y1)=>{for(let y=y0;y<y1;y++)for(let x=0;x<W;x++){
+const i=y*W + x,ft=farTop[x],mt=midTop[x];
+if(y<ft&&y<mt){g.mask[i]=K.SKY;continue;}
+if(y<mt){
+const into=(y - ft)/ Math.max(1,HZ - ft),sl=cl((farTop[Math.min(W - 1,x + 1)]- farTop[Math.max(0,x - 1)])*0.45,-1,1);
+const str=nd(wrap(x*0.019 + y*0.006),(y / H)*0.6)- 0.5;
+let c=mix(T.far,model.ground.grass,G.vegFar*0.45*into**0.8).map((v)=>v*(0.9 + str*0.2));
+if(T.snowFar>0&&into<T.snowFar*0.45 + str*0.35 - 0.04)c=mix(G.snow,[196,210,234],cl(-sl));
+if(T.style==='spire'&&into<0.5&&farH[x]>0.5)c=mix(c,T.crystal??[190,160,240],0.45);
+g.cls[i]=1;g.rank[i]=Math.round(cl(into)*255);
+g.mask[i]=K.FAR;put(i,c);g.face[i]=sl*(1 - into*0.6);g.far[i]=0.62;g.edge[i]=y===ft?1:0;g.z[i]=0;
+continue;
+}
+if(y<=HZ + 1){
+const into=(y - mt)/ Math.max(1,HZ + 2 - mt),sl=cl((midTop[Math.min(W - 1,x + 1)]- midTop[Math.max(0,x - 1)])*0.6,-1,1);
+const pv=nd(wrap(x*0.05 + 0.3),0.5 + into*0.2);
+let c=pv<0.35 + G.vegFar*0.4?mix(G.grass,G.soil,0.25):G.soil;
+if(G.vegFar>0.25&&nv(x*0.11,(y - mt)*0.32 + x*0.013)+(dither(x,y)*0.06)>0.6 - G.vegFar*0.15)c=G.grassLo;
+g.cls[i]=c===G.soil?3:2;g.rank[i]=Math.round(cl(into)*255);
+if(T.snowNear>0&&into<T.snowNear){c=G.snow;g.cls[i]=8;}
+g.mask[i]=K.MID;put(i,c);g.face[i]=sl;g.far[i]=0.36;g.edge[i]=y===mt?1:0;g.z[i]=0.02;
+continue;
+}
+const[z,X,D]=groundUV(x,y),veg=gv[gi],wat=wv[gi];gi++;
+g.z[i]=z;g.far[i]=(1 - z)**1.7*0.4;
+if(wat>wTh){
+g.cls[i]=Wt.frozen>0.45?11:10;
+if(Wt.frozen>0.45){g.mask[i]=K.ICE;put(i,Math.abs(n2(X*5,D*12)- 0.5)<0.02?[170,192,222]:[206,222,242]);}
+else{g.mask[i]=K.WATER;put(i,Wt.col);g.water.push(i);}
+continue;
+}
+g.mask[i]=K.GROUND;g.cls[i]=veg<gTh?4:6;g.rank[i]=Math.round(cl(veg)*255);
+const fleck=dither(x,y)+(nd(wrap(x*0.31),y / H)- 0.5)*1.4;
+let c=veg<gTh?(n2(X*3.5,D*8)+ fleck*0.06>0.5?G.grass:G.grassLo):mix(G.soil,[0,0,0],fleck>0.35?0.12:0);
+if(veg<gTh&&z>0.45&&Math.sin(x*12.9898 + Math.floor(y / 2)*78.233)*43758.5%1>0.82)c=mix(c,[255,255,255],0.12);
+if(G.dunes&&veg>=gTh){const dn=Math.sin(D*7 + X*1.4 + n2(X,D*2)*4);if(dn>0.55)c=mix(c,[255,240,200],0.18);else if(dn<-0.7)c=mix(c,[60,40,30],0.16);}
+if(G.pebbles&&veg>=gTh&&fleck>0.62)c=mix(T.stone,[0,0,0],0.15);
+if(veg>snowTh){c=G.snow;g.cls[i]=8;}
+else if(veg<gTh&&z>0.35&&hashF(x,y)<0.04 + 0.12*z)g.blades.push(x,y,1 + Math.round(z*3),Math.round(z*100));
+if(G.lava>0&&Math.abs(n2(X*2.5,D*6)- 0.5)<0.016*G.lava){c=[60,40,36];g.emit.push([x,y]);g.cls[i]=9;}
+put(i,c);
+}};
+for(let y=0;y<H;y +=6){yield;mainRows(y,Math.min(H,y + 6));}
+yield;
+const shoreRows=(y0,y1)=>{for(let y=y0;y<y1;y++)for(let x=0;x<W;x++){
+const i=y*W + x;
+if(g.mask[i]!==K.GROUND)continue;
+const nb=[i - 1,i + 1,i - W,i + W].some((j)=>j>=0&&j<n&&(g.mask[j]===K.WATER||g.mask[j]===K.ICE));
+if(nb){put(i,Wt.frozen>0.45?G.snow:G.sand);if(g.cls[i]!==8)g.cls[i]=7;}
+}};
+for(let y=HZ + 2;y<H;y +=24){yield;shoreRows(y,Math.min(H,y + 24));}
+const waterRange=(q0,q1)=>{for(let q=q0;q<q1;q++){
+const i=g.water[q],x=i%W,y=(i / W)|0;
+let d=255;
+for(let k=1;k<64&&k<d;k++)if((x - k>=0&&g.mask[i - k]!==K.WATER)||(x + k<W&&g.mask[i + k]!==K.WATER)){d=k;break;}
+for(let k=1;k*2<d&&k<32;k++)if((y - k>HZ&&g.mask[i - k*W]!==K.WATER)||(y + k<H&&g.mask[i + k*W]!==K.WATER)){d=k*2;break;}
+g.rank[i]=d;
+}};
+for(let q=0;q<g.water.length;q +=1500){yield;waterRange(q,Math.min(g.water.length,q + 1500));}
+return g;
+}
+export function lightLand(g,model,L,out,y0=0,y1=g.H){
+const{W,H,HZ,alb,face,far,edge}=g,mask=g.smask||g.mask,haze=model.sky.haze;
+const up=Math.max(0,Math.min(1,L.key[1]*1.2));
+for(let y=y0;y<Math.min(H,y1);y++)for(let x=0;x<W;x++){
+const i=y*W + x,o=i*4,k=mask[i];
+let c;
+if(k===K.SKY)c=skyColor(L,y,HZ,x);
+else{
+let lam;
+if(k===K.FAR||k===K.MID)lam=0.5 + 0.5*face[i]*L.dir + 0.2*up;
+else lam=0.78;
+lam=Math.round((lam + dither(x,y)*0.16)*4)/ 4;
+const a=i*3,rim=edge[i]&&(L.twi>0.1||Math.abs(L.dir)>0.5)?36*(0.4 + L.twi):0,ice=k===K.ICE?14:0;
+const hz=Math.min(0.95,haze*far[i]*(0.55 + 0.45*L.day)),H0=L.hazeC;
+for(let j=0;j<3;j++){const v=alb[a + j]*(L.amb[j]+ L.key[j]*lam)+ L.key[j]*(rim + ice);out[o + j]=v +(H0[j]- v)*hz;}
+out[o + 3]=255;
+continue;
+}
+out[o]=c[0];out[o + 1]=c[1];out[o + 2]=c[2];out[o + 3]=255;
+}
+}
+export function composeLand(g,lit,b,vm,cam,L){
+const GW=g.W,W=b.W,H=g.H,HZ=g.HZ,d=b.d,mask=g.smask||g.mask,M=cam.M,sF=cam.shift(0.12),sM=cam.shift(0.3);
+for(let y=0;y<H;y++){
+if(y>HZ + 1){
+const z=(y - HZ)/(H - HZ),off=M - cam.shift(0.35 + 0.65*z),src=y*GW + off;
+d.set(lit.subarray(src*4,(src + W)*4),y*W*4);
+vm.set(mask.subarray(src,src + W),y*W);
+continue;
+}
+if(sM===0&&sF===0){
+const src=y*GW + M,row=y*W;
+d.set(lit.subarray(src*4,(src + W)*4),row*4);
+for(let x=0;x<W;x++){
+const k=mask[src + x];
+if(k===K.MID||k===K.FAR){vm[row + x]=k;continue;}
+vm[row + x]=K.SKY;
+if(k!==K.SKY){const c=skyColor(L,y,HZ,x),o=(row + x)*4;d[o]=c[0];d[o + 1]=c[1];d[o + 2]=c[2];d[o + 3]=255;}
+}
+continue;
+}
+for(let x=0;x<W;x++){
+let gi=y*GW + x + M - sM,k=mask[gi];
+if(k!==K.MID){gi=y*GW + x + M - sF;k=mask[gi];if(k!==K.FAR){gi=y*GW + x + M;k=K.SKY;}}
+const o=(y*W + x)*4;
+vm[y*W + x]=k;
+if(k===K.SKY&&mask[gi]!==K.SKY){const c=skyColor(L,y,HZ,x);d[o]=c[0];d[o + 1]=c[1];d[o + 2]=c[2];d[o + 3]=255;continue;}
+const s4=gi*4;d[o]=lit[s4];d[o + 1]=lit[s4 + 1];d[o + 2]=lit[s4 + 2];d[o + 3]=255;
+}
+}
+}

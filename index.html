@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- 自動で作るファイル・手で直さない（元は src/index.html・node tools/build.mjs）-->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -9,89 +10,89 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="format-detection" content="telephone=no">
 <title>星屑から、宇宙へ。</title>
-<!-- modulepreload：tools/preload.mjs が書く -->
-<link rel="preload" href="./assets/fonts/stick-hoshi.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="modulepreload" href="./assets/main.js">
-<link rel="modulepreload" href="./src/core/rng.js">
-<link rel="modulepreload" href="./src/sim/world.js">
-<link rel="modulepreload" href="./src/sim/params.js">
-<link rel="modulepreload" href="./src/sim/ecology.js">
-<link rel="modulepreload" href="./src/sim/genome.js">
-<link rel="modulepreload" href="./src/art/creature.js">
-<link rel="modulepreload" href="./src/art/palette.js">
-<link rel="modulepreload" href="./src/art/creature-plans.js">
-<link rel="modulepreload" href="./src/art/creature-plans2.js">
-<link rel="modulepreload" href="./src/art/creature-parts2.js">
-<link rel="modulepreload" href="./src/sim/body.js">
-<link rel="modulepreload" href="./src/sim/geo.js">
-<link rel="modulepreload" href="./src/core/noise.js">
-<link rel="modulepreload" href="./src/sim/civ.js">
-<link rel="modulepreload" href="./src/sim/events.js">
-<link rel="modulepreload" href="./src/sim/tech.js">
-<link rel="modulepreload" href="./src/sim/nature.js">
-<link rel="modulepreload" href="./src/sim/naming.js">
-<link rel="modulepreload" href="./src/sim/pulse.js">
-<link rel="modulepreload" href="./src/view/pixels.js">
-<link rel="modulepreload" href="./src/view/space.js">
-<link rel="modulepreload" href="./src/view/planet.js">
-<link rel="modulepreload" href="./src/view/look.js">
-<link rel="modulepreload" href="./src/view/land/biome.js">
-<link rel="modulepreload" href="./src/view/land/things.js">
-<link rel="modulepreload" href="./src/art/plant.js">
-<link rel="modulepreload" href="./src/art/raster.js">
-<link rel="modulepreload" href="./src/art/building.js">
-<link rel="modulepreload" href="./src/art/building-materials.js">
-<link rel="modulepreload" href="./src/art/building-parts.js">
-<link rel="modulepreload" href="./src/art/building-civ.js">
-<link rel="modulepreload" href="./src/art/building-techparts.js">
-<link rel="modulepreload" href="./src/view/land/town.js">
-<link rel="modulepreload" href="./src/art/building-under.js">
-<link rel="modulepreload" href="./src/art/tent.js">
-<link rel="modulepreload" href="./src/view/land/terrain.js">
-<link rel="modulepreload" href="./src/view/land/sky.js">
-<link rel="modulepreload" href="./src/view/land/noise.js">
-<link rel="modulepreload" href="./src/art/giant.js">
-<link rel="modulepreload" href="./src/art/traces.js">
-<link rel="modulepreload" href="./src/art/vehicle.js">
-<link rel="modulepreload" href="./src/view/land/critters.js">
-<link rel="modulepreload" href="./src/view/land/life.js">
-<link rel="modulepreload" href="./src/view/land/acts.js">
-<link rel="modulepreload" href="./src/view/land/touch.js">
-<link rel="modulepreload" href="./src/view/land/season.js">
-<link rel="modulepreload" href="./src/view/land/events.js">
-<link rel="modulepreload" href="./src/view/room.js">
-<link rel="modulepreload" href="./src/view/forming.js">
-<link rel="modulepreload" href="./src/view/wreck.js">
-<link rel="modulepreload" href="./src/view/land/crisis.js">
-<link rel="modulepreload" href="./src/view/scene.js">
-<link rel="modulepreload" href="./src/view/land/model.js">
-<link rel="modulepreload" href="./src/view/land/water.js">
-<link rel="modulepreload" href="./src/view/land/weather.js">
-<link rel="modulepreload" href="./src/view/land/wind.js">
-<link rel="modulepreload" href="./src/view/land/islands.js">
-<link rel="modulepreload" href="./src/view/land/glow.js">
-<link rel="modulepreload" href="./src/view/land/sea.js">
-<link rel="modulepreload" href="./src/view/room-light.js">
-<link rel="modulepreload" href="./src/view/ui.js">
-<link rel="modulepreload" href="./src/view/icons.js">
-<link rel="modulepreload" href="./src/view/share.js">
-<link rel="modulepreload" href="./src/view/creature-info.js">
-<link rel="modulepreload" href="./src/view/holo.js">
-<link rel="modulepreload" href="./src/view/assistant.js">
-<link rel="modulepreload" href="./src/view/talk-lines.js">
-<link rel="modulepreload" href="./src/view/buttons.js">
-<link rel="modulepreload" href="./src/audio/sound.js">
-<link rel="modulepreload" href="./src/audio/engine.js">
-<link rel="modulepreload" href="./src/audio/bgm.js">
-<link rel="modulepreload" href="./src/audio/se.js">
-<link rel="modulepreload" href="./src/view/volume.js">
+<!-- modulepreload：tools/build.mjs が書く -->
+<link rel="preload" href="./assets/fonts/stick-hoshi.f6e63bf4.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="modulepreload" href="./assets/js-b0e8376182/main.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/core/rng.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/sim/world.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/sim/params.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/sim/ecology.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/sim/genome.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/art/creature.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/art/palette.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/art/creature-plans.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/art/creature-plans2.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/art/creature-parts2.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/sim/body.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/sim/geo.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/core/noise.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/sim/civ.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/sim/events.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/sim/tech.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/sim/nature.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/sim/naming.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/sim/pulse.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/view/pixels.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/view/space.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/view/planet.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/view/look.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/view/land/biome.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/view/land/things.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/art/plant.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/art/raster.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/art/building.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/art/building-materials.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/art/building-parts.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/art/building-civ.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/art/building-techparts.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/view/land/town.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/art/building-under.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/art/tent.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/view/land/terrain.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/view/land/sky.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/view/land/noise.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/art/giant.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/art/traces.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/art/vehicle.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/view/land/critters.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/view/land/life.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/view/land/acts.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/view/land/touch.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/view/land/season.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/view/land/events.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/view/room.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/view/forming.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/view/wreck.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/view/land/crisis.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/view/scene.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/view/land/model.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/view/land/water.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/view/land/weather.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/view/land/wind.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/view/land/islands.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/view/land/glow.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/view/land/sea.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/view/room-light.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/view/ui.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/view/icons.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/view/share.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/view/creature-info.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/view/holo.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/view/assistant.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/view/talk-lines.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/view/buttons.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/audio/sound.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/audio/engine.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/audio/bgm.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/audio/se.js">
+<link rel="modulepreload" href="./assets/js-b0e8376182/view/volume.js">
 <!-- /modulepreload -->
 <style>
   /* スマホ縦持ちが基本。画面ぜんぶがコロニーの部屋（上の壁・大きな窓・下の壁・つやのある床）。数字は出さない。
      ボタンの行は画面のいちばん下（床）から上へつむ（右）、「写す」は上の壁の右（12/9 から・地上から宇宙へは戻らない）、知らせは上の壁のまんなか。
      ボタンは枠なしの「1行：小さな絵＋ことば＋光の線」。右から左へすっと入り、光が線を左へ走りぬける。
      線は半透明でキラキラ揺らぐ。行は左のはしをそろえた1つの列。文字は Stick（OFL・同梱・星座の線のような形） */
-  @font-face { font-family: 'Stick Hoshi'; src: url('./assets/fonts/stick-hoshi.woff2') format('woff2'); font-display: block; }
+  @font-face { font-family: 'Stick Hoshi'; src: url('./assets/fonts/stick-hoshi.f6e63bf4.woff2') format('woff2'); font-display: block; }
   :root {
     color-scheme: dark;
     --ip: 2px;    /* ゲームの1ピクセル（JS が画面に合わせて入れる） */
@@ -293,6 +294,6 @@
 <button id="proj" aria-label="星の あゆみ" tabindex="-1"></button>
 <button id="snd" aria-label="音量" tabindex="-1"><canvas width="16" height="16"></canvas></button>
 <div id="vol"></div>
-<script type="module" src="./assets/main.js"></script>
+<script type="module" src="./assets/js-b0e8376182/main.js"></script>
 </body>
 </html>
