@@ -5,7 +5,7 @@ import{hashString}from '../../core/rng.js';
 import{K}from './terrain.js';
 import{lifeOf,nocturnal,movesDebug,onlyDebug}from './life.js';
 import{poseImg,grassAt,dustAt,sparkleAt,holeAt,printsAt,wakeAt,ringAt,splashAt,bubblesAt,bowImg,squashImg}from './acts.js';
-import{inkCols,liftImg,bowBackImg,mouthImg,wagImg,rollImg,flipVImg,coilImg,tongueAt,bugAt,roarAt,puffAt,toolAt,moundAt,petalAt,movesOf,MOVE_SEC,MOVE_WALK}from './moves.js';
+import{inkCols,kickAt,liftImg,bowBackImg,mouthImg,wagImg,rollImg,flipVImg,coilImg,tongueAt,bugAt,roarAt,puffAt,toolAt,moundAt,petalAt,splashRingAt,dripAt,movesOf,MOVE_SEC,MOVE_WALK}from './moves.js';
 import{causeColor}from './touch.js';
 const cl=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 const FLAPPERS=['avian','bat','insect'],SIDE_BOW=['quad','theropod','hopper','digger','insect'];
@@ -109,7 +109,7 @@ export function drawCritters(b,list,g,cam,model,v,L,t,info,h,quiet){
 const{walkers,walk,enter,edgeOf,walkSpan,runs,rowOf,scaleAt,memo,sized,reborn,rnd,lookDna}=h;
 const se=info.season,soil=model.ground.soil,grassC=model.ground.grass;
 const qk=info.quake||0;if(qk>0.25&&quake0<=0.25&&!quiet)quakeAt=t;quake0=qk;
-const forced=movesDebug(),wx=info.wx||{};
+const forced=movesDebug(),wx=info.wx||{},later=(info.after=[]);
 let movers=0;for(const[,o]of walkers)if(o.act&&o.act.mv&&t<o.act.until&&Math.abs(o.t - t)<1)movers++;
 const pidSet=new Set();for(const it of list)if(it.pid)pidSet.add(it.pid);
 for(let k=mounds.length - 1;k>=0;k--){const mo=mounds[k],age=t - mo.t;if(age>24||age<0||quiet){mounds.splice(k,1);continue;}moundAt(b,cam.x(mo.gx,mo.z),mo.y,mo.w,Math.max(1,Math.round(mo.h*cl((24 - age)/ 6))),L,soil);}
@@ -133,7 +133,7 @@ for(const l of hereAll)if(!known.has(l.id)){known.add(l.id);if(!quiet)arrivals.s
 for(const[lid,t0]of arrivals)if(t - t0>60)arrivals.delete(lid);
 const here=hereAll.filter((l)=>lifeAt(l).wp!=='gone');
 const only=onlyDebug();
-const picks=only.length?here.filter((l)=>only.includes(l.dna.bodyPlan)).slice(0,3):here.slice(0,2),hunter=only.length?null:here.find((l)=>l.traits.meat>0.55&&!picks.includes(l));
+const picks=only.length?here.filter((l)=>only.includes(l.dna.bodyPlan)||only.includes(l.id)).slice(0,3):here.slice(0,2),hunter=only.length?null:here.find((l)=>l.traits.meat>0.55&&!picks.includes(l));
 if(hunter)picks.push(hunter);
 const rest=here.filter((l)=>!picks.includes(l));
 if(rest.length&&!only.length)picks.push(rest[Math.floor(t / 40)%rest.length]);
@@ -190,7 +190,7 @@ reborn(prev,t);
 const lo0=sp[0],hi0=Math.max(lo0 + 1,sp[1]- m);
 const nest=myNests.map((s)=>({x:s.x -(m>>1),z:s.z})).filter((s)=>Math.abs(s.z - z)<0.12&&s.x>=lo0 - 2&&s.x<=hi0 + 2).sort((a,c)=>Math.abs(a.z - z)- Math.abs(c.z - z))[0]||null;
 const colony=life.social==='colony'&&nest&&!ghost;
-let n=ghost?1:Math.max(1,Math.min(only.length?2:8,life.count));
+let n=ghost?1:Math.max(1,Math.min(only.length?(only.includes('solo')?1:2):8,life.count));
 let lo=lo0,hi=hi0;
 if(colony){lo=Math.max(lo0,nest.x - m*3);hi=Math.min(hi0,nest.x + m*3);if(hi - lo<m){lo=lo0;hi=hi0;}}
 let edge=edgeOf(g,sp,cam.M,Math.max(m,prev?.ms??0),n +(se&&se.kid!=null?2:0),fly);
@@ -223,10 +223,11 @@ const frog=plan==='hopper'&&frogOf(l.dna),cands=ghost?[]:movesOf(l.dna,l.traits,
 const front0=prev?Math.round(prev.x +(prev.dir?m*0.9:m*0.1)):0;
 const moleIdle=(tt)=>{const C=15,ph=(tt + rnd(id,'mo0')*C)%C;return ph<C - MOLE_D - MOLE_H - MOLE_U - 0.3;};
 const free=(x2,z2,r)=>clearAround(walkers,prev,x2,z2,r),roomy=()=>!prev||clearAround(walkers,prev,prev.x,z,m*1.4);
-const okMove=(k)=>(k==='mound'?moleIdle(t)&&moleIdle(t + MOVE_SEC.mound)&&roomy():k==='perch'||k==='flower'||k==='hang'?!!spotFor(k,list,front0,z,m,fly?(zz)=>Math.max(6,Math.round(32*scaleAt(zz))):null,free):['roar','tool','coil','tongue','preen','wag','stretch','flick'].includes(k)?roomy():k==='court'||k==='tag'?n>=2:true);
+const sx0=prev?cam.x(prev.x,z):0,inView=(r=0)=>!!prev&&sx0>=2 + r&&sx0 + m<=b.W - 2 - r;
+const okMove=(k)=>(fly||k==='perch'||k==='flower'||k==='hang'||inView(k==='court'?m*1.3:k==='tag'?m:0))&&(k==='mound'?moleIdle(t)&&moleIdle(t + MOVE_SEC.mound)&&roomy():k==='perch'||k==='flower'||k==='hang'?!!spotFor(k,list,front0,z,m,fly?(zz)=>Math.max(6,Math.round(32*scaleAt(zz))):null,free):['roar','tool','coil','tongue','preen','wag','stretch','flick'].includes(k)?roomy():k==='court'||k==='tag'?n>=2:true);
 const startMove=(k,extra={})=>{const dur=MOVE_SEC[k];prev.lastMv=k;if(cands.includes(k))prev.lastSp=k;prev.mvAt=prev.mvAt||{};prev.mvAt[k]=t;return{k,t0:t,until:t + dur,mv:cands.includes(k),...extra};};
 const qNew=quakeAt>(prev?.qk??-1e9)&&t - quakeAt<2,qAgain=qk>0.25&&prev&&prev.qk!=null&&t - prev.qkT>6 + rnd(id,`qa${Math.floor(prev.qkT)}`)*3;
-if(prev&&!ghost&&wp==='out'&&!swim&&!fly&&(qNew||qAgain||(qk>0.25&&prev.qk==null&&!quiet))){prev.qk=quakeAt;prev.qkT=t;const d0=rnd(id,`qd${Math.round(t*10)}`)*0.4;act={k:'startle',t0:t + d0,until:t + d0 + MOVE_SEC.startle,run:rnd(id,`qr${Math.round(t*10)}`)>0.5};}
+if(prev&&!ghost&&wp==='out'&&!swim&&!fly&&(qNew||qAgain||(qk>0.25&&prev.qk==null&&!quiet))){prev.qk=quakeAt;prev.qkT=t;const d0=rnd(id,`qd${Math.round(t*10)}`)*0.4;act={k:'startle',t0:t + d0,until:t + d0 + MOVE_SEC.startle,run:(()=>{const nr=prev.x + m / 2>(lo0 + hi0 + m)/ 2;return(nr?edge.r:edge.l)?nr:!nr;})()};}
 if(prev&&!chase&&!ghost&&wp==='out'&&!fly&&!swim){
 if(sleepy)act=act&&act.k==='rest'?act:{k:'rest',until:t + 1e9};
 else if(act&&act.k==='rest')act=null;
@@ -247,16 +248,16 @@ const pickSpecial=()=>{const cs=cands.filter((k)=>k!==prev.lastSp&&t -(prev.mvAt
 const fks=forced.filter((k)=>(cands.includes(k)||!['perch','preen','coil','flick','tongue','hang','roll','roar','flower','mound','wag','stretch','tool'].includes(k))&&okMove(k)&&(k!=='bathe'||water||wtx!=null)),fk=fks.find((k)=>k!==prev.lastMv)||fks[0];
 if(fk){act=startMove(fk);prev.actNext=act.until + 0.5;}else if(forced.length)prev.actNext=t + 1;
 else if((wx.rain??0)>0.3&&rs<0.8)act=startMove('shelter');
-else if((water||wtx!=null)&&hot&&rs<0.7)act=startMove('bathe');
+else if((water||wtx!=null)&&hot&&rs<0.7&&inView())act=startMove('bathe');
 else if(water&&r<0.6)act={k:'drink',until:t + 2.5 + r2*2};
 else if(grazer&&grass&&r<0.65)act={k:'eat',until:t + 3 + r2*3};
 else if(nest&&l.traits.builder>0.45&&r<0.8)act={k:'build',until:t + 25,tx:nest.x,stay:7 + r2*5};
 else if(n>=2&&r>0.8)act={k:'play',t0:t,until:t + 2.4};
-else if(skyEv&&rs<skyEv*0.7)act=startMove('gaze');
+else if(skyEv&&rs<skyEv*0.7&&inView())act=startMove('gaze');
 else if(snowy&&rs<0.5)act=startMove('frolic');
 else if(t - lastSpecial<8){}
-else if(n>=2&&spring&&rs<0.16&&t -(prev.mvAt?.court??-1e9)>90){act=startMove('court');lastSpecial=t;}
-else if(n>=2&&rs<0.1&&t -(prev.mvAt?.tag??-1e9)>60){act=startMove('tag');lastSpecial=t;}
+else if(n>=2&&spring&&rs<0.16&&t -(prev.mvAt?.court??-1e9)>90&&okMove('court')){act=startMove('court');lastSpecial=t;}
+else if(n>=2&&rs<0.1&&t -(prev.mvAt?.tag??-1e9)>60&&okMove('tag')){act=startMove('tag');lastSpecial=t;}
 else if(cands.length&&movers<2&&rs<0.32){const k=pickSpecial();if(k){act=startMove(k);movers++;lastSpecial=t;}}
 if(act&&act.k==='bathe'&&!water&&wtx!=null){act.tx=wtx;act.until=t + 25;}
 if(act&&act.k==='shelter'){const sh=shelterFor(list,prev.x,z,m,lo,hi);act.tx=sh?sh.x:null;act.until=t + MOVE_SEC.shelter;}
@@ -282,11 +283,20 @@ const age=t -(act.t0??t);
 if(act.k==='build'){if(Math.abs(prev.x - act.tx)<=2){if(!act.at){act.at=t;act.until=t + act.stay;}hold=true;}else target=act.tx;}
 else if(act.k==='shelter'){if(act.tx!=null&&Math.abs(prev.x - act.tx)>2)target=act.tx;else hold=true;}
 else if(act.k==='bathe'&&act.tx!=null&&!act.at){if(Math.abs(prev.x - act.tx)>2)target=act.tx;else{act.at=act.t0=t;act.until=t + MOVE_SEC.bathe;hold=true;}}
-else if(act.k==='startle'){if(age<0.7)hold=true;else{if(!act.ran){act.ran=true;if(prev.dir!==act.run){prev.dir=act.run;prev.turnT=t;}}speed*=2.2;}}
-else if(act.k==='tag'){speed*=1.9;if(!act.flip&&age>MOVE_SEC.tag / 2){act.flip=true;prev.dir=!prev.dir;prev.turnT=t;}}
+else if(act.k==='startle'){if(age<0.9)hold=true;else{if(!act.ran){act.ran=true;if(prev.dir!==act.run){prev.dir=act.run;prev.turnT=t;}}speed*=2.8;}}
+else if(act.k==='tag'){
+speed*=2.4;
+const sxx=cam.x(prev.x,z),wallV=prev.dir?sxx + m>=b.W - 3:sxx<=3;
+if(act.d0==null){const fx1=prev.fx?.[1]??prev.x,away=fx1<=prev.x,room=(d2)=>(d2?b.W - sxx - m:sxx);act.d0=room(away)>=m*2?away:!away;act.g0=Math.max(0.95,Math.min(1.6,Math.abs(fx1 - prev.x)/ m));if(prev.dir!==act.d0){prev.dir=act.d0;prev.turnT=t;}}
+if(!act.flip&&(age>MOVE_SEC.tag / 2||(wallV&&age>0.6))){act.flip=true;act.fT=age;prev.dir=!prev.dir;prev.turnT=t;}else if(act.flip&&wallV&&age>act.fT + 0.8)act.until=t;
+}
 else if(act.k==='roll')speed*=1.3;
 else if(act.k==='frolic')speed*=1.15;
-else if(act.k==='court'){hold=true;act.side??=prev.dir;const c=age<0.3?0:Math.floor(age / 2.8);if(c!==act.c){if(act.c!=null){prev.dir=!prev.dir;prev.turnT=t;}act.c=c;}}
+else if(act.k==='court'){
+hold=true;
+if(act.side==null){act.side=(prev.fx?.[1]??prev.x - m)>prev.x;if(prev.dir!==act.side){prev.dir=act.side;prev.turnT=t;}}
+const sp=age>2.6&&age<3.0;if(sp!==!!act.spin){act.spin=sp;prev.dir=sp?!act.side:act.side;prev.turnT=t;}
+}
 else if(!MOVE_WALK.has(act.k))hold=true;
 }
 if(wp==='leaving'&&life.winter==='sleep'){
@@ -325,15 +335,16 @@ fade=Math.min(fade,1 - goP);
 w.f=fade;
 w.z=zd;w.lid=l.id;w.meat=l.traits.meat;w.last=[];w.ms=0;w.fx=w.fx||[];w.fv=w.fv||[];w.fd=w.fd||[];w.lx=w.lx||[];w.dg=w.dg||[];w.cs=w.cs||[];
 if(hx!=null&&Math.abs(w.x - hx)<=2&&w.dg[0]==null){w.dg[0]=t;w.dug=t;holes.set(l.id,{gx:Math.round(hx +(m>>1)),z:zd,m,dug:t + 2});}
-const kids=!ghost&&se&&se.kid!=null&&wp==='out'?(life.social==='herd'||life.social==='colony'?2:1):0,ks=se?kidScale(se.kid):1;
+const kids=!ghost&&se&&se.kid!=null&&wp==='out'&&!only.length?(life.social==='herd'||life.social==='colony'?2:1):0,ks=se?kidScale(se.kid):1;
 const total=n + kids,line=(wp==='leaving'&&life.winter==='migrate')||ghost;
 const playing=act&&act.k==='play'?t - act.t0:-1,hop=playing>=1.2&&playing<1.6;
 if(!ghost&&fade>0.3)drawn.set(l.id,{l,t});
 for(let i=0;i<Math.max(total,w.fv.length);i++){
 const kid=i>=n&&i<total,kk=kid?ks:1;
 const zt=fly?zd:Math.min(1,Math.max(0.26,zd +(i?((i%2?1:-1)*0.04*Math.ceil(i / 2)):0)+(life.social==='pair'&&i===1?0.05:0)));
+const zt2=act&&(act.k==='court'||act.k==='tag')&&i===1&&!fly?zd:zt;
 w.fz=w.fz||[];
-const zi0=fly||!i?zt:(w.fz[i]=w.fz[i]==null||!prev?zt:w.fz[i]+(zt - w.fz[i])*Math.min(1,dtz*1.5));
+const zi0=fly||!i?zt:(w.fz[i]=w.fz[i]==null||!prev?zt2:w.fz[i]+(zt2 - w.fz[i])*Math.min(1,dtz*1.5));
 const pu=i===0&&act&&act.spot&&(act.k==='perch'||act.k==='flower'||act.k==='hang')&&wp==='out'&&!ghost?Math.min(ease((t - act.t0)/(act.T??1.6)),ease((act.until - t)/(act.T??1.6))):0;
 const zi=fly?zi0 +(act&&act.spot&&act.spot.z!=null?(act.spot.z - zi0)*pu:0):Math.max(0.2,zi0 - goP*(swim?0.18:0.3)),sci=scaleAt(zi),mi=Math.max(4,Math.round(32*sci*kk*planK*(1 + 0.1*(l.dna.grow||0)))),ground=rowOf(g,zi);
 const y0=fly?Math.round(g.HZ -(0.12 +(((j + i*37)*0.29)%0.4))*g.H*0.9*sci):ground;
@@ -354,15 +365,15 @@ st=w.cs[i];
 if(playing>=0&&playing<1.2&&i===1)tx=w.x +(w.dir?1:-1)*mi*0.3;
 if(act&&act.k==='shelter'&&hold&&i<n)tx=w.x +(w.dir?-1:1)*i*mi*0.45;
 if(act&&act.mv&&!MOVE_WALK.has(act.k)&&i<n)tx=w.x +(w.dir?-1:1)*i*mi*1.2;
-if(act&&act.k==='court'&&i===1)tx=w.x +(act.side?1:-1)*mi*1.15;
-if(act&&act.k==='tag'&&i===1)tx=w.x +(w.dir?-1:1)*(act.flip?-1:1)*mi*1.05;
+if(act&&act.k==='court'&&i===1)tx=w.x +(act.side?1:-1)*mi*(t - act.t0>MOVE_SEC.court - 1.4?0.6:1.15);
+if(act&&act.k==='tag'&&i===1){const half=act.fT??MOVE_SEC.tag / 2,a2=t - act.t0,g0=act.g0??1.5,gap=!act.flip?g0 -(g0 - 0.95)*cl(a2 / half):0.95 + 0.65*cl((a2 - half)/(MOVE_SEC.tag / 2));tx=w.x +(w.dir?-1:1)*(act.flip?-1:1)*mi*gap;}
 if(act&&act.k==='frolic'&&i<n)tx=w.x +(w.dir?-1:1)*i*mi*1.25;
 if(w.dg[0]!=null&&hx!=null)tx=hx;
 tx=Math.max(edge.l?edge.L:lo,Math.min(edge.r?edge.R:hi,tx));
 const fx=w.fx[i]??(w.wake===t?w.x:w.ent===t?w.x +(w.dir?-1:1)*i*mi*0.85:tx),step=speed*((playing>=0||(act&&(act.k==='tag'||act.k==='court')))&&i===1?3:2.2)*dtz*(st==='in'?0:1);
 const nx=fx + Math.max(-step,Math.min(step,tx - fx));
 w.fx[i]=nx;x=Math.round(nx);
-if(act&&act.k==='court'&&i===1)dir=w.x>nx;else if(act&&act.k==='tag'&&i===1)dir=w.dir;else if(act&&act.mv&&!MOVE_WALK.has(act.k)&&i<n)dir=w.dir;else if(Math.abs(tx - nx)>4)dir=tx>nx;else if(w.fd[i]!=null)dir=colony?w.fd[i]:w.dir;
+if(act&&act.k==='court'&&i===1){const a3=t - act.t0;dir=(w.x>nx)!==(a3>3.5&&a3<3.9);}else if(act&&act.k==='tag'&&i===1&&(Math.abs(tx - nx)<=4||(tx>nx)===w.dir))dir=w.dir;else if(act&&act.mv&&!MOVE_WALK.has(act.k)&&i<n)dir=w.dir;else if(Math.abs(tx - nx)>4)dir=tx>nx;else if(w.fd[i]!=null)dir=colony?w.fd[i]:w.dir;
 w.fd[i]=dir;
 if(hx!=null&&w.dg[0]!=null&&Math.abs(nx - hx)<=2&&w.dg[i]==null)w.dg[i]=t;
 }
@@ -384,12 +395,12 @@ fj=plan==='hopper'?(air>0?2:ph<0.62?3:ph<0.85?0:1):air>0.15?3:1;
 const age=act?t -(act.t0??t):0,hopK=(k)=>-Math.max(1,Math.round(mi*k));
 if(act&&wp==='out'&&!fly&&!swim){
 if(act.k==='frolic'&&moving)jy=Math.min(jy,-Math.round(Math.abs(Math.sin(t*5.5 + i*1.3))*mi*0.1));
-if(act.k==='startle'&&age>=0&&age<0.4)jy=Math.min(jy,-Math.round(Math.sin((age / 0.4)*Math.PI)*mi*0.15));
-if(act.k==='court'&&i<=1&&age>0.3&&(age + i*0.6)%1.2<0.3)jy=Math.min(jy,hopK(0.06));
+if(act.k==='startle'&&age>=0&&age<0.5)jy=Math.min(jy,-Math.round(Math.sin((age / 0.5)*Math.PI)*Math.max(4,mi*0.18)));
+if(act.k==='court'&&i<=1&&age>0.3&&age<MOVE_SEC.court - 1.4){const q=(age + i*0.7)%1.4;if(q<0.45)jy=Math.min(jy,-Math.round(Math.sin((q / 0.45)*Math.PI)*Math.max(3,mi*0.16)));}
 }
 if(prev&&prev.fleeAt!=null&&t - prev.fleeAt<0.3&&!fly&&!swim)jy=Math.min(jy,hopK(0.08));
 const bathing=act&&act.k==='bathe'&&(i===0||i%2)&&(!act.tx||act.at)&&age>=0&&wp==='out'&&!fly&&!swim;
-if(bathing&&age%1.6>1.15)jy=Math.min(jy,-Math.round(Math.sin(((age%1.6)- 1.15)/ 0.45*Math.PI)*mi*0.12));
+if(bathing&&age>3.2&&age<4.4&&(age - 3.2)%0.6<0.4)jy=Math.min(jy,-Math.round(Math.sin((((age - 3.2)%0.6)/ 0.4)*Math.PI)*mi*0.12));
 if(kid&&moving&&!fly&&!swim&&Math.abs((w.fx[i]??x)- w.x)>mi*2.2)jy=Math.min(jy,-Math.round(Math.abs(Math.sin(t*7 + i))*mi*0.08));
 let mole=0;
 if(plan==='digger'&&!fly&&!swim&&wp==='out'&&!ghost&&w.dg[i]==null){
@@ -413,12 +424,12 @@ let perched=0,pinY=null;
 if(!pose&&act&&digF>=1&&wp==='out'&&!ghost){
 const ak=act.k,lead=i===0,side=SIDE_BOW.includes(plan),k1=mi>=18?2:1,mk=(tag,fn)=>memo(`mv:${key}:${mi}:${tag}`,fn);
 if(ak==='preen'&&lead&&still){if(Math.floor(t*2.5)%2)img=mk(`pb${side?1:0}`,()=>bowImg(simg,k1,side));}
-else if(ak==='tool'&&lead){const ph=(age*1.4)%1;img=age>3.4?(Math.floor(t*3)%2?mk(`pb${side?1:0}`,()=>bowImg(simg,k1,side)):simg):ph<0.55?mk('lift2',()=>liftImg(simg,2)):ph<0.8?mk(`pb2${side?1:0}`,()=>bowImg(simg,2,side)):simg;}
+else if(ak==='tool'&&lead){const ph=((age - 0.4)/ 1.2)%1;img=age<0.4?simg:age>4.0?(Math.floor(t*3)%2?mk(`pb${side?1:0}`,()=>bowImg(simg,k1,side)):simg):ph<0.55?mk('lift3',()=>liftImg(simg,3)):ph<0.75?mk(`pb2${side?1:0}`,()=>bowImg(simg,2,side)):simg;}
 else if(ak==='coil'&&lead)img=mk('coil',()=>coilImg(simg));
 else if(ak==='tongue'&&lead&&age>=1.5&&age<1.8)img=mk('gulp',()=>squashImg(simg,1));
 else if((ak==='roll'||(ak==='frolic'&&plan==='fluff'))&&moving){const q=Math.floor(x / Math.max(2,mi*0.25))%4;img=mk(`roll${dir?q:(4 - q)%4}`,()=>rollImg(simg,dir?q:4 - q));}
 else if(ak==='roar'&&lead&&age>0.3&&age<2.3)img=mk('roar',()=>mouthImg(liftImg(simg,2)));
-else if(ak==='gaze'&&still&&age>rnd(id,`gz${i}`)*0.8)img=mk('lift2',()=>liftImg(simg,2));
+else if(ak==='gaze'&&still&&age>rnd(id,`gz${i}`)*0.8)img=mk('lift3',()=>liftImg(simg,3));
 else if(ak==='wag'&&still&&(lead||i%2)){const d=Math.floor(t*7 + i)%2?1:-1;img=mk(`wag${d}`,()=>wagImg(simg,d));}
 else if(ak==='stretch'&&lead&&still)img=age<1.2?mk('stf',()=>bowImg(simg,2,true)):mk('stb',()=>bowBackImg(simg,2));
 else if(ak==='shelter'&&hold&&still)img=mk('hud',()=>squashImg(simg,1));
@@ -444,16 +455,18 @@ const bob=fly?Math.round(Math.sin(t*1.3 + j + i)*3*sci):0,sink=Math.round(w.sink
 const drop=w.drop!=null?Math.round(-(1 - cl((t - w.drop)/ 4))*g.H*0.22):0;
 const lift=fly&&goP>0?Math.round(-goP*g.H*0.3):0,hp=hop&&i<=1?-Math.max(1,Math.round(2*sci)):0;
 let top=y0 - mi + 1 + bob + sink + drop + lift + hp + jy + Math.round(mole*mi);
+if(img.pad){top -=img.pad;if(!dir)x -=img.pad;}
 if(perched>0){x=Math.round(x +(act.px - x)*perched);top=Math.round(top +(act.py - top)*perched);}
 let wyB=Infinity;
 w.bk=w.bk||[];{const goal=bathing?cl(age / 0.8)*cl((act.until - t)/ 0.8):0,b0=w.bk[i]??0;w.bk[i]=b0 + Math.max(-dtz*1.5,Math.min(dtz*1.5,goal - b0));}
 w.bs=w.bs||[];if(w.bk[i]<=0.01)w.bs[i]=dir;
-if(w.bk[i]>0.01){const k=w.bk[i];x +=(w.bs[i]?1:-1)*Math.round(mi*0.3*k);top +=Math.round(mi*0.18*k);wyB=ground - Math.round(mi*0.1);}
-if(act&&act.k==='startle'&&wp==='out'&&age>0.35&&age<0.7&&Math.floor(t*12)%2)x +=1;
+if(w.bk[i]>0.01){const k=w.bk[i];x +=(w.bs[i]?1:-1)*Math.round(mi*0.5*k);top +=Math.round(mi*0.3*k);wyB=ground - Math.round(mi*0.08);if(bathing&&age>1.5&&age<2.4)x +=Math.floor(t*10)%2?1:-1;}
+if(!bathing&&(w.bk[i]??0)>0.01)(w.drip||=[])[i]=t;
+if(act&&act.k==='startle'&&wp==='out'&&age>0.5&&age<0.9&&Math.floor(t*12)%2)x +=1;
 const sx=cam.x(x,zi);
 if(mole>0){holeAt(b,sx + mi / 2,ground,mi,L);if(mole<1)dustAt(b,sx + mi / 2,ground,t,L,soil);}
 if(mole>=1)continue;
-const it={wid:`${id}:${i}`,lid:l.id,y:pinY??ground,kind:'cr',img,gx:x,top,z:zi,flip:!dir,fly:fly||perched>0.05,swim,wy:swim?y0 - 1:wyB,wk:wyB<Infinity?0.55:undefined,fade:Math.min(fade,fv,digF),cut:mole>0?ground:Infinity};
+const it={wid:`${id}:${i}`,lid:l.id,y:pinY??ground,kind:'cr',img,gx:x,top,z:zi,flip:!dir,fly:fly||perched>0.05,swim,wy:swim?y0 - 1:wyB,wk:wyB<Infinity?0.8:undefined,fade:Math.min(fade,fv,digF),cut:mole>0?ground:Infinity};
 if(mi>w.ms)w.ms=mi;
 list.push(it);w.last.push(it);
 if(sw&&fade>0.3){
@@ -469,24 +482,26 @@ const ak=act.k,R=inkCols(img),n2=R.n,d=dir?1:-1,fc=dir?R.r:n2 - 1 - R.r;
 const frontX=sx + fc + d,mouthY=top +(R.top[R.r]>=0?R.top[R.r]+ Math.max(1,Math.round(mi*0.06)):Math.round(R.t +(R.b - R.t)*0.3));
 if(i===0&&ak==='tongue'){
 const reach=Math.max(4,Math.round(mi*0.5)),bx=frontX + d*reach;
-if(age<1.2)bugAt(b,bx,mouthY +(age<0.9?Math.round(Math.sin(t*5))- 1:0),t,L);
-else if(age<1.32){const len=Math.max(1,Math.round(reach*(age - 1.2)/ 0.12));tongueAt(b,frontX,mouthY,len,d,L);bugAt(b,bx,mouthY,t,L);}
-else if(age<1.5){const len=Math.max(1,Math.round(reach*(1.5 - age)/ 0.18));tongueAt(b,frontX,mouthY,len,d,L);bugAt(b,frontX + d*len,mouthY,t,L);}
+if(age<1.2){const by=mouthY +(age<0.9?Math.round(Math.sin(t*5))- 1:0);later.push(()=>bugAt(b,bx,by,t,L));}
+else if(age<1.32){const len=Math.max(1,Math.round(reach*(age - 1.2)/ 0.12));later.push(()=>{tongueAt(b,frontX,mouthY,len,d,L);bugAt(b,bx,mouthY,t,L);});}
+else if(age<1.5){const len=Math.max(1,Math.round(reach*(1.5 - age)/ 0.18));later.push(()=>{tongueAt(b,frontX,mouthY,len,d,L);bugAt(b,frontX + d*len,mouthY,t,L);});}
 }
-if(i===0&&(ak==='coil'||ak==='flick')&&(t*(ak==='coil'?0.9:1.4))%1<0.3)tongueAt(b,frontX,mouthY,Math.max(2,Math.round(mi*0.1)),d,L,true);
-if(i===0&&ak==='roar'&&age>0.5&&age<2.3){roarAt(b,frontX + d,mouthY,d,age,mi,L);if(!act.pushed){act.pushed=true;roars.push({x:x,z:zi,t,r:mi*2.2,w});if(roars.length>6)roars.shift();}}
-if(i===0&&ak==='tool'&&still)toolAt(b,frontX,ground,d,age,mi,L,model.terrain?.stone||[128,128,136],soil);
-if(i===0&&ak==='startle'&&age>0.7&&age<1.1)dustAt(b,sx + mi / 2,ground,t,L,soil,4);
+if(i===0&&(ak==='coil'||ak==='flick')&&(t*(ak==='coil'?0.9:1.4))%1<0.3)later.push(()=>tongueAt(b,frontX,mouthY,Math.max(2,Math.round(mi*0.1)),d,L,true));
+if(i===0&&ak==='roar'&&age>0.5&&age<2.3){later.push(()=>roarAt(b,frontX + d,mouthY,d,age,mi,L));if(!act.pushed){act.pushed=true;roars.push({x:x,z:zi,t,r:mi*2.2,w});if(roars.length>6)roars.shift();}}
+if(i===0&&ak==='tool')later.push(()=>toolAt(b,frontX,ground,d,age,mi,L,model.terrain?.stone||[128,128,136],soil,mouthY,top + R.t));
+if(ak==='tag'&&i<=1&&moving){const kx=sx + Math.round(dir?mi*0.25:mi*0.75),kt=t + i*0.37;later.push(()=>kickAt(b,kx,ground,kt,L,soil,dir?-1:1,2));}
+if(ak==='startle'&&((age>0.42&&age<0.75)||(age>0.9&&age<2.2))){const kx=Math.round(sx + mi / 2),back=age<0.9?0:dir?-1:1;later.push(()=>kickAt(b,kx,ground,t,L,soil,back,age<0.9?4:3));}
 if(i===0&&ak==='mound'){
 const mw=Math.max(3,Math.round(mi*0.3)),mh=Math.max(2,Math.round(mi*0.26)),mx=frontX + d*(mw + 1);
 if(age>0.6&&age<3.2)dustAt(b,mx,ground,t,L,soil);
 if(age>1&&age<2.6)moundAt(b,mx,ground,mw,Math.max(1,Math.round(mh*(age - 1)/ 1.6)),L,soil);
 if(age>=2.6&&!act.made){act.made=true;mounds.push({gx:x +(mx - sx),z:zi,y:ground,w:mw,h:mh,t});if(mounds.length>12)mounds.shift();}
 }
-if(bathing){const wc2=model.water.col.map((c)=>c*0.3 + 255*0.7),cx2=sx + Math.round(mi / 2);for(const sd of[-1,1])puffAt(b,cx2 + sd*Math.round(mi*0.32),wyB,((t*1.4 + i*0.3 +(sd>0?0.5:0))%1),mi*2.2,L,wc2,4);if(age%1.6>1.15)puffAt(b,cx2,wyB,((age%1.6)- 1.15)/ 0.45,mi*2.6,L,wc2,7);}
+if(bathing&&wyB<Infinity){const wc2=[244,248,255],cx2=sx + Math.round(mi / 2);const wy2=wyB;later.push(()=>{if(age>1.5&&age<3.0)splashRingAt(b,cx2,wy2,(age - 1.5)/ 1.5,mi,L,wc2);if(age>3.2&&age<4.4)puffAt(b,cx2,wy2,((age - 3.2)%0.6)/ 0.6,mi*2.6,L,wc2,8);});}
 if(ak==='frolic'&&moving&&se&&se.snow>0.05&&Math.floor(t*4 + i)%3===0)puffAt(b,sx + mi / 2,ground,(t*2 + i*0.4)%1,mi,L,[240,244,252],3);
-if(ak==='court'&&i===0&&age>0.4)petalAt(b,sx + mi / 2,top + R.t - 1,age,L,[255,196,214]);
+if(ak==='court'&&i===0&&age>0.4)later.push(()=>petalAt(b,sx + mi / 2,top + R.t - 1,age,L,[255,196,214]));
 }
+if(w.drip?.[i]!=null&&t - w.drip[i]<1.6&&!bathing){const dx0=sx + Math.round(mi / 2),dy0=top + Math.round(mi*0.55),da=t - w.drip[i];later.push(()=>dripAt(b,dx0,dy0,ground,da,mi,L,model.water.col.map((c)=>c*0.3 + 255*0.7)));}
 if(pose==='eat')grassAt(b,sx +(dir?mi*0.85:mi*0.15),ground,mi,t,L,grassC);
 if(pose==='build'||pose==='dig')dustAt(b,sx + mi / 2,ground,t,L,soil);
 if(arrive!=null&&i===0)sparkleAt(b,info,sx + mi / 2,top + mi*0.6,mi,t - arrive,causeColor(v,'speciation',l.id));

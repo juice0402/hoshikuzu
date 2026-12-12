@@ -6,7 +6,7 @@ import { view } from '../src/sim/world.js';
 import { drawWindow } from '../src/view/scene.js';
 import { setContractDebug, setLifeDebug } from '../src/view/land/life.js';
 import { debugThings, debugWalkers } from '../src/view/land/things.js';
-import { inkCols, liftImg, rollImg, flipVImg, coilImg, mouthImg, wagImg, bowBackImg, movesOf, MOVE_SEC } from '../src/view/land/moves.js';
+import { inkCols, liftImg, rollImg, flipVImg, coilImg, mouthImg, wagImg, bowBackImg, movesOf, MOVE_SEC, toolAt, kickAt, splashRingAt } from '../src/view/land/moves.js';
 
 const box = () => ({ W: 181, H: 253, d: new Uint8ClampedArray(181 * 253 * 4) });
 const T0 = 1.7e12;
@@ -42,6 +42,27 @@ test('体の形：整数ピクセルのまま・足もとがそろう・色は �
   assert.ok(inkCols(liftImg(img, 2)).t < I.t, '頭が上がる');
   const c = inkCols(coilImg(img)); assert.ok(c.r - c.l < I.r - I.l, 'とぐろは ちぢむ');
   assert.ok(cnt(mouthImg(img)) < cnt(img), '口があく');
+  // 頭が絵の上のはしにある子：上と右に すき間を足して（四角のまま）頭を上げる。足もとの行は pad だけ下がる（呼ぶ側が top を pad だけ上げる）
+  const top0 = { pixels: px.map((row, y) => (y + 5 < n ? px[y + 5].slice() : row.map(() => 0))), palette: img.palette }, T0i = inkCols(top0);
+  assert.equal(T0i.t, 1);
+  const up = liftImg(top0, 3), U = inkCols(up);
+  assert.equal(up.pixels.length, up.pixels[0].length, '四角のまま'); assert.equal(up.pad, 3 - T0i.t);
+  assert.equal(U.b - up.pad, T0i.b, '足もとは そのまま'); assert.equal(cnt(up) >= cnt(top0), true);
+  assert.equal(mouthImg(up).pad, up.pad, '口をあけても pad は のこる');
+});
+
+test('石で木の実・土けむり・しぶき：窓の中に 点を打つ（整数ピクセル・同じ時刻なら同じ絵）', () => {
+  const L = { amb: [0.5, 0.5, 0.5], key: [0.6, 0.6, 0.6], day: 1, night: 0 }, sum = (b) => b.d.reduce((a, v) => a + v, 0);
+  for (const age of [0.2, 0.9, 1.4, 4.5]) {
+    const b1 = box(), b2 = box();
+    toolAt(b1, 90, 200, -1, age, 30, L, [120, 110, 100], [110, 90, 70], 180, 176); toolAt(b2, 90, 200, -1, age, 30, L, [120, 110, 100], [110, 90, 70], 180, 176);
+    assert.ok(sum(b1) > 0, `石と実が見える ${age}`); assert.deepEqual(b1.d, b2.d);
+  }
+  const lit = (b) => { let y0 = 1e9; for (let i = 0; i < b.d.length; i += 4) if (b.d[i] || b.d[i + 1] || b.d[i + 2]) y0 = Math.min(y0, Math.floor(i / 4 / 181)); return y0; };
+  const up = box(); toolAt(up, 90, 200, -1, 0.95, 30, L, [120, 110, 100], [110, 90, 70], 180, 176);
+  assert.ok(lit(up) < 176, '持ち上げた石は 頭より上');
+  const k = box(); kickAt(k, 90, 200, 3.3, L, [110, 90, 70], -1, 3); assert.ok(sum(k) > 0 && lit(k) < 200, '土けむりは 地面の上');
+  const s = box(); splashRingAt(s, 90, 200, 0.3, 24, L, [244, 248, 255]); assert.ok(lit(s) < 196, 'しぶきは 水の線より上へ');
 });
 
 test('体型ごとの得意技の表（いまの体型と部位で できる物）', () => {

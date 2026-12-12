@@ -410,6 +410,7 @@ if(info.wantTowns&&(info.critters||=[]).length<4){const k=inkBox(s.img,s.flip);i
 }
 if(glowRoles.length&&info.lights.length<50)collectGlow(s,x,glowRoles,L,info);
 }
+if(info.after){for(const f of info.after)f();info.after=null;}
 markFocus(b,t);
 if(debugThings.onFrame)debugThings.onFrame(list,t);
 }
