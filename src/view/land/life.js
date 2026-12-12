@@ -49,7 +49,7 @@ export function orbitOf(v, where) {
 //   v.era：'planet'｜'life'｜'civ'（無い時は 町がある→civ・命がいる→life・ほか→planet）
 //   v.marks：[{ act, tick, until, power }]（無い時は []）・v.fatigue[act]：0〜1（無い時は 0）・ev.cause：{ act, tick }
 //   colonySpot(p).under（geo.js・無い時は false）＝コロニーが海の底。確かめ用：?era= ?under=1|deep ?marks=nurture,spread
-const cdbg = { era: null, under: null, marks: [], acts: false, crisis: null, avert: false, moves: [] };
+const cdbg = { era: null, under: null, marks: [], acts: false, crisis: null, avert: false, moves: [], only: [] };
 export function setContractDebug(o = {}) {
   cdbg.era = ['planet', 'life', 'civ'].includes(o.era) ? o.era : null;
   cdbg.under = o.under == null || o.under === '' || o.under === '0' ? null : o.under === 'deep' ? 'deep' : 'shallow';
@@ -59,9 +59,12 @@ export function setContractDebug(o = {}) {
   const k = ['sun', 'asteroid', 'core', 'hot', 'ice'].includes(o.crisis) ? o.crisis : null, st = o.stage === 'peak' ? 'peak' : 'omen', cp = Math.max(0, Math.min(1, Number(o.cp ?? 0.6) || 0));
   cdbg.crisis = k ? crisisView({ kind: k, stage: st, start: 0, peakAt: 100, end: 200, defense: 0 }, st === 'omen' ? cp * 100 : 100 + cp * 100) : null;
   cdbg.avert = o.avert === true || o.avert === '1' || o.avert === 1;
+  cdbg.only = String(o.only || '').split(',').filter(Boolean);
   cdbg.moves = String(o.moves || '').split(',').filter(Boolean); // 12/12：?moves=perch,roar…＝その動きを すぐ・くり返し（確かめ用・critters.js）
 }
 export const movesDebug = () => cdbg.moves;
+// ?only=avian,quad＝窓に出す生き物を その体型だけ（3系統まで・群れは2体まで）＝確かめ用に まわりを少なく（12/12）
+export const onlyDebug = () => cdbg.only;
 // 操作の値段（しくみの COEF.costs）。確かめ用 ?acts=1 で、まだしくみに無い ルール版9 の操作も仮に（押してもしくみは動かない）
 export const NEW_ACTS = { nurture: 30, spread: 30, wisdom: 40, prosper: 40, explore: 45 };
 export const costsOf = (v) => (cdbg.acts ? { ...NEW_ACTS, ...(v?.costs || {}) } : v?.costs || {});

@@ -37,7 +37,8 @@ test('体の形：整数ピクセルのまま・足もとがそろう・色は �
   const cnt = (im) => im.pixels.flat().filter(Boolean).length, colors = (im) => new Set(im.pixels.flat().filter(Boolean));
   for (const q of [1, 2, 3]) { const r = rollImg(img, q), R = inkCols(r); assert.equal(cnt(r), cnt(img), `回しても 点の数は同じ ${q}`); assert.equal(R.b, I.b, '足もとの行はそのまま'); }
   const f = flipVImg(img); assert.equal(cnt(f), cnt(img)); assert.equal(inkCols(f).t, n - 1 - I.b);
-  for (const im of [liftImg(img, 2), coilImg(img), mouthImg(img), wagImg(img, 1), bowBackImg(img, 2)]) { for (const c of colors(im)) assert.ok(colors(img).has(c)); assert.ok(inkCols(im).b <= I.b, '地面に めりこまない'); }
+  for (const im of [liftImg(img, 2), mouthImg(img), wagImg(img, 1), bowBackImg(img, 2)]) { for (const c of colors(im)) assert.ok(colors(img).has(c)); assert.ok(inkCols(im).b <= I.b, '地面に めりこまない'); }
+  const co = coilImg(img); for (const c of colors(co)) assert.ok(colors(img).has(c) || [1, 2, 3, 4].includes(c), 'とぐろは 役わりの色（りんかく・かげ・体・明るい）か もとの色'); assert.equal(inkCols(co).b, I.b, 'とぐろも 足もとはそのまま');
   assert.ok(inkCols(liftImg(img, 2)).t < I.t, '頭が上がる');
   const c = inkCols(coilImg(img)); assert.ok(c.r - c.l < I.r - I.l, 'とぐろは ちぢむ');
   assert.ok(cnt(mouthImg(img)) < cnt(img), '口があく');
@@ -60,7 +61,7 @@ test('体型ごとの得意技の表（いまの体型と部位で できる物�
 
 test('得意技（確かめ用 ?moves）：鳥は物の上にとまる（宙に浮かない・めりこまない）・カエルの舌・ヘビのとぐろ', () => {
   let perchOk = 0, perchBad = 0;
-  const kinds = run(landS, { ...land, moves: 'perch,tongue,coil' }, 10, (list, walkers) => {
+  const kinds = run(landS, { ...land, moves: 'perch,tongue,coil' }, 25, (list, walkers) => {
     for (const [id, w] of walkers) {
       const a = w.act; if (!a || a.k !== 'perch' || !a.spot || a.T == null) continue;
       const it = list.find((x) => x.wid === `${id}:0`), t = w.t, u = Math.min((t - a.t0) / a.T, (a.until - t) / a.T);
@@ -69,14 +70,15 @@ test('得意技（確かめ用 ?moves）：鳥は物の上にとまる（宙に�
       if (it.top + R.b === a.spot.y - 1 && it.fly) perchOk++; else perchBad++;
     }
   });
-  assert.ok(kinds.perch && kinds.tongue && kinds.coil, JSON.stringify(kinds));
+  const k2 = run(landS, { ...land, moves: 'tongue', only: 'hopper' }, 10); // まわりが あいている時だけ（窓で読めるように）
+  assert.ok(kinds.perch && kinds.coil && k2.tongue, JSON.stringify(kinds) + JSON.stringify(k2));
   assert.ok(perchOk > 0 && perchBad === 0, `とまった足もと ${perchOk}・ずれ ${perchBad}`);
 });
 
 test('天気と空：雨やどり・暑い日の水浴び・雪で はしゃぐ・オーロラを見上げる・地ゆれで びっくり', () => {
   const rain = run(ecoS, { ...eco, moves: '', fx: (s) => ({ rain: T0 + s * 1000 - 2000 }) }, 20);
   assert.ok(rain.shelter, `雨（ふつうに） ${JSON.stringify(rain)}`);
-  const bs = sc('動き：暑い日の水浴び'); assert.ok(run(ecoS, { ...bs, fx: () => ({ warm: T0 - 1500 }) }, 20).bathe, '水浴び');
+  const bs = sc('動き：暑い日の水浴び'), bS = grow(bs.seed, bs.opts); assert.ok(run(bS, { ...bs, fx: () => ({ warm: T0 - 1500 }) }, 20).bathe, '水浴び');
   assert.ok(run(ecoS, { ...eco, time: 0.12, year: 0.75, tilt: 40, lat: 0.5, life: 'stay', moves: 'frolic' }, 6).frolic, '雪');
   assert.ok(run(ecoS, { ...eco, time: 0, year: 0.75, tilt: 60, lat: 0.9, moves: 'gaze' }, 6).gaze, 'オーロラ');
   const q = sc('動き：地ゆれで びっくり'), qs = grow(q.seed, q.opts);
@@ -92,7 +94,7 @@ test('生き物どうし：求愛ダンス（春のつがい）・追いかけ�
 
 test('ふつうの時は せわしなくない：10分で いろいろ・同じ子が 同じ得意技を つづけない・同時に得意技は2体まで', () => {
   let maxCon = 0; const lastK = new Map(); let rep = 0;
-  const k = run(landS, { ...land, moves: '' }, 600, (list, walkers) => {
+  const k = run(landS, { ...land, moves: '', only: '' }, 600, (list, walkers) => { // ふつうの時（確かめ用の only なし）
     let con = 0;
     for (const [id, w] of walkers) { const a = w.act; if (!a || !a.mv || w.t < a.t0 || w.t > a.until) continue; con++; if (lastK.get(id)?.a !== a) { if (lastK.get(id)?.k === a.k && a.k !== 'hang') rep++; lastK.set(id, { a, k: a.k }); } } // コウモリの昼の休みは のぞく
     maxCon = Math.max(maxCon, con);

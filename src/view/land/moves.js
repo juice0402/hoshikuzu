@@ -48,8 +48,8 @@ export function mouthImg(img) {
   let hb = top[r]; while (hb + 1 <= b && px[hb + 1][r]) hb++;
   const y = Math.round((top[r] + hb) / 2);
   if (hb - top[r] < 2) return img;
-  for (let x = r - 1; x <= r; x++) px[y][x] = 0;
-  if (y + 1 <= hb) px[y + 1][r] = 0;
+  const w = Math.max(2, Math.min(4, Math.round((hb - top[r]) * 0.8)));
+  for (let x = r - w + 1; x <= r; x++) { px[y][x] = 0; if (x >= r - 1 && y + 1 < hb) px[y + 1][x] = 0; } // 口の中は すきま（2行・前の2列）
   return { pixels: px, palette: img.palette };
 }
 // しっぽをふる：うしろのはし（左 1/4）の上の方を d ドット上下
@@ -81,13 +81,22 @@ export function rollImg(img, q) {
 }
 // さかさま（コウモリのぶら下がり）
 export const flipVImg = (img) => ({ pixels: img.pixels.slice().reverse(), palette: img.palette });
-// とぐろ：体を横に 6割にちぢめて、少し低く（まるまって休む）
+// とぐろ：体の色で 重なった輪（下が大きく・上が小さく）をえがき、てっぺんに頭（もとの絵の前の 1/4）をのせる。光は左上
+//   役わりの色（palette.js の ROLE：1 りんかく・2 かげ・3 体・4 明るい）で ぬるので、その子の色のまま
 export function coilImg(img) {
   const { l, r, t, b, n } = inkCols(img);
   if (b < 0) return img;
-  const w = r - l + 1, w2 = Math.max(3, Math.round(w * 0.6)), cx = Math.round((l + r) / 2), x0 = cx - (w2 >> 1), old = img.pixels, px = Array.from({ length: n }, () => new Array(n).fill(0));
-  for (let y = t; y <= b; y++) for (let x = 0; x < w2; x++) { const sx = l + Math.min(w - 1, Math.round((x * (w - 1)) / Math.max(1, w2 - 1))), v = old[y][sx]; if (v && x0 + x >= 0 && x0 + x < n) px[y][x0 + x] = v; }
-  return squashImg({ pixels: px, palette: img.palette }, Math.max(1, Math.round((b - t) * 0.15)));
+  const old = img.pixels, px = Array.from({ length: n }, () => new Array(n).fill(0)), w = r - l + 1, h = b - t + 1;
+  const cx = Math.round((l + r) / 2), R0 = Math.max(3, Math.round(Math.min(w * 0.32, h * 0.9))), th = Math.max(2, Math.round(h * 0.2)); // 輪の半分のはば・半分の厚み（低く広く）
+  const ring = (cy, R, H) => { for (let y = -H; y <= H; y++) for (let x = -R; x <= R; x++) { const e = (x / (R + 0.5)) ** 2 + (y / (H + 0.5)) ** 2; if (e > 1) continue; const X = cx + x, Y = cy + y; if (X < 0 || Y < 0 || X >= n || Y >= n) continue; px[Y][X] = e > 0.62 ? 1 : x < -R * 0.3 && y < 0 ? 4 : x > R * 0.35 || y > H * 0.4 ? 2 : 3; } };
+  ring(b - th, R0, th); // 下の輪
+  ring(b - th * 2 - 1, Math.max(2, Math.round(R0 * 0.72)), Math.max(1, th - 1)); // 上の輪
+  // 頭：もとの絵の前の 1/4 を、上の輪の上へ
+  const hw = Math.max(2, Math.round(w * 0.22)), hx0 = r - hw + 1, top2 = b - th * 3 - 1;
+  let ht = n, hb = -1; for (let y = t; y <= b; y++) for (let x = hx0; x <= r; x++) if (old[y][x]) { ht = Math.min(ht, y); hb = Math.max(hb, y); }
+  if (hb >= 0) hb = Math.min(hb, ht + Math.max(2, Math.round((hb - ht) * 0.6))); // 頭だけ（首は入れない）
+  if (hb >= 0) { const dy = top2 - hb + 1, dx = cx - Math.round((hx0 + r) / 2) + Math.round(R0 * 0.4); for (let y = ht; y <= hb; y++) for (let x = hx0; x <= r; x++) { const v = old[y][x], X = x + dx, Y = y + dy; if (v && X >= 0 && Y >= 0 && X < n && Y < n) px[Y][X] = v; } }
+  return { pixels: px, palette: img.palette };
 }
 // ふるえて うずくまる（雨やどり）・羽づくろい（頭を下げる）は acts.js の squashImg・bowImg
 export { bowImg, squashImg };
@@ -107,10 +116,10 @@ export function bugAt(b, x, y, t, L) {
 }
 // ほえる声：前へ広がる3つの弧（うすい）
 export function roarAt(b, x, y, dir, age, m, L) {
-  const c = litC([240, 236, 226], L);
+  const c = litC([250, 246, 232], L);
   for (let k = 0; k < 3; k++) {
-    const ph = (age * 1.6 + k / 3) % 1, r = 2 + ph * m * 0.5, a = 0.7 * (1 - ph);
-    for (let s = -2; s <= 2; s++) { const th = s * 0.28; put(b, x + dir * Math.cos(th) * r, y + Math.sin(th) * r, c, a); }
+    const ph = (age * 1.3 + k / 3) % 1, r = 3 + ph * m * 0.85, a = 0.95 * (1 - ph * 0.8), n = Math.max(5, Math.round(r * 1.3)); // 前へ ひろがる「）」の弧
+    for (let s = 0; s <= n; s++) { const th = (s / n - 0.5) * 1.3; put(b, x + dir * Math.cos(th) * r, y + Math.sin(th) * r, c, a); if (r > 6) put(b, x + dir * (Math.cos(th) * r - 1), y + Math.sin(th) * r, c, a * 0.5); }
   }
 }
 // 雪けむり・水しぶきの小さな粒（col）
@@ -120,13 +129,13 @@ export function puffAt(b, x, y, age, m, L, col, n = 4) {
 }
 // 石で木の実を割る：前の地面に 石（灰）と 木の実（茶）・たたくたびに小さな粒・おわりは2つに割れる
 export function toolAt(b, x, y, dir, age, m, L, stone, soil) {
-  const s = litC(stone, L), nut = litC([132, 88, 52], L), w = Math.max(1, Math.round(m / 12));
-  for (let k = 0; k < w + 1; k++) put(b, x + dir * k, y, s);
-  if (w > 1) put(b, x + dir * 1, y - 1, s.map((v) => Math.min(255, v * 1.15)));
-  const nx = x + dir * (w + 2), split = age > 3;
-  if (!split) put(b, nx, y, nut); else { put(b, nx - 1, y, nut); put(b, nx + 1, y, nut); }
-  const hit = (age * 1.6) % 1;
-  if (!split && hit < 0.2) { put(b, nx, y - 2, litC([250, 244, 220], L), 0.8); put(b, nx + dir, y - 1, litC(soil, L), 0.6); }
+  const s = litC(stone, L), sl = s.map((v) => Math.min(255, v * 1.3 + 12)), sd = s.map((v) => v * 0.7), nut = litC([150, 98, 54], L), nd = nut.map((v) => v * 0.68), w = Math.max(2, Math.round(m / 9));
+  for (let k = 0; k <= w; k++) { put(b, x + dir * k, y, sd); put(b, x + dir * k, y - 1, k === 0 ? sl : s); } // 石（光は左上）
+  if (w > 2) put(b, x + dir, y - 2, sl);
+  const nx = x + dir * (w + 2), split = age > 3.1, gap = split ? Math.min(2, Math.round((age - 3.1) * 4)) : 0;
+  for (const [dx, sh] of split ? [[-1 - gap, 0], [1 + gap, 0]] : [[0, 0], [dir, 0]]) { put(b, nx + dx, y, nd); put(b, nx + dx, y - 1, nut); } // 木の実（2つに割れて ころがる）
+  const hit = (age * 1.4) % 1;
+  if (!split && hit < 0.18 && age > 0.4) { const sp = litC([255, 248, 222], L); put(b, nx, y - 3, sp, 0.9); put(b, nx - 1, y - 2, sp, 0.6); put(b, nx + 1, y - 2, sp, 0.6); put(b, nx + dir * 2, y - 1, litC(soil, L), 0.7); } // コツン（光と かけら）
 }
 // 土を盛る（もぐる子）：前に土の山（gx は窓の x・h は高さ）。年が たつと 少しずつ ならす
 export function moundAt(b, x, y, w, h, L, soil) {
@@ -156,7 +165,7 @@ export function movesOf(dna, traits, opt = {}) {
   return out;
 }
 // 動きの長さ（秒）
-export const MOVE_SEC = { perch: 11, preen: 3, coil: 8, flick: 2.6, tongue: 2.6, hang: 30, roll: 4, roar: 2.6, flower: 9, mound: 4, wag: 2.6, stretch: 2.4, tool: 5,
+export const MOVE_SEC = { perch: 11, preen: 3, coil: 8, flick: 2.6, tongue: 2.6, hang: 30, roll: 4, roar: 2.6, flower: 14, mound: 4, wag: 2.6, stretch: 2.4, tool: 5,
   shelter: 14, bathe: 5, frolic: 4, gaze: 4, startle: 3.4, tag: 5, court: 5.6 };
 // 歩きながらする物（ほかは止まって）
 export const MOVE_WALK = new Set(['roll', 'frolic', 'tag', 'startle', 'shelter']);

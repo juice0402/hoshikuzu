@@ -23,7 +23,7 @@ let debugTime=QS.get('time')==null?undefined:Number(QS.get('time'));
 const qn=(k)=>(QS.get(k)==null?undefined:Number(QS.get(k)));
 let debugSeason=qn('season'),debugYear=qn('year');
 setLifeDebug(QS.get('life'),{tilt:QS.get('tilt'),ecc:QS.get('ecc'),peri:QS.get('peri'),lat:QS.get('lat')});
-setContractDebug({era:QS.get('era'),under:QS.get('under'),marks:QS.get('marks'),acts:QS.get('acts'),crisis:QS.get('crisis'),stage:QS.get('stage'),cp:QS.get('cp'),avert:QS.get('avert'),moves:QS.get('moves')});
+setContractDebug({era:QS.get('era'),under:QS.get('under'),marks:QS.get('marks'),acts:QS.get('acts'),crisis:QS.get('crisis'),stage:QS.get('stage'),cp:QS.get('cp'),avert:QS.get('avert'),moves:QS.get('moves'),only:QS.get('only')});
 const dbg={scene:false,fps60:false,panel:null};
 const pressed={};
 let wxWait=QS.get('wx'),winReady=false;
