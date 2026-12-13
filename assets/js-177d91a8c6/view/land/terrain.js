@@ -7,6 +7,13 @@ export const K={SKY:1,FAR:2,MID:3,GROUND:4,WATER:5,ICE:6};
 const cl=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 const hashF=(x,y)=>{const h=Math.sin(x*12.9898 + y*78.233)*43758.5453;return h - Math.floor(h);};
 const quantile=(vals,f)=>{const s=Float32Array.from(vals).sort();return s[Math.min(s.length - 1,Math.max(0,Math.floor(f*s.length)))];};
+function slopeOf(h,r){
+const n=h.length,s=new Float32Array(n),o=new Float32Array(n);
+for(let x=0;x<n;x++){let a=0,c=0;for(let k=-r;k<=r;k++){const q=x + k;if(q>=0&&q<n){a +=h[q];c++;}}s[x]=a / c;}
+for(let x=0;x<n;x++){const a=Math.max(0,x - r),b=Math.min(n - 1,x + r);o[x]=b>a?(s[b]- s[a])/(b - a):0;}
+return o;
+}
+const faceOf=(s,k)=>{const f=cl(-s*k,-1,1);return Math.sign(f)*Math.abs(f)**0.6;};
 export function buildLand(model,W,H){const it=buildLandSteps(model,W,H);for(;;){const r=it.next();if(r.done)return r.value;}}
 export function*buildLandSteps(model,W,H){
 const HZ=Math.round(H*0.5),n=W*H,T=model.terrain,G=model.ground,Wt=model.water;
@@ -33,6 +40,9 @@ for(let x=cx - w;x<=cx + w;x++)if(x>=0&&x<W)farH[x]=Math.max(farH[x],h*(1 - Math
 const farTop=Int16Array.from(farH,(h)=>HZ - 1 - Math.round(H*0.2*T.relief*h));
 const midTop=Int16Array.from(midH,(h)=>HZ + 1 - Math.round(H*0.065*T.relief*(T.hills??1)*h));
 g.farTop=farTop;g.midTop=midTop;
+const farPx=Float32Array.from(farH,(h)=>H*0.2*T.relief*h),FR=[2,3,5,8,12,18],farS=FR.map((r)=>slopeOf(farPx,r));
+const farSlope=(x,d)=>{const r=2 + d*0.45;let k=0;while(k<FR.length - 2&&FR[k + 1]<r)k++;const f=cl((r - FR[k])/(FR[k + 1]- FR[k]));return farS[k][x]+(farS[k + 1][x]- farS[k][x])*f;};
+const midS=slopeOf(Float32Array.from(midH,(h)=>H*0.065*T.relief*(T.hills??1)*h),2);
 const NG=Math.max(0,H - HZ - 2)*W,gv=new Float32Array(NG),wv=new Float32Array(NG);
 let gp=0;
 const groundUV=(x,y)=>{const z=(y - HZ)/(H - HZ),D=1 /(z*0.94 + 0.06);return[z,((x - W / 2)/ W)*D*2.2,D];};
@@ -55,18 +65,20 @@ const mainRows=(y0,y1)=>{for(let y=y0;y<y1;y++)for(let x=0;x<W;x++){
 const i=y*W + x,ft=farTop[x],mt=midTop[x];
 if(y<ft&&y<mt){g.mask[i]=K.SKY;continue;}
 if(y<mt){
-const into=(y - ft)/ Math.max(1,HZ - ft),sl=cl((farTop[Math.min(W - 1,x + 1)]- farTop[Math.max(0,x - 1)])*0.45,-1,1);
+const into=(y - ft)/ Math.max(1,HZ - ft);
+const xs=Math.max(0,Math.min(W - 1,x + Math.round((nd(wrap(x*0.031 + 0.21),0.15 + into*0.5)- 0.5)*(3 + 8*into))));
+const sl=faceOf(farSlope(xs,y - ft),2.4);
 const str=nd(wrap(x*0.019 + y*0.006),(y / H)*0.6)- 0.5;
 let c=mix(T.far,model.ground.grass,G.vegFar*0.45*into**0.8).map((v)=>v*(0.9 + str*0.2));
-if(T.snowFar>0&&into<T.snowFar*0.45 + str*0.35 - 0.04)c=mix(G.snow,[196,210,234],cl(-sl));
+if(T.snowFar>0&&into<T.snowFar*0.45 + str*0.35 - 0.04)c=mix(G.snow,[196,210,234],cl(sl)*0.8);
 if(T.style==='spire'&&into<0.5&&farH[x]>0.5)c=mix(c,T.crystal??[190,160,240],0.45);
 g.cls[i]=1;g.rank[i]=Math.round(cl(into)*255);
-g.mask[i]=K.FAR;put(i,c);g.face[i]=sl*(1 - into*0.6);g.far[i]=0.62;g.edge[i]=y===ft?1:0;g.z[i]=0;
+g.mask[i]=K.FAR;put(i,c);g.face[i]=sl*(1 - into*0.5);g.far[i]=0.62;g.edge[i]=y===ft?1:0;g.z[i]=0;
 continue;
 }
 if(y<=HZ + 1){
-const into=(y - mt)/ Math.max(1,HZ + 2 - mt),sl=cl((midTop[Math.min(W - 1,x + 1)]- midTop[Math.max(0,x - 1)])*0.6,-1,1);
-const pv=nd(wrap(x*0.05 + 0.3),0.5 + into*0.2);
+const into=(y - mt)/ Math.max(1,HZ + 2 - mt),sl=faceOf(midS[x],2.4);
+const pv=nd(wrap(x*0.05 + 0.3 + into*0.04),0.4 + into*0.5);
 let c=pv<0.35 + G.vegFar*0.4?mix(G.grass,G.soil,0.25):G.soil;
 if(G.vegFar>0.25&&nv(x*0.11,(y - mt)*0.32 + x*0.013)+(dither(x,y)*0.06)>0.6 - G.vegFar*0.15)c=G.grassLo;
 g.cls[i]=c===G.soil?3:2;g.rank[i]=Math.round(cl(into)*255);
@@ -125,13 +137,14 @@ D[i]=d;
 export function lightLand(g,model,L,out,y0=0,y1=g.H){
 const{W,H,HZ,alb,face,far,edge}=g,mask=g.smask||g.mask,haze=model.sky.haze;
 const up=Math.max(0,Math.min(1,L.key[1]*1.2));
+const dirF=L.dir - 0.35*(1 - Math.abs(L.dir));
 for(let y=y0;y<Math.min(H,y1);y++)for(let x=0;x<W;x++){
 const i=y*W + x,o=i*4,k=mask[i];
 let c;
 if(k===K.SKY)c=skyColor(L,y,HZ,x);
 else{
 let lam;
-if(k===K.FAR||k===K.MID)lam=0.5 + 0.5*face[i]*L.dir + 0.2*up;
+if(k===K.FAR||k===K.MID)lam=0.5 + 0.5*face[i]*dirF + 0.2*up;
 else lam=0.78;
 lam=Math.round((lam + dither(x,y)*0.16)*4)/ 4;
 const a=i*3,rim=edge[i]&&(L.twi>0.1||Math.abs(L.dir)>0.5)?36*(0.4 + L.twi):0,ice=k===K.ICE?14:0;
