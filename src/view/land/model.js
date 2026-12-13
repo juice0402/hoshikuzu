@@ -15,6 +15,7 @@ import { planetLook, rareShown, regionsOf, climateAt, seaLevel, tintHue } from '
 import { BIOMES, pickBiome } from './biome.js';
 import { regionAt } from '../../sim/geo.js';
 import { colonyOf } from './life.js';
+import { landNow } from './marks.js';
 
 const cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const qz = (v, n = 20) => Math.round(v * n) / n;
@@ -42,7 +43,7 @@ export function landModel(v, seed) {
     Math.round(tP / 4), Math.round(tT / 4), Math.round(tE / 4), Math.round(tSnow / 4), qz(reg.pP), qz(w.plant), qz(reg.pE),
     qz(p.floatMineral), qz(p.light), qz(p.gravity), Math.round(p.temperature / 8), qz(p.rugged || 0), whereId, evo.thorn, evo.toxin, evo.tall, fungi, under || ''];
   const key = `${seed}|${raw.join('|')}`;
-  if (key === memoKey) return memo;
+  if (key === memoKey) { if (memo.landT !== v.tick) { memo.land = landNow(v); memo.landT = v.tick; } return memo; } // ルール版17：土地のしるし（畑・ため池・道・切り株・草原・夜の海の光）は key に入れず、毎 tick 見る（景色を作りなおさない）
 
   // ---- 惑星ごとに決まっていて変わらないもの（地形の形・植物の種類の種）----
   const r = makeRng('land', seed, p.name);
@@ -109,6 +110,7 @@ export function landModel(v, seed) {
     giant: { glowH: C.glow, glow: C.glowCol, cap: C.capH, stone: C.stone, pale: mix(C.sand, [255, 255, 255], 0.4) },
   };
   if (under) { model.sky.haze = under === 'deep' ? 0.95 : 0.75; model.sky.clouds = 0; model.ground.vegNear = model.sea.veg; } // 海の中は奥ほど青くかすむ
+  model.land = landNow(v); model.landT = v.tick;
   memoKey = key; memo = model;
   return model;
 }

@@ -26,7 +26,21 @@ const[,what,arg='']=then.split(':'),p=s.planet,col=colonyOf(p),g=p.regions.find(
 const W={id:g.id,kind:g.kind||(g.ocean?'sea':'land'),band:g.band||null};
 if(what==='adapt'){const L=shownLineages(s,W)[0];if(L)for(const k of arg.split(','))adaptLineage(s,L,g,k,true,'scene');}
 if(what==='body'){const sh=shownLineages(s,W),tot=(L)=>Object.values(L.pops||{}).reduce((a,x)=>a + x,0)+(L.pops?.[W.id]||0)*3,more=s.lineages.filter((L)=>!sh.includes(L)&&tot(L)>0).sort((a,b)=>tot(b)- tot(a)||(a.id<b.id?-1:1));[...sh,...more].forEach((L,i)=>{const tok=arg.split(',')[i];if(tok)L.genome=sceneBody(L.genome,tok);if(tok&&tok.includes('+sap')){L.genome={...L.genome,brainPotential:1};L.traits={...L.traits,sapience:Math.max(L.traits?.sapience??0,0.8)};}});}
+if(what==='body'){
+for(const L of shownLineages(s,W).slice(0,3)){if((L.pops[W.id]||0)<30)L.pops[W.id]=60;if(s.eco?.host)delete s.eco.host[L.id];}
+for(const x of p.regions){delete x.meadow;delete x.cut;}
+if(!g.ocean)g.tall=Math.max(g.tall||0,0.5);
+}
 if(what==='clim')for(const c of s.civs)if(c.state==='alive')c.clim=arg;
+if(what==='land'){
+const lg=g.ocean?p.regions.find((x)=>x.id==='r1'):g;
+for(const kv of arg.split(',')){
+const[k,v]=kv.split('=');
+if(['field','pond','road','cut','meadow'].includes(k))lg[k]=Number(v);
+if(k==='nociv')for(const c of s.civs)if(c.state==='alive'){c.state='ruin';c.ended=s.tick;}
+if(k==='lamp')for(const L of s.lineages.filter((x)=>!x.extinct&&((x.pops.r3||0)+(x.pops.r7||0))>0))L.genome=sceneBody(L.genome,`${L.genome.dna.bodyPlan}+lamp`);
+}
+}
 if(what==='dormant')for(const c of s.civs)if(c.state==='alive'){c.dormant=s.tick;c.buildings=1;}
 return s;
 }
@@ -35,7 +49,9 @@ function sceneBody(g,tok){
 const[plan,...adds]=tok.split('+'),parts=(g.dna.parts||[]).filter((x)=>!(adds.includes('neck2')&&x.t==='neck')).map((x)=>({...x}));
 if(!['blob','floater','plantoid','crystal','serpent','fish'].includes(plan)&&!parts.some((x)=>x.t==='leg'))parts.push({t:'leg',n:2,s:0.5,at:'under',sym:1});
 for(const k of adds)if(SCENE_PART[k])parts.push({...SCENE_PART[k],at:k==='lamp'&&plan==='insect'?'tail':SCENE_PART[k].at});
-return{...g,dna:syncDevs({...g.dna,bodyPlan:plan,parts,ad:(g.dna.ad||0)+ 1})};
+const frog=plan==='hopper'&&!adds.includes('rabbit')?{headShape:'flat'}:{};
+if(frog.headShape)for(let i=parts.length - 1;i>=0;i--)if(parts[i].t==='fin')parts.splice(i,1);
+return{...g,...(frog.headShape?{herd:Math.min(g.herd??0,0.2)}:{}),dna:syncDevs({...g.dna,bodyPlan:plan,parts,ad:(g.dna.ad||0)+ 1,...frog})};
 }
 export function crisisFlow(s,then){
 s.crisis={kind:'hot',stage:'peak',start:s.tick - 10,peakAt:s.tick - 5,end:s.tick + 2,defense:0};
@@ -202,4 +218,9 @@ sc('動き：雪ではしゃぐ','window','v5-4',{gather:300,form:'rock',ticks:1
 sc('動き：オーロラを見上げる','window','v5-4',{gather:300,form:'rock',ticks:14000,then:`v11:body:theropod,fluff,${Array(10).fill('quad')}`},{time:0.0,year:0.75,tilt:60,lat:0.9,moves:'gaze',only:'quad,theropod',wait0:2500}),
 sc('動き：地ゆれで びっくり','window','v5-4',{gather:300,form:'rock',ticks:14000,then:`v11:body:theropod,fluff,${Array(10).fill('quad')}`},{time:0.35,season:1,crisis:'core',stage:'peak',cp:0.6,only:'quad,theropod',wait0:1200}),
 sc('動き：追いかけっこ・求愛ダンス（春）','window','v5-4',{gather:300,form:'rock',ticks:14000,then:`v11:body:theropod,fluff,${Array(10).fill('quad')}`},{time:0.35,season:0,life:'pair',moves:'court,tag',only:'quad',wait0:2500}),
+sc('町の土地：畑・ため池・石の道','window','v6-2',{gather:300,form:'rock',ticks:16000,then:'v11:land:field=0.8,pond=0.6,road=0.8'},{time:0.4,season:1}),
+sc('木を切る町：切り株・かわいた土地','window','v6-2',{gather:300,form:'rock',ticks:16000,then:'v11:land:cut=0.8,field=0.4'},{time:0.4,season:1}),
+sc('町のあと：花の畑・芽の出た切り株・古い道','window','v6-2',{gather:300,form:'rock',ticks:16000,then:'v11:land:field=0.6,cut=0.5,road=0.3,nociv=1'},{time:0.4,season:0}),
+sc('群れの草原','window','v5-4',{gather:300,form:'rock',ticks:14000,then:'v11:land:meadow=1'},{time:0.4,season:1}),
+sc('夜の海が光る','window','land-rock-0',{gather:300,form:'rock',ticks:12000,then:'v11:land:lamp=1'},{time:0.9,season:1}),
 ];

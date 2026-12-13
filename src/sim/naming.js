@@ -118,6 +118,7 @@ function habitOf(G, g, tp, tc) {
 // 分かれた子：親の名前を受けつぎ、いちばん変わった所を1つだけ
 export function childName(parent, g, pops, mate = null, rare = null, how = '') {
   const P = parent.name || rootName(parent.genome, parent.pops, rare), c = partsOf(g, pops, rare);
+  if (how === 'nora') return fit({ ...P, kind: 'ノラ', suf: '' }, 'kind'); // ルール版17：町の家畜が野生にもどった子：親の名前にノラ
   if (mate) {
     const M = mate.name || rootName(mate.genome, mate.pops, rare);
     if (how === 'takeover') return fit({ ...M, kind: 'ヤドリ' }, 'kind'); // のっとった体：相手の名前にヤドリ

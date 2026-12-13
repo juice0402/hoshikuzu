@@ -12,7 +12,7 @@ import { eventIcon } from './ui.js';
 import { causeOf, eraOf, nocturnal } from './land/life.js';
 import { ACT_COL } from './land/touch.js';
 import { INFO_KANJI } from './creature-info.js';
-import { WELCOME, CONNECT, ERA, CRISIS_SAY, CRISIS_PEAK, CRISIS_AVERT, CRISIS_LEAVE, RETURN_VAULT, RETURN_WILD, REDISCOVER, DUST_SAY, WISE_SAY,
+import { WELCOME, CONNECT, ERA, LAND_SAY, TAME_SAY, NORA_SAY, CRISIS_SAY, CRISIS_PEAK, CRISIS_AVERT, CRISIS_LEAVE, RETURN_VAULT, RETURN_WILD, REDISCOVER, DUST_SAY, WISE_SAY,
   ADAPT_SAY, BEHAVE_SAY, PLANT_SAY, RESTYLE_SAY, TOWN_SAY, ARRIVE_SAY, INHERIT_SAY, PLAN_LIKE, NEWBODY_SAY, MURMUR } from './talk-lines.js';
 export { CRISIS_SAY, DUST_SAY, WISE_SAY, ADAPT_SAY, BEHAVE_SAY, PLANT_SAY, RESTYLE_SAY, TOWN_SAY, MURMUR };
 
@@ -115,6 +115,9 @@ export function changeLine(ev, v, pick = first) {
       return nm ? fill(pick(INHERIT_SAY.named), { nm }) : pick(INHERIT_SAY.none);
     case 'migrate': return g.fate === 'move' ? pick(TOWN_SAY.move) : null;
     case 'dig': case 'dormant': case 'revive': case 'ruin': case 'invent': return pick(TOWN_SAY[ev.type]);
+    case 'land': { const k = g.kind === 'pond' && g.by === 'life' ? 'pondLife' : g.kind; return LAND_SAY[k] ? pick(LAND_SAY[k]) : null; } // ルール版17：町と命が景色を変えた
+    case 'tame': return nm ? fill(pick(TAME_SAY), { nm }) : null;
+    case 'nora': return nm ? fill(pick(NORA_SAY), { nm }) : null;
     default: return null;
   }
 }

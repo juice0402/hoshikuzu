@@ -6,7 +6,7 @@ const SLOT=150;
 const env=(age,dur,rise=0.8,fall=3)=>(age<0||age>dur?0:Math.min(1,age / rise)*Math.min(1,(dur - age)/ fall));
 function slotWeather(model,k,se){
 const r=makeRng('weather',model.fixed.terrainSeed,k),W=model.weather;
-const w={clear:1.4,cloudy:0.4 + model.sky.clouds,rain:W.rain*1.7,snow:W.snow*1.7,fog:W.fog*0.7};
+const w={clear:1.4,cloudy:0.4 + model.sky.clouds,rain:W.rain*1.7*(model.land?.rainK??1),snow:W.snow*1.7,fog:W.fog*0.7};
 if(se){
 const snowy=Math.min(1,se.snow*2.2);
 w.rain=Math.max(0,w.rain*(1 + se.spring*1.2 + se.autumn*0.3 - se.summer*0.4 - se.winter*0.6 + se.wet*0.9)+(se.spring*0.3 + Math.max(0,se.wet)*0.4)*(W.rain>0?1:0));

@@ -4,6 +4,7 @@ import{planetLook,rareShown,regionsOf,climateAt,seaLevel,tintHue}from '../look.j
 import{BIOMES,pickBiome}from './biome.js';
 import{regionAt}from '../../sim/geo.js';
 import{colonyOf}from './life.js';
+import{landNow}from './marks.js';
 const cl=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 const qz=(v,n=20)=>Math.round(v*n)/ n;
 const CHOICES=['rock','ice','mystic'];
@@ -24,7 +25,7 @@ const raw=[look.mk,rare,p.name,qz(p.o2ratio),qz(p.co2),qz(p.pressure),qz(p.humid
 Math.round(tP / 4),Math.round(tT / 4),Math.round(tE / 4),Math.round(tSnow / 4),qz(reg.pP),qz(w.plant),qz(reg.pE),
 qz(p.floatMineral),qz(p.light),qz(p.gravity),Math.round(p.temperature / 8),qz(p.rugged||0),whereId,evo.thorn,evo.toxin,evo.tall,fungi,under||''];
 const key=`${seed}|${raw.join('|')}`;
-if(key===memoKey)return memo;
+if(key===memoKey){if(memo.landT!==v.tick){memo.land=landNow(v);memo.landT=v.tick;}return memo;}
 const r=makeRng('land',seed,p.name);
 const fixed={terrainSeed:`${seed}:${p.name}:t`,floraSeed:`${seed}:${p.name}:f`,waterSeed:`${seed}:${p.name}:w`,dayOffset:r.next(),wind:r.range(0.6,1.4)*(r.next()<0.5?-1:1)};
 const o2=cl((p.o2ratio - 0.04)/ 0.16),co2=cl((p.co2 - 0.2)/ 0.5)*(1 - o2*0.7);
@@ -78,6 +79,7 @@ flora:{hue:vegHue,water:p.liquidCover,temp:cl(tT / 40,-1,1),light:cl(p.light / 1
 giant:{glowH:C.glow,glow:C.glowCol,cap:C.capH,stone:C.stone,pale:mix(C.sand,[255,255,255],0.4)},
 };
 if(under){model.sky.haze=under==='deep'?0.95:0.75;model.sky.clouds=0;model.ground.vegNear=model.sea.veg;}
+model.land=landNow(v);model.landT=v.tick;
 memoKey=key;memo=model;
 return model;
 }

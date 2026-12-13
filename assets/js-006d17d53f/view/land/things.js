@@ -16,6 +16,7 @@ import{spriteSeasonKey,seasonSprite}from './season.js';
 import{frameQuiet,civWatch,holdBuilding,drawScaffold}from './events.js';
 import{lifeOf}from './life.js';
 import{causeColor}from './touch.js';
+import{markSlots,drawMark,MK_SIZE,thinned,thinOf,seaGlow}from './marks.js';
 const CACHE_HALF=700;
 let cache=new Map(),cacheOld=new Map();
 export const ART_WAIT=Symbol('art-wait');
@@ -135,7 +136,8 @@ return w;
 }
 export const rowOf=(g,z)=>Math.min(g.H - 1,g.HZ + 2 + Math.round(z*(g.H - g.HZ - 3)));
 function floraSlots(g,model){
-return memo(`fl:${g.key}`,()=>{
+const ld=model.land,th=Math.round(thinOf(ld)*10);
+return memo(`fl:${g.key}:${th}`,()=>{
 const G=model.ground,r=makeRng('land-flora',model.fixed.floraSeed),out=[];
 if(G.vegNear<0.03&&!G.crystals)return out;
 const forms=model.under?['kelp','kelp','grass','kelp','glowbulb','kelp']:pickForms(model.biome,6,r);
@@ -147,6 +149,7 @@ for(let tries=0;tries<n*6&&out.length<n;tries++){
 const z=0.2 + 0.8*r.next()**0.55,y=rowOf(g,z),x=r.int(0,g.W - 4);
 if(g.mask[y*g.W + x]!==K.GROUND)continue;
 const k=Math.floor(((Math.sin(x*0.05 + z*3)+ 1)/ 2)*5.99);
+if(th&&(species[k].form==='sapling'||species[k].form==='shrub')&&thinned(model.fixed.floraSeed,x,y,ld))continue;
 out.push({x,y,z,dna:species[k]});
 }
 return out;
@@ -336,6 +339,11 @@ const f=Math.floor(t*1.2 + p.x*0.1)%2,key=`pli:${p.dna.seed}:${f}`,img=memo(key,
 const m=Math.max(4,Math.round(16*scaleAt(p.z)));
 list.push({pid:`pl:${p.dna.seed}:${p.x}:${p.y}`,y:p.y,img:seasoned(key,sized(key,img,m,[ROLE.GLOW]),'pl',p.dna.form),gx:p.x -(m>>1),top:p.y - m + 1,z:p.z,glow:p.dna.glow});
 }
+if(model.land)for(const s of markSlots(g,model,model.land,{memo,rowOf,scaleAt})){
+const key=`mkimg:${s.kind}:${s.seed}`,img=memo(key,()=>drawMark(s.kind,s.seed,s.colors));
+const m=Math.max(6,Math.round(MK_SIZE*scaleAt(s.z)*s.k)),top=s.y - m + 1;
+list.push({pid:`mk:${s.kind}:${s.seed}`,y:s.flat?s.y - Math.round(m*0.4):s.y,kind:'mk',flat:s.flat,img:s.flat?sized(key,img,m,[]):seasoned(key,sized(key,img,m,[]),'tr'),gx:s.x -(m>>1),top,z:s.z});
+}
 for(const s of giantSlots(g,model)){
 const key=`gimg:${model.fixed.terrainSeed}:${s.kind}:${s.v}`,img=memo(key,()=>drawGiant(s.kind,`${model.fixed.terrainSeed}:${s.v}`,model.giant));
 const m=Math.min(G_SIZE,Math.max(6,Math.round(G_SIZE*scaleAt(s.z)*(s.kind==='mushroom'?1.7:1.3))));
@@ -393,7 +401,7 @@ for(const s of list){
 const glowRoles=s.kind==='bd'?(L.night + L.twi*0.5>0.35&&!s.ruin?GR_WIN:GR_BD):s.glow||s.kind==='cr'?GR_CR:GR_NONE;
 const pal=litPalette(s.img.palette,L,hz(s.z),glowRoles,s.ruin),x=cam.x(s.gx,s.z);
 if(s.kind==='bd'&&!s.ruin&&ENERGY_COL[s.energy]&&glowRoles.includes(B_ROLE.WIN))pal[B_ROLE.WIN]=ENERGY_COL[s.energy];
-if(!s.fly&&!s.swim)castShadow(b,vm,s.img,x,s.top +(s.lift||0),L,s.flip,!!s.lift,s.fade??1);
+if(!s.fly&&!s.swim&&!s.flat)castShadow(b,vm,s.img,x,s.top +(s.lift||0),L,s.flip,!!s.lift,s.fade??1);
 blit(b,s.img,pal,x,s.top,s.flip,L,!s.ruin,s.wy,wcol,s.fade??1,s.wk,s.cut??Infinity);
 if(s.fx)townFx(b,s,x,t,L,info);
 if(s.scaf!=null)drawScaffold(b,s,x,L);
@@ -410,6 +418,7 @@ if(info.wantTowns&&(info.critters||=[]).length<4){const k=inkBox(s.img,s.flip);i
 }
 if(glowRoles.length&&info.lights.length<50)collectGlow(s,x,glowRoles,L,info);
 }
+if(model.land?.glowSea)seaGlow(b,vm,L,t,model.land.glowSea,model.water.glowCol||[150,255,220]);
 if(info.after){for(const f of info.after)f();info.after=null;}
 markFocus(b,t);
 if(debugThings.onFrame)debugThings.onFrame(list,t);

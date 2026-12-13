@@ -1,7 +1,7 @@
 import{clamp,makeRng,rngHead}from '../core/rng.js';
 import{COEF,NEIGHBORS}from './params.js';
 import{addEvent}from './events.js';
-import{tryInvent,fuseTech,techEffects,techGuard,techLevelOf}from './tech.js';
+import{tryInvent,fuseTech,techEffects,techGuard,techLevelOf,hasFn}from './tech.js';
 export const ENERGY=['fire','electric','bio','crystal','geo','sun'];
 const DIRTY={fire:1.4,electric:1,bio:0.2,crystal:0.3,geo:0.5,sun:0.1};
 const pickW=(r,w)=>{const ks=Object.keys(w).filter((k)=>w[k]>0);let x=r.next()*ks.reduce((a,k)=>a + w[k],0);for(const k of ks){x -=w[k];if(x<=0)return k;}return ks[0];};
@@ -56,7 +56,7 @@ if(heir){const from=c.lineageId;c.lineageId=heir.L.id;c.low=0;c.dormant=null;add
 }
 if(c.dormant!=null){
 const allPop=L&&!L.extinct?Object.values(L.pops).reduce((a,x)=>a + x,0):0;
-if(!L||L.extinct||allPop<3||s.tick - c.dormant>COEF.dormantMax||aliveN>COEF.civMax){aliveN--;c.state='ruin';c.ended=s.tick;c.dormant=null;addEvent(s,'ruin',c.id,{lineage:c.lineageId,tech:c.techLevel,watch:shownTown(s,c)},true);continue;}
+if(!L||L.extinct||allPop<3||s.tick - c.dormant>COEF.dormantMax||aliveN>COEF.civMax){aliveN--;freeTame(s,c);c.state='ruin';c.ended=s.tick;c.dormant=null;addEvent(s,'ruin',c.id,{lineage:c.lineageId,tech:c.techLevel,watch:shownTown(s,c)},true);continue;}
 c.wake=popHi>=COEF.revivePop?(c.wake||0)+ k:0;
 if(c.wake>=COEF.reviveHold){c.dormant=null;c.wake=0;c.low=0;addEvent(s,'revive',c.id,{watch:shownTown(s,c)},false);}
 else{c.buildings=1;continue;}
@@ -64,7 +64,7 @@ else{c.buildings=1;continue;}
 if(c.low>=COEF.civFade||!L||L.extinct){
 const fate=L&&!L.extinct?civFate(s,c,L,ctx,aliveN<COEF.civMax):null;
 if(fate){c.low=0;continue;}
-aliveN--;c.state='ruin';c.ended=s.tick;
+aliveN--;freeTame(s,c);c.state='ruin';c.ended=s.tick;
 addEvent(s,'ruin',c.id,{lineage:c.lineageId,tech:c.techLevel,watch:shownTown(s,c)},true);
 continue;
 }
@@ -76,6 +76,7 @@ if(c.home&&home!==c.home){
 const far=(RG.get(home)?.band!==RG.get(c.home)?.band)||(RG.get(home)?.ocean!==RG.get(c.home)?.ocean);
 if(far)c.knowledge*=0.9;
 c.moves=(c.moves||0)+ 1;
+freeTame(s,c);
 addEvent(s,'migrate',c.id,{from:c.home,to:home},!s.history.some((e)=>e.type==='migrate'));
 }
 c.home=home;
@@ -131,6 +132,16 @@ addEvent(s,'rediscover',c.id,{old:o.cycle,fn:x.fn,lv:x.lv},!s.history.some((e)=>
 }
 const hr=RG.get(c.home);
 if(hr)hr.scar=Math.round(clamp((hr.scar||0)+ 0.0002*k*Math.min(6,lv + 1)*Math.min(2,pop / 500),0,1)*1e5)/ 1e5;
+const lr=landOf(c,L,RG);
+if(lr){
+const sz=0.5*Math.min(2,pop / 500)*k,up=(key,w)=>{if(w>0)lr[key]=Math.round(clamp((lr[key]||0)+ COEF.landUp*sz*w*(1 -(lr[key]||0)),0,1)*1e6)/ 1e6;};
+up('field',hasFn(c,'grow')?1:hasFn(c,'food')?0.6:0);
+up('pond',hasFn(c,'water')?0.7:0);
+up('road',hasFn(c,'carry')||hasFn(c,'move')?0.6:0);
+up('cut',lr.plantBiomass>0.05&&(c.material==='wood'||c.energy==='fire'||(c.energies||[]).includes('fire'))?0.8:0);
+if(hasFn(c,'grow')||hasFn(c,'food'))tameOf(s,c,ctx,LID,lr.id);else if(c.tame)freeTame(s,c);
+if(c.tame)(s.tameB||(s.tameB={}))[c.tame]=c.tameAt;
+}
 }
 const alive=s.civs.filter((c)=>c.state==='alive'&&c.home);
 s.civMet=s.civMet||{};
@@ -220,13 +231,42 @@ if(wet>COEF.climWet +(prev==='wet'?-0.05:0.05))return 'wet';
 if(!g.ocean&&wet<COEF.climDry +(prev==='dry'?0.05:-0.05))return 'dry';
 return 'mild';
 }
+const COASTS=['r5','r4','r6'];
+function landOf(c,L,RG){
+const h=RG.get(c.home);
+if(!h)return null;
+if(!h.ocean)return h;
+if(h.kind==='deep'||c.home==='r7')return null;
+let best=null,bp=-1;
+for(const id of COASTS){const g=RG.get(id),v=L?L.pops[id]||0:0;if(g&&v>bp){best=g;bp=v;}}
+return best;
+}
+function tameOf(s,c,ctx,LID,at){
+const T=c.tame&&LID.get(c.tame);
+if(T&&!T.extinct&&c.tameAt===at&&(T.pops[at]||0)>=COEF.tamePop*0.5)return;
+if(c.tame)freeTame(s,c);
+let best=null,bp=0;
+for(const o of ctx.alive){
+if(o.id===c.lineageId||o.extinct)continue;
+const t=ctx.traits.get(o.id),op=o.pops[at]||0,plan=o.genome.dna.bodyPlan;
+if(!t||op<COEF.tamePop||t.meat>0.35||t.size<0.15||t.size>0.85||t.aquatic>0.6||plan==='plantoid'||plan==='crystal')continue;
+if(op>bp||(op===bp&&best&&o.id<best.id)){best=o;bp=op;}
+}
+const prev=c.tame||null;c.tame=best?best.id:null;c.tameAt=best?at:null;
+if(best&&best.id!==prev)addEvent(s,'tame',best.id,{civ:c.id,watch:shownTown(s,c)},!s.history.some((e)=>e.type==='tame'));
+}
+function freeTame(s,c){
+if(!c.tame||!c.tameAt){c.tame=null;c.tameAt=null;return;}
+(s.noraQ||(s.noraQ=[])).push({lid:c.tame,home:c.tameAt,civ:c.id});
+c.tame=null;c.tameAt=null;
+}
 function civFate(s,c,L,ctx,room=true){
 const p=s.planet,t=ctx.traits.get(L.id)||{},pops=L.pops;
 let best=null;for(const r in pops)if(r!==c.home&&(pops[r]||0)>=COEF.civMovePop&&pops[r]>2*(pops[c.home]||0)&&(!best||pops[r]>pops[best]))best=r;
 if(best){
 const from=c.home,a=p.regions.find((x)=>x.id===from),b=p.regions.find((x)=>x.id===best);
 if(a&&b&&(a.band!==b.band||a.ocean!==b.ocean))c.knowledge*=0.9;
-c.home=best;c.moves=(c.moves||0)+ 1;
+freeTame(s,c);c.home=best;c.moves=(c.moves||0)+ 1;
 addEvent(s,'migrate',c.id,{from,to:best,fate:'move',watch:shownTown(s,c)},!s.history.some((e)=>e.type==='migrate'));
 return 'move';
 }

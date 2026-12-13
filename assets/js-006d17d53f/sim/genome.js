@@ -58,6 +58,13 @@ default:return false;
 }
 }
 const WALKERS={quad:2,biped:1,avian:1,insect:3,theropod:1,hopper:2,digger:2,fluff:1};
+export function feralGenome(g0){
+const g=withGenes(g0),d=g.dna;
+return{
+...g,herd:r2(clamp((g.herd??0)+ 0.15,0,1)),cooperation:r2(clamp((g.cooperation??0)+ 0.05,0,1)),birthRate:Math.round((g.birthRate??0.1)*1.08*1e4)/ 1e4,meat:r2(clamp((g.meat??0)- 0.05,0,1)),
+dna:{...d,bodyW:r2(clamp((d.bodyW??0.5)+ 0.05,0,1)),bodyH:r2(clamp((d.bodyH??0.5)+ 0.03,0,1))},
+};
+}
 export function mutateGenome(g0,key,boost=1){
 const g=withGenes(g0),r=makeRng('genome-mutate',g.dna.seed,key);
 const c={...g,dna:{...mutateDNA(g.dna,key,boost),parts:mutateParts(g.dna.parts,`${g.dna.seed}.${key}`,boost)}};
