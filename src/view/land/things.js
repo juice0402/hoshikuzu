@@ -13,6 +13,7 @@ import { drawTrace, drawStrata, T_SIZE, S_SIZE, S_ROLE } from '../../art/traces.
 import { drawVehicle, V_W, V_H, V_WATER } from '../../art/vehicle.js';
 import { makeRng, hashString } from '../../core/rng.js';
 import { mix } from '../pixels.js';
+import { lookDna as lookDnaOf } from '../look-dna.js';
 import { K } from './terrain.js';
 import { pickForms } from './biome.js';
 import { drawCritters, ghostActive, ghostOf } from './critters.js';
@@ -241,13 +242,8 @@ function vehiclesOf(civs) {
 // 24×16 の絵を、下をそろえた 24×24 にする（縮める道具が正方形の絵を使うため）
 const squareV = (img) => ({ pixels: [...Array.from({ length: V_W - V_H }, () => new Array(V_W).fill(0)), ...img.pixels], palette: img.palette });
 
-// 生き物の見た目に、しくみの性質を少し足す（ルール版5）：光合成する系統は葉や光る膜・毒があって目立つ系統は警告の色
-const r2 = (x) => Math.round(x * 100) / 100;
-function lookDna(l) {
-  const photo = l.genome?.photo ?? 0, warn = l.traits.toxin * (0.35 + 0.65 * l.traits.colorful);
-  if (photo < 0.35 && warn < 0.35) return l.dna;
-  return { ...l.dna, ...(photo >= 0.35 ? { leaf: r2(photo) } : {}), ...(warn >= 0.35 ? { warn: r2(warn) } : {}) };
-}
+// 生き物の見た目に、しくみの性質を少し足す（ルール版5・写すと同じ ../look-dna.js）
+const lookDna = (l) => lookDnaOf(l.dna, l.genome, l.traits);
 
 // めったに出ない地形の大きな物（結晶の森＝結晶の木・巨大キノコの谷＝巨大キノコ）。キノコは植物が育ってから、ふえていく
 function giantSlots(g, model) {
@@ -347,7 +343,11 @@ function blit(b, img, pal, x, y, flip, L, rim, waterY = Infinity, wcol = null, f
 
 // タップで見る生き物（12/9 しょーくん「生き物をタップしたら簡単な情報」）：前のこまに描いた生き物から、指の近くの1体をえらぶ。
 // えらんだ1体には、窓の中で水色のかぎ（ホログラムと同じ色）。focus は main.js が入れる（lid＝系統・wid＝その1体）
-const hits = [];
+const hits = [], framed = [];
+// 12/13 その2：いまの窓に描いた 町・生き物・乗り物の たての はんい（写すの切り方＝share.js の cropTop。窓の px）
+export function framedNow() {
+  return framed.map((s) => { const k = inkBox(s.img, s.flip); return { y0: s.top + k.t, y1: s.top + k.b + 1, kind: s.kind, lid: s.lid || null }; });
+}
 export function castNow() { const out = []; for (const h of hits) if (h.lid && !out.includes(h.lid)) out.push(h.lid); return out; } // 12/10：いま窓に描いている生き物の系統（AIの つぶやき・新しい体）
 export const focus = { lid: null, wid: null };
 export function pickCreature(x, y, ok = null) { // ok(lid)：えらんでよい系統（いない系統＝ほろびた最後の1体・消えかけを とばす）
@@ -466,7 +466,7 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
   for (const [k, w] of walkers) if (Math.abs(t - w.t) > 10) walkers.delete(k); // しばらく見えない1体はわすれる
   { let j = 0; for (const it of list) if ((it.fade ?? 1) >= 0.04) list[j++] = it; list.length = j; } // ほとんど消えた物は描かない（12/9：早回しの間、消えかけの生き物が100体近く積もって重かった）
   list.sort((a, c) => a.y - c.y); // 奥から順に
-  hits.length = 0;
+  hits.length = 0; framed.length = 0;
   const wcol = model.water.col.map((c, j) => c * (L.amb[j] + L.key[j] * 0.6));
   for (const s of list) {
     const glowRoles = s.kind === 'bd' ? (L.night + L.twi * 0.5 > 0.35 && !s.ruin ? GR_WIN : GR_BD) : s.glow || s.kind === 'cr' ? GR_CR : GR_NONE; // 胞子と海の中の明かりは昼も光る
@@ -483,6 +483,7 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
       if (col && info.lights.length < 76) info.lights.push([x + k.l + (kw >> 1), s.top + k.t + Math.round(kh * 0.25), `${col[0]},${col[1]},${col[2]}`, Math.max(4, s.img.pixels.length * 0.35), 0.45 + 0.15 * Math.sin(t * 3), 1]);
     }
     s.sx = x;
+    if ((s.kind === 'bd' || s.kind === 'cr' || s.kind === 'gi') && (s.fade ?? 1) > 0.5) framed.push(s); // 写すの切り方（framedNow）
     if (s.lid && (s.fade ?? 1) > 0.5) {
       hits.push(s);
       if (info.wantTowns && (info.critters ||= []).length < 4) { const k = inkBox(s.img, s.flip); info.critters.push({ x: x + k.l, top: s.top + k.t, w: k.r - k.l + 1 }); } // ルール版12：町の前の知恵の光は 生き物の上に（touch.js）

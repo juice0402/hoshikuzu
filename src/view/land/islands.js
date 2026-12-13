@@ -36,13 +36,17 @@ export function* makeIslandsSteps(model, GW, HZ) { // 島1つごとに一休み�
   return out.sort((a, b) => a.z - b.z);
 }
 
+// 12/13 その2：いまの窓に描いた島の たての はんい（写すの切り方＝share.js の cropTop）
+export const islandsNow = [];
 export function drawIslands(b, islands, cam, model, L, HZ, t, info) {
+  islandsNow.length = 0;
   if (!islands.length) return;
   const G = model.ground, T = model.terrain, lit = (c, lam) => [0, 1, 2].map((j) => c[j] * (L.amb[j] + L.key[j] * lam));
   const haze = (c, z) => mix(c, L.hazeC, Math.min(0.7, model.sky.haze * (1 - z) * 0.7));
   for (const s of islands) {
     const pal = [null, lit(G.grass, 1), lit(G.grassLo, 0.8), lit(T.stone, 0.9), lit(T.stone, 0.55), lit(mix(T.stone, [30, 24, 40], 0.35), 0.3), lit([96, 74, 58], 0.4), [200, 170, 255]].map((c) => c && haze(c, s.z));
     const x0 = cam.x(s.gx, s.z), y0 = Math.round(HZ - s.alt * HZ * 1.1 * (0.5 + s.z) + Math.sin(t * 0.5 + s.ph) * 2 * scaleAt(s.z) - s.h);
+    if (x0 + s.w > 0 && x0 < b.W) islandsNow.push({ y0, y1: y0 + s.h, kind: 'is', lid: null });
     for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) {
       const v = s.grid[y][x], X = x0 + x, Y = y0 + y;
       if (!v || X < 0 || Y < 0 || X >= b.W || Y >= b.H) continue;

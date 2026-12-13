@@ -7,6 +7,7 @@ import{ROLE}from '../art/palette.js';
 import{creatureInfo,LAST_INFO}from './creature-info.js';
 import{lineageName}from '../sim/naming.js';
 import{traits}from '../sim/genome.js';
+import{lookDna}from './look-dna.js';
 export const CARD_W=1080,CARD_H=1350;
 const MATN={rock:'岩',ice:'氷',mystic:'ふしぎな石'};
 const CIVN={stone:'石',shell:'殻',fungus:'菌',crystal:'結晶',machine:'機械'};
@@ -90,28 +91,27 @@ export function shareHero(st,v){
 const p=v?.planet;
 if(!p)return null;
 const born=v.tick - p.age,live=new Map((v.lineages||[]).map((l)=>[l.id,l]));
+const built=new Set((st?.civs||v.civs||[]).filter((c)=>(c.born??born)>=born).map((c)=>c.lineageId));
+const pick=(only)=>{
 let best=null,bs=0,bl=-1;
 for(const L of st?.lineages||v.lineages||[]){
-if(L.why==='merged'||!L.genome?.dna)continue;
+if(L.why==='merged'||!L.genome?.dna||(only&&!only.has(L.id)))continue;
 const now=live.get(L.id),from=Math.max(born,L.born??born);
 const score=(L.born??born)<born?now?.pop||0:L.peak??now?.pop??0,life=(L.extinct??v.tick)- from;
 if(score>bs||(score===bs&&best&&life>bl)){best=L;bs=score;bl=life;}
 }
+return best;
+};
+const best=(built.size&&pick(built))||pick(null);
 if(!best)return null;
 const l=live.get(best.id),t=l?.traits||traits(best.genome);
-return{id:best.id,alive:!!l,name:l?.name||lineageName(best,p.rare),dna:lookDna(best.genome,t),line:l?heroLine(l,v):HERO_GONE};
+return{id:best.id,alive:!!l,name:l?.name||lineageName(best,p.rare),dna:lookDna(best.genome.dna,best.genome,t),line:l?heroLine(l,v):HERO_GONE};
 }
 const DULL=/^(寒い|暑い|浅い|深い)?(陸|海|水べ|海の底)にくらす$|草を食べる$|^草も肉も食べる$|好む$|^暑さにも寒さにも強い$|でくらす$/;
 export function heroLine(l,v){
 if((v.civs||[]).some((c)=>c.state==='alive'&&c.lineageId===l.id))return '町をつくってくらす';
 const lines=creatureInfo(l,v).lines.map((s)=>s.replace(/​/g,'')).filter((s)=>s!==LAST_INFO&&!s.startsWith('ちかごろ'));
 return lines.find((s)=>!DULL.test(s))||lines[0]||'';
-}
-const r2=(x)=>Math.round(x*100)/ 100;
-function lookDna(genome,t){
-const photo=genome.photo??0,warn=(t.toxin??0)*(0.35 + 0.65*(t.colorful??0));
-if(photo<0.35&&warn<0.35)return genome.dna;
-return{...genome.dna,...(photo>=0.35?{leaf:r2(photo)}:{}),...(warn>=0.35?{warn:r2(warn)}:{})};
 }
 export function heroSprite(dna){
 const{pixels,palette}=drawCreature(dna,0,null,{look:true});
@@ -181,6 +181,23 @@ text(hero.name,tx,y + Math.round(h*0.57),58,'#f2feff','left',tw);
 g.restore();
 if(hero.line)text(hero.line,tx,y + Math.round(h*0.83),30,hero.alive?'#bdf3ff':'#86a9bd','left',tw);
 }
+const W={hero:3,bd:2,gi:1.5,life:1,cr:0.5,is:0.5};
+export function cropTop(H,h,things,bias,heroId=null){
+const room=Math.floor(H - h);
+if(room<=0)return 0;
+const def=Math.round(room*bias),qs=[];
+for(const q of things||[]){
+const y0=Math.max(0,q.y0),y1=Math.min(H,q.y1);
+if(y1>y0)qs.push([y0,y1,W[q.lid&&q.lid===heroId?'hero':q.lid?'life':q.kind]/(y1 - y0)]);
+}
+let best=def,bs=-Infinity;
+for(let o=0;o<=def;o++){
+let sc=-(def - o)*0.008;
+for(const[y0,y1,w]of qs){const a=Math.max(y0,o),b=Math.min(y1,o + h);if(b>a)sc +=(b - a)*w;}
+if(sc>bs + 1e-9){bs=sc;best=o;}
+}
+return best;
+}
 export function makeShareCard(src,rect,v,seed,st=null){
 const c=Object.assign(document.createElement('canvas'),{width:CARD_W,height:CARD_H});
 const g=c.getContext('2d');
@@ -189,7 +206,8 @@ bg.addColorStop(0,'#0b0d1e');bg.addColorStop(1,'#171a3a');
 g.fillStyle=bg;g.fillRect(0,0,CARD_W,CARD_H);
 const hero=shareHero(st,v);
 const R=hero?0.7:0.9,M=44,iw=CARD_W - M*2,ih=Math.round(iw*R);
-const sw=rect.w,sh=Math.min(rect.h,Math.round(sw*R)),sy=rect.y + Math.round((rect.h - sh)*(hero?0.62:0.45));
+const sw=rect.w,sh=Math.min(rect.h,Math.round(sw*R)),bias=hero?0.62:0.45,px=rect.px||1;
+const sy=rect.y +(rect.things?Math.round(cropTop(rect.h / px,sh / px,rect.things,bias,hero?.id)*px):Math.round((rect.h - sh)*bias));
 g.imageSmoothingEnabled=false;
 g.drawImage(src,rect.x,sy,sw,sh,M,M,iw,ih);
 g.strokeStyle='#2b2f5c';g.lineWidth=10;g.strokeRect(M - 5,M - 5,iw + 10,ih + 10);

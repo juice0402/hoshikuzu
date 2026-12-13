@@ -141,17 +141,37 @@ for(let y=Math.max(0,colB + 1 - gh);y<=colB;y++)if(wall?!!px[y][x]||(y>=ntop[x]&
 const blade=gt>0&&(wall||gh>=2)&&hash(x,3)<0.5?1 + Math.floor(hash(x,4)*(2 + k*1.5)):0;
 for(let y=Math.max(0,gt - blade);y<gt;y++)gm[y][x]=2;
 }
+const earth=(q)=>q===B_ROLE.EARTH||q===B_ROLE.EARTH_D;
+let deck=-1,dw=0;
+if(floating)for(let y=t + 1;y<=b;y++){
+let e=0,w=0;
+for(let x=l;x<=r;x++)if(src[y][x]){w++;if(earth(src[y][x]))e++;}
+if(e>=w*0.6&&w>dw){deck=y;dw=w;}
+}
+if(deck>t){
+const foot=deck - 1;
+for(let x=l;x<=r;x++){
+if(!earth(src[deck][x]))continue;
+const wall=!!src[foot][x]&&top[x]>=0&&top[x]<=foot,colH=wall?foot - top[x]+ 1:0;
+const gh=wall?Math.round(colH*(0.2 + 0.2*k + 0.26*(vn(x,5,2)- 0.5)))+ 1:Math.max(0,Math.round(1 + k +(vn(x,3,4)- 0.5)*2));
+let gt=-1;
+for(let y=Math.max(0,foot + 1 - gh);y<=foot;y++)if(wall?!!px[y][x]||(y>=ntop[x]&&y<=foot):!px[y][x]){gm[y][x]=1;if(gt<0)gt=y;}else if(!wall&&gt>=0)break;
+const blade=gt>0&&hash(x,3)<0.5?1 + Math.floor(hash(x,4)*(1.5 + k)):0;
+for(let y=Math.max(0,gt - blade);y<gt;y++)if(!px[y][x]||wall)gm[y][x]=2;
+if(hash(x,12)<0.35 + 0.2*k)gm[deck][x]=1;
+}
+}
 const peek=0.34 - 0.05*step;
 for(let y=t;y<=b;y++)for(let x=l;x<=r;x++){
 if(gm[y][x]!==1||!src[y][x]||!px[y][x]||(y>0&&gm[y - 1][x]!==1))continue;
 const cy=Math.floor(y / 3),cx=Math.floor((x +(cy%2)*2)/ 4),lx=(x +(cy%2)*2)%4,ly=y%3;
 if(hash(cx,cy + 40)<peek&&lx>=1&&ly<=1&&!(lx===3&&ly===hash(cx,cy + 41)*2>>0))gm[y][x]=0;
 }
-const vp=(floating?0.16:0.07)+ 0.03*step;
+const bare=floating&&deck<=t,vp=(bare?0.16:0.07)+ 0.03*step;
 for(let x=l;x<=r;x++){
 if(top[x]<0||ntop[x]>bot[x])continue;
 if(hash(x,7)<vp&&!(x>l&&hash(x - 1,7)<vp)){
-const len=2 + step + Math.floor(hash(x,8)*4)+(floating?4:0);
+const len=2 + step + Math.floor(hash(x,8)*4)+(bare?4:0);
 for(let y=ntop[x];y<ntop[x]+ len&&y<=bot[x];y++)if(px[y][x]&&!gm[y][x])px[y][x]=(y - ntop[x])%3===2?MOSS_L:MOSS_D;
 }
 if(hash(x,9)<0.22 + 0.12*k){if(!gm[ntop[x]][x])gm[ntop[x]][x]=1;if(ntop[x]>0&&!px[ntop[x]- 1][x]&&hash(x,10)<0.6)gm[ntop[x]- 1][x]=2;}
