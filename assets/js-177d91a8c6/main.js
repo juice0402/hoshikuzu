@@ -268,7 +268,7 @@ if(!v.planet)return;
 const fl=$('flash');fl.classList.remove('go');void fl.offsetWidth;fl.classList.add('go');
 try{await document.fonts.load('40px "Stick Hoshi"','星');}catch{}
 const rect={x:L.ox + L.win.x0*L.scale,y:L.oy + L.win.y0*L.scale,w:L.win.w*L.scale,h:L.win.h*L.scale};
-const card=makeShareCard(cv,rect,v,s.seed);
+const card=makeShareCard(cv,rect,v,s.seed,s);
 const box=$('shot'),send=$('send');
 shareURL=card.toDataURL('image/png');
 box.querySelector('img').src=shareURL;

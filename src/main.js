@@ -318,7 +318,7 @@ async function shareNow() {
   const fl = $('flash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go'); // 写した手ごたえ（白い光）
   try { await document.fonts.load('40px "Stick Hoshi"', '星'); } catch { /* 文字はほかのフォントで */ }
   const rect = { x: L.ox + L.win.x0 * L.scale, y: L.oy + L.win.y0 * L.scale, w: L.win.w * L.scale, h: L.win.h * L.scale };
-  const card = makeShareCard(cv, rect, v, s.seed);
+  const card = makeShareCard(cv, rect, v, s.seed, s); // s：この星の主役をえらぶ（読むだけ）
   const box = $('shot'), send = $('send');
   shareURL = card.toDataURL('image/png');
   box.querySelector('img').src = shareURL;
