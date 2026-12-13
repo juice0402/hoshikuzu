@@ -111,7 +111,8 @@ export function walk(id,j,lo,hi,speed,t,sinkTo,edge=null){
 let w=walkers.get(id);
 if(!w){
 const wspan=hi - lo,pos=(((j*0.618034)%1)*wspan*2 + t*speed)%(wspan*2),dir=pos<wspan;
-w={x:lo +(dir?pos:wspan*2 - pos),dir,t,sink:sinkTo};
+const x0=lo +(dir?pos:wspan*2 - pos),mid=(lo + hi)/ 2;
+w={x:mid +(x0 - mid)*0.6,dir,t,sink:sinkTo};
 walkers.set(id,w);
 }
 const dt=Math.min(0.25,Math.max(0,t - w.t));w.t=t;
@@ -228,7 +229,7 @@ return pal.map((c,role)=>{
 if(!c)return c;
 if(glowRoles.includes(role))return ruin?mix(c,RUIN_GLOW,0.7):c;
 let o0=c[0]*k0,o1=c[1]*k1,o2=c[2]*k2;
-if(ruin&&!MOSS_ROLES.includes(role)){o0=Math.round(o0 +(RUIN_C[0]- o0)*rk);o1=Math.round(o1 +(RUIN_C[1]- o1)*rk);o2=Math.round(o2 +(RUIN_C[2]- o2)*rk);}
+if(ruin&&!MOSS_ROLES.includes(role)){const s=0.3 + 0.7*((o0*0.3 + o1*0.59 + o2*0.11)/ 98);o0=Math.round(o0 +(RUIN_C[0]*s - o0)*rk);o1=Math.round(o1 +(RUIN_C[1]*s - o1)*rk);o2=Math.round(o2 +(RUIN_C[2]*s - o2)*rk);}
 return[Math.round(o0 +(H[0]- o0)*hz),Math.round(o1 +(H[1]- o1)*hz),Math.round(o2 +(H[2]- o2)*hz)];
 });
 }

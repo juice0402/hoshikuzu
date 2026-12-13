@@ -4,6 +4,7 @@ import{drawUnder,drawDeep,UNDER_KINDS,DEEP_KINDS,DEEP_WL}from '../../art/buildin
 import{B_ROLE}from '../../art/building-materials.js';
 import{drawTent}from '../../art/tent.js';
 import{makeRng,hashString}from '../../core/rng.js';
+import{ROLE}from '../../art/palette.js';
 import{K}from './terrain.js';
 export const MOSS=31,MOSS_L=30,MOSS_D=29,BLOOM=28;
 export const MOSS_ROLES=[MOSS,MOSS_L,MOSS_D,BLOOM];
@@ -107,21 +108,68 @@ return{away:false,e,x:Math.max(s.lo,Math.min(s.hi,Math.round(s.x + f*m*1.2)))};
 export function overgrown(key,img,ruin,memo){
 const step=Math.round(ruin*4);
 return memo(`ov:${key}:${step}`,()=>{
-const n=img.pixels.length,src=img.pixels,px=src.map((row)=>row.slice()),level=n*(1 -(step / 4)*0.62);
-const hash=(x,y)=>{const h=Math.sin(x*12.9898 + y*78.233)*43758.5;return h - Math.floor(h);};
-const on=(x,y)=>x>=0&&y>=0&&x<n&&y<n&&!!src[y][x];
-const vine=(x)=>hash(x,7)<0.1 + step*0.05;
-for(let y=0;y<n;y++)for(let x=0;x<n;x++){
-if(!src[y][x])continue;
-const f=hash(x,y);
-let top=-1;for(let yy=0;yy<=y;yy++)if(src[yy][x]){top=yy;break;}
-const grown=y>level + f*8 - 4,hanging=vine(x)&&y - top<2 + step*2 + Math.floor(f*3),spot=f<0.035*step&&(x + y)%3===0;
-if(!grown&&!hanging&&!spot)continue;
-const edge=!on(x - 1,y)||!on(x + 1,y)||!on(x,y + 1),lit=!on(x,y - 1)||!on(x - 1,y)||(y>0&&px[y - 1][x]!==MOSS&&px[y - 1][x]!==MOSS_L&&px[y - 1][x]!==MOSS_D&&px[y - 1][x]!==BLOOM);
-px[y][x]=edge&&!lit?MOSS_D:lit&&f>0.3?MOSS_L:f>0.93&&grown?BLOOM:(x + y)%4===0&&f<0.5?MOSS_D:f>0.72?MOSS_L:MOSS;
-}
+const n=img.pixels.length,src=img.pixels,px=src.map((row)=>row.slice()),k=step / 4,sd=(hashString(String(key))%997)*0.731;
+const hash=(x,y)=>{const h=Math.sin((x + sd)*12.9898 +(y - sd)*78.233)*43758.5;return h - Math.floor(h);};
+const vn=(x,s,o)=>{const u=x / s,i=Math.floor(u),f=u - i,a=hash(i,o),c=hash(i + 1,o);return a +(c - a)*f*f*(3 - 2*f);};
+const top=new Int16Array(n).fill(-1),bot=new Int16Array(n).fill(-1);
+let t=n,b=-1,l=n,r=-1;
+for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(src[y][x]){if(top[x]<0)top[x]=y;bot[x]=y;if(y<t)t=y;b=y;if(x<l)l=x;if(x>r)r=x;}
 const palette=img.palette.slice();
 palette[MOSS]=[74,112,62];palette[MOSS_L]=[118,156,80];palette[MOSS_D]=[44,72,46];palette[BLOOM]=[226,210,150];
+if(b<0)return{pixels:px,palette};
+const Hb=b - t + 1,ink=(x,y)=>x>=0&&y>=0&&x<n&&y<n&&!!px[y][x];
+const ntop=Int16Array.from(top);
+for(let x=l;x<=r;x++){
+if(top[x]<0)continue;
+const loss=Math.min(Math.floor((bot[x]- top[x]+ 1)*0.4),Math.floor(Math.max(0,vn(x,3,5)- 0.35)*Hb*(0.12 + 0.16*k)));
+for(let y=top[x];y<top[x]+ loss;y++)px[y][x]=0;
+ntop[x]=top[x]+ loss;
+while(ntop[x]<=bot[x]&&!px[ntop[x]][x])ntop[x]++;
+}
+for(let y=t;y<=b;y++)for(let x=l;x<=r;x++)if(px[y][x]&&px[y][x]!==ROLE.OUTLINE&&((y>0&&!px[y - 1][x]&&src[y - 1][x])||(x>0&&!px[y][x - 1]&&src[y][x - 1])||(x<n - 1&&!px[y][x + 1]&&src[y][x + 1])))px[y][x]=ROLE.OUTLINE;
+const gm=Array.from({length:n},()=>new Uint8Array(n));
+let fl=n,fr=-1,bw=0;
+for(let x=l;x<=r;x++){if(src[b][x])bw++;if(bot[x]>=b - 1){fl=Math.min(fl,x);fr=Math.max(fr,x);}}
+const spill=bw>=(r - l + 1)*0.45?2 + Math.round(k*2):0,floating=bw<=3;
+for(let x=Math.max(0,Math.min(l,fl - spill));x<=Math.min(n - 1,Math.max(r,fr + spill))&&!floating;x++){
+const wall=top[x]>=0&&(bot[x]>=b - 1||!spill),colB=b,colH=wall?bot[x]- top[x]+ 1:0;
+const d=x<fl?fl - x:x>fr?x - fr:0;
+if(!wall&&(!spill||d>spill))continue;
+const gh=wall?Math.round(colH*(0.2 + 0.2*k + 0.26*(vn(x,5,2)- 0.5)))+ 1:Math.max(0,Math.round((spill - d + 1)*(1.2 + 0.6*k)+(vn(x,3,4)- 0.5)*2));
+let gt=-1;
+for(let y=Math.max(0,colB + 1 - gh);y<=colB;y++)if(wall?!!px[y][x]||(y>=ntop[x]&&y<=bot[x]):!px[y][x]){gm[y][x]=1;if(gt<0)gt=y;}else if(!wall&&gt>=0)break;
+const blade=gt>0&&(wall||gh>=2)&&hash(x,3)<0.5?1 + Math.floor(hash(x,4)*(2 + k*1.5)):0;
+for(let y=Math.max(0,gt - blade);y<gt;y++)gm[y][x]=2;
+}
+const peek=0.34 - 0.05*step;
+for(let y=t;y<=b;y++)for(let x=l;x<=r;x++){
+if(gm[y][x]!==1||!src[y][x]||!px[y][x]||(y>0&&gm[y - 1][x]!==1))continue;
+const cy=Math.floor(y / 3),cx=Math.floor((x +(cy%2)*2)/ 4),lx=(x +(cy%2)*2)%4,ly=y%3;
+if(hash(cx,cy + 40)<peek&&lx>=1&&ly<=1&&!(lx===3&&ly===hash(cx,cy + 41)*2>>0))gm[y][x]=0;
+}
+const vp=(floating?0.16:0.07)+ 0.03*step;
+for(let x=l;x<=r;x++){
+if(top[x]<0||ntop[x]>bot[x])continue;
+if(hash(x,7)<vp&&!(x>l&&hash(x - 1,7)<vp)){
+const len=2 + step + Math.floor(hash(x,8)*4)+(floating?4:0);
+for(let y=ntop[x];y<ntop[x]+ len&&y<=bot[x];y++)if(px[y][x]&&!gm[y][x])px[y][x]=(y - ntop[x])%3===2?MOSS_L:MOSS_D;
+}
+if(hash(x,9)<0.22 + 0.12*k){if(!gm[ntop[x]][x])gm[ntop[x]][x]=1;if(ntop[x]>0&&!px[ntop[x]- 1][x]&&hash(x,10)<0.6)gm[ntop[x]- 1][x]=2;}
+}
+const G=(x,y)=>x>=0&&y>=0&&x<n&&y<n&&gm[y][x]>0;
+for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+if(!gm[y][x])continue;
+const up=G(x,y - 1),f=hash(x,y);
+let c;
+if(gm[y][x]===2)c=up?MOSS:MOSS_L;
+else if(!up)c=hash(x,11)<0.06 + 0.02*step?BLOOM:MOSS_L;
+else if(!G(x + 1,y)||!G(x,y + 1)&&y<b)c=MOSS_D;
+else if(!G(x - 1,y))c=f<0.6?MOSS_L:MOSS;
+else if(hash(x>>1,y + 60)>0.84)c=MOSS_L;
+else if(y>0&&px[y - 1][x]===MOSS_L&&gm[y - 1][x]===1&&G(x,y - 2))c=MOSS_D;
+else c=f<0.1?MOSS_D:MOSS;
+px[y][x]=c;
+}
 return{pixels:px,palette};
 });
 }
