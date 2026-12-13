@@ -98,6 +98,7 @@ return '';
 }
 export function childName(parent,g,pops,mate=null,rare=null,how=''){
 const P=parent.name||rootName(parent.genome,parent.pops,rare),c=partsOf(g,pops,rare);
+if(how==='nora')return fit({...P,kind:'ノラ',suf:''},'kind');
 if(mate){
 const M=mate.name||rootName(mate.genome,mate.pops,rare);
 if(how==='takeover')return fit({...M,kind:'ヤドリ'},'kind');

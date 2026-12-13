@@ -115,7 +115,7 @@ test('あとから来る効き目：しるしの間に起きた関係のある�
 });
 
 test('星の危機は、その回に町ができるまでは来ない', () => {
-  withCoef({ crisisRate: 1 }, () => {
+  withCoef({ crisisRate: 1, civTicks: 1e12 }, () => { // 12/13 ルール版17：ためしの星に町ができないように（町の芽は待たせる）
     const s = born('v9-nocrisis');
     for (let i = 0; i < 600; i++) step(s, 12);
     assert.equal(s.cycleCiv ?? null, null);

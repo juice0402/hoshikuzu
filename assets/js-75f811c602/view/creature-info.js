@@ -12,6 +12,8 @@ const nameOf=(id)=>others.find((o)=>o.id===id)?.name||null;
 const lines=[];
 const add=(s)=>{if(s&&!lines.includes(s))lines.push(s);};
 if(opt.last)add(LAST_INFO);
+if(l.nora)add('町に いた 子たちの\u200bすえ');
+else if((v.civs||[]).some((c)=>c.state==='alive'&&c.tame===l.id))add('町の そばで\u200bそだてられている');
 const home=mainRegion(l.pops);
 if(t.buoyancy>=0.55&&d.bodyPlan!=='floater')add('空を飛んでくらす');
 else if(d.bodyPlan==='floater')add(t.aquatic>=0.4||home==='r3'||home==='r7'?'海をふわふわとただよう':'空にうかんでただよう');

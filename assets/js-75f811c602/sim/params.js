@@ -1,4 +1,4 @@
-export const RULE_VERSION=16;
+export const RULE_VERSION=17;
 export const SCHEMA_VERSION=1;
 export const PARAMS=[
 {id:'A01',key:'mass',name:'質量',kind:'F',scope:'planet',min:0.3,max:3},
@@ -103,6 +103,8 @@ climHot:26,climCold:4,climWet:0.72,climDry:0.28,climGap:2,climHold:240,
 civMovePop:12,dormantPop:15,dormantMax:1500,revivePop:70,reviveHold:60,
 civMax:10,
 o2Rearm:0.06,
+landUp:0.0005,landBack:0.00012,roadBack:0.00003,forestWet:0.03,pondWet:0.12,cutDry:0.15,cutGrow:0.45,
+meadowHerd:0.06,meadowSpan:0.12,meadowRate:0.0006,pondLife:0.0001,pondDig:0.015,landFit:0.35,tameBirth:0.3,tamePop:20,noraPop:8,noraShare:0.6,
 };
 export const REGIONS=[
 {id:'r0',name:'極地',band:'p',kind:'land',offset:-32,ocean:false},

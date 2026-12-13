@@ -55,9 +55,9 @@ test('背に乗る子は、相手の背にすわる（浮かない）', () => {
   const sc = SCENES[45], s = grow(sc.seed, sc.opts), v = view(s), b = box();
   // 12/10 ルール版11・13：場面の星の様子が変わって 乗る子がいなくなった → 窓に描かれた いちばん大きい子の背に、小さい子を（関係だけ仮に）
   { let l0 = []; debugThings.onFrame = (l) => { l0 = l; }; frames(b, v, s.seed, 3); debugThings.onFrame = null;
-    const drawn = new Set(l0.filter((x) => x.lid).map((x) => x.lid)), here = v.lineages.filter((l) => drawn.has(l.id)).sort((a, c) => c.traits.size - a.traits.size);
+    const drawn = new Set(l0.filter((x) => x.lid).map((x) => x.lid)), here = v.lineages.filter((l) => drawn.has(l.id) && !['fish', 'plantoid', 'crystal', 'hopper', 'fluff', 'serpent'].includes(l.dna.bodyPlan) && (l.traits.aquatic ?? 0) < 0.6).sort((a, c) => c.traits.size - a.traits.size); // 12/13 ルール版17：歩く子の背に（泳ぐ・根の・はねる子には乗らない）
     const big = here[0], hosted = big && v.lineages.some((l) => l.host === big.id && l.traits.size < 0.45 && l.traits.size < big.traits.size);
-    const small = big && !hosted && v.lineages.find((l) => l !== big && l.traits.size < Math.min(0.45, big.traits.size));
+    const fit = (l) => l !== big && l.traits.size < Math.min(0.45, big.traits.size), small = big && !hosted && (here.find(fit) || v.lineages.find(fit)); // 窓に描かれている小さい子を先に
     if (small) small.host = big.id; }
   let list = []; debugThings.onFrame = (l) => { list = l; };
   let found = 0;

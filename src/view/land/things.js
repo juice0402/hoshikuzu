@@ -21,6 +21,7 @@ import { spriteSeasonKey, seasonSprite } from './season.js';
 import { frameQuiet, civWatch, holdBuilding, drawScaffold } from './events.js';
 import { lifeOf } from './life.js';
 import { causeColor } from './touch.js';
+import { markSlots, drawMark, MK_SIZE, thinned, thinOf, seaGlow } from './marks.js';
 
 // 絵のとっておき：新しい組と古い組の2つ（数の上限は前と同じ 1400）。新しい組がいっぱいになったら古い組にして、前の古い組はすてる。古い組で見つかった絵は新しい組へうつす
 // （12/9：前は いっぱいになると全部すてていて、早回しの間 40こまごとに いま見えている絵まで全部 描きなおしていた。絵は同じ）
@@ -165,7 +166,8 @@ export function walk(id, j, lo, hi, speed, t, sinkTo, edge = null) {
 export const rowOf = (g, z) => Math.min(g.H - 1, g.HZ + 2 + Math.round(z * (g.H - g.HZ - 3)));
 
 function floraSlots(g, model) {
-  return memo(`fl:${g.key}`, () => {
+  const ld = model.land, th = Math.round(thinOf(ld) * 10); // ルール版17：草原と木を切ったあとは、若木としげみが へる（marks.js）
+  return memo(`fl:${g.key}:${th}`, () => {
     const G = model.ground, r = makeRng('land-flora', model.fixed.floraSeed), out = [];
     if (G.vegNear < 0.03 && !G.crystals) return out;
     const forms = model.under ? ['kelp', 'kelp', 'grass', 'kelp', 'glowbulb', 'kelp'] : pickForms(model.biome, 6, r); // 海の底は海藻と海草（と光る玉）
@@ -177,6 +179,7 @@ function floraSlots(g, model) {
       const z = 0.2 + 0.8 * r.next() ** 0.55, y = rowOf(g, z), x = r.int(0, g.W - 4); // 手前に多く、奥に少し
       if (g.mask[y * g.W + x] !== K.GROUND) continue;
       const k = Math.floor(((Math.sin(x * 0.05 + z * 3) + 1) / 2) * 5.99); // 近い所は似た種類（群生）
+      if (th && (species[k].form === 'sapling' || species[k].form === 'shrub') && thinned(model.fixed.floraSeed, x, y, ld)) continue;
       out.push({ x, y, z, dna: species[k] });
     }
     return out;
@@ -397,6 +400,12 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
     const m = Math.max(4, Math.round(16 * scaleAt(p.z)));
     list.push({ pid: `pl:${p.dna.seed}:${p.x}:${p.y}`, y: p.y, img: seasoned(key, sized(key, img, m, [ROLE.GLOW]), 'pl', p.dna.form), gx: p.x - (m >> 1), top: p.y - m + 1, z: p.z, glow: p.dna.glow });
   }
+  // ルール版17：町と命が変えた土地（畑・ため池・石の道・切り株）。平たい物は 上のはしの行で 奥から順に（上に立つ物が あとで描かれる）・影なし
+  if (model.land) for (const s of markSlots(g, model, model.land, { memo, rowOf, scaleAt })) {
+    const key = `mkimg:${s.kind}:${s.seed}`, img = memo(key, () => drawMark(s.kind, s.seed, s.colors));
+    const m = Math.max(6, Math.round(MK_SIZE * scaleAt(s.z) * s.k)), top = s.y - m + 1;
+    list.push({ pid: `mk:${s.kind}:${s.seed}`, y: s.flat ? s.y - Math.round(m * 0.4) : s.y, kind: 'mk', flat: s.flat, img: s.flat ? sized(key, img, m, []) : seasoned(key, sized(key, img, m, []), 'tr'), gx: s.x - (m >> 1), top, z: s.z });
+  }
   for (const s of giantSlots(g, model)) {
     const key = `gimg:${model.fixed.terrainSeed}:${s.kind}:${s.v}`, img = memo(key, () => drawGiant(s.kind, `${model.fixed.terrainSeed}:${s.v}`, model.giant));
     const m = Math.min(G_SIZE, Math.max(6, Math.round(G_SIZE * scaleAt(s.z) * (s.kind === 'mushroom' ? 1.7 : 1.3)))); // 建物よりも大きい（絵より大きくはしない）
@@ -463,7 +472,7 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
     const glowRoles = s.kind === 'bd' ? (L.night + L.twi * 0.5 > 0.35 && !s.ruin ? GR_WIN : GR_BD) : s.glow || s.kind === 'cr' ? GR_CR : GR_NONE; // 胞子と海の中の明かりは昼も光る
     const pal = litPalette(s.img.palette, L, hz(s.z), glowRoles, s.ruin), x = cam.x(s.gx, s.z);
     if (s.kind === 'bd' && !s.ruin && ENERGY_COL[s.energy] && glowRoles.includes(B_ROLE.WIN)) pal[B_ROLE.WIN] = ENERGY_COL[s.energy]; // 夜の窓の明かりは、エネルギーの道の色
-    if (!s.fly && !s.swim) castShadow(b, vm, s.img, x, s.top + (s.lift || 0), L, s.flip, !!s.lift, s.fade ?? 1);
+    if (!s.fly && !s.swim && !s.flat) castShadow(b, vm, s.img, x, s.top + (s.lift || 0), L, s.flip, !!s.lift, s.fade ?? 1);
     blit(b, s.img, pal, x, s.top, s.flip, L, !s.ruin, s.wy, wcol, s.fade ?? 1, s.wk, s.cut ?? Infinity);
     if (s.fx) townFx(b, s, x, t, L, info); // 胞子・泡（town.js）
     if (s.scaf != null) drawScaffold(b, s, x, L); // 新しい発明の足場（events.js）
@@ -480,6 +489,7 @@ export function drawThings(b, g, vm, cam, model, v, L, sun, t, info) {
     }
     if (glowRoles.length && info.lights.length < 50) collectGlow(s, x, glowRoles, L, info);
   }
+  if (model.land?.glowSea) seaGlow(b, vm, L, t, model.land.glowSea, model.water.glowCol || [150, 255, 220]); // ルール版17：夜の海が光る
   if (info.after) { for (const f of info.after) f(); info.after = null; } // 12/12：生き物の動きの粒（石・舌・声・しぶき）は 絵のあとに（critters.js）
   markFocus(b, t);
   if (debugThings.onFrame) debugThings.onFrame(list, t);

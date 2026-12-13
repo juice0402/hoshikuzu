@@ -9,7 +9,7 @@
 import { clamp, makeRng, rngHead } from '../core/rng.js';
 import { COEF, NEIGHBORS } from './params.js';
 import { addEvent } from './events.js';
-import { tryInvent, fuseTech, techEffects, techGuard, techLevelOf } from './tech.js';
+import { tryInvent, fuseTech, techEffects, techGuard, techLevelOf, hasFn } from './tech.js';
 
 export const ENERGY = ['fire', 'electric', 'bio', 'crystal', 'geo', 'sun'];
 const DIRTY = { fire: 1.4, electric: 1, bio: 0.2, crystal: 0.3, geo: 0.5, sun: 0.1 }; // 道ごとの汚れ方
@@ -73,7 +73,7 @@ export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick
     // ルール版11：しずかな村（数がもどるのを待つ）・消える前に うつる／もぐる／しずかな村になる（どれになるかは町と系統と土地の様子しだい）
     if (c.dormant != null) {
       const allPop = L && !L.extinct ? Object.values(L.pops).reduce((a, x) => a + x, 0) : 0;
-      if (!L || L.extinct || allPop < 3 || s.tick - c.dormant > COEF.dormantMax || aliveN > COEF.civMax) { aliveN--; c.state = 'ruin'; c.ended = s.tick; c.dormant = null; addEvent(s, 'ruin', c.id, { lineage: c.lineageId, tech: c.techLevel, watch: shownTown(s, c) }, true); continue; }
+      if (!L || L.extinct || allPop < 3 || s.tick - c.dormant > COEF.dormantMax || aliveN > COEF.civMax) { aliveN--; freeTame(s, c); c.state = 'ruin'; c.ended = s.tick; c.dormant = null; addEvent(s, 'ruin', c.id, { lineage: c.lineageId, tech: c.techLevel, watch: shownTown(s, c) }, true); continue; }
       c.wake = popHi >= COEF.revivePop ? (c.wake || 0) + k : 0;
       if (c.wake >= COEF.reviveHold) { c.dormant = null; c.wake = 0; c.low = 0; addEvent(s, 'revive', c.id, { watch: shownTown(s, c) }, false); }
       else { c.buildings = 1; continue; }
@@ -81,7 +81,7 @@ export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick
     if (c.low >= COEF.civFade || !L || L.extinct) {
       const fate = L && !L.extinct ? civFate(s, c, L, ctx, aliveN < COEF.civMax) : null;
       if (fate) { c.low = 0; continue; }
-      aliveN--; c.state = 'ruin'; c.ended = s.tick;
+      aliveN--; freeTame(s, c); c.state = 'ruin'; c.ended = s.tick;
       addEvent(s, 'ruin', c.id, { lineage: c.lineageId, tech: c.techLevel, watch: shownTown(s, c) }, true);
       continue;
     }
@@ -95,6 +95,7 @@ export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick
       const far = (RG.get(home)?.band !== RG.get(c.home)?.band) || (RG.get(home)?.ocean !== RG.get(c.home)?.ocean);
       if (far) c.knowledge *= 0.9;
       c.moves = (c.moves || 0) + 1;
+      freeTame(s, c); // ルール版17：遠くへうつる町は、家畜を置いていく（野生にもどる）
       addEvent(s, 'migrate', c.id, { from: c.home, to: home }, !s.history.some((e) => e.type === 'migrate'));
     }
     c.home = home;
@@ -156,6 +157,16 @@ export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick
     // 町のあった土地（ルール版6）：町が大きく技術が進むほど、その地域の土地が変わる（あとまで残り、ゆっくりもどる）
     const hr = RG.get(c.home);
     if (hr) hr.scar = Math.round(clamp((hr.scar || 0) + 0.0002 * k * Math.min(6, lv + 1) * Math.min(2, pop / 500), 0, 1) * 1e5) / 1e5;
+    const lr = landOf(c, L, RG);
+    if (lr) { // ルール版17：町の手入れが土地に残る（畑・ため池・石の道・木を切る）。大きい町ほど速い。浅い海の町は いちばん多くすむ岸の土地を（深い海の町は なし）
+      const sz = 0.5 * Math.min(2, pop / 500) * k, up = (key, w) => { if (w > 0) lr[key] = Math.round(clamp((lr[key] || 0) + COEF.landUp * sz * w * (1 - (lr[key] || 0)), 0, 1) * 1e6) / 1e6; };
+      up('field', hasFn(c, 'grow') ? 1 : hasFn(c, 'food') ? 0.6 : 0);
+      up('pond', hasFn(c, 'water') ? 0.7 : 0);
+      up('road', hasFn(c, 'carry') || hasFn(c, 'move') ? 0.6 : 0);
+      up('cut', lr.plantBiomass > 0.05 && (c.material === 'wood' || c.energy === 'fire' || (c.energies || []).includes('fire')) ? 0.8 : 0);
+      if (hasFn(c, 'grow') || hasFn(c, 'food')) tameOf(s, c, ctx, LID, lr.id); else if (c.tame) freeTame(s, c); // 育てる・食の町は家畜をかう
+      if (c.tame) (s.tameB || (s.tameB = {}))[c.tame] = c.tameAt;
+    }
   }
   // 3. 町どうし（同じ地域にいる生きている町の組）：出会い・知識と道が伝わる・争い・まざる
   const alive = s.civs.filter((c) => c.state === 'alive' && c.home);
@@ -263,13 +274,46 @@ export function climOf(g, wet, prev = null) {
 }
 // ルール版11：数が少ない日がつづいた町の行く先（消える前に）。どれもなければ遺跡に
 //   うつる：系統がほかの地域に civMovePop より多い／もぐる：地上の気温が合わない・陸の町・手か脚がある／しずかな村：系統がまだ dormantPop より多い
+// ルール版17：育てる町は、そのそばで草を食べる命を1つ家畜にする（町の系統・植物と結晶の体・水の体・大きすぎ／小さすぎはのぞく。いちばん多い子・同じなら id の小さい方）
+// 町が手入れする土地（陸と岸はその地域・浅い海の町は いちばん多くすむ岸〈同じなら温帯〉・深い海の町は なし）
+const COASTS = ['r5', 'r4', 'r6'];
+function landOf(c, L, RG) {
+  const h = RG.get(c.home);
+  if (!h) return null;
+  if (!h.ocean) return h;
+  if (h.kind === 'deep' || c.home === 'r7') return null;
+  let best = null, bp = -1;
+  for (const id of COASTS) { const g = RG.get(id), v = L ? L.pops[id] || 0 : 0; if (g && v > bp) { best = g; bp = v; } }
+  return best;
+}
+function tameOf(s, c, ctx, LID, at) {
+  const T = c.tame && LID.get(c.tame);
+  if (T && !T.extinct && c.tameAt === at && (T.pops[at] || 0) >= COEF.tamePop * 0.5) return;
+  if (c.tame) freeTame(s, c); // 前の家畜は、その土地で野生にもどる
+  let best = null, bp = 0;
+  for (const o of ctx.alive) {
+    if (o.id === c.lineageId || o.extinct) continue;
+    const t = ctx.traits.get(o.id), op = o.pops[at] || 0, plan = o.genome.dna.bodyPlan;
+    if (!t || op < COEF.tamePop || t.meat > 0.35 || t.size < 0.15 || t.size > 0.85 || t.aquatic > 0.6 || plan === 'plantoid' || plan === 'crystal') continue;
+    if (op > bp || (op === bp && best && o.id < best.id)) { best = o; bp = op; }
+  }
+  const prev = c.tame || null; c.tame = best ? best.id : null; c.tameAt = best ? at : null;
+  if (best && best.id !== prev) addEvent(s, 'tame', best.id, { civ: c.id, watch: shownTown(s, c) }, !s.history.some((e) => e.type === 'tame'));
+}
+// ルール版17：町が遺跡になる・遠くへうつる時、家畜は その土地に のこって野生にもどる（world.js が新しい系統「ノラ〇〇」にする）
+function freeTame(s, c) {
+  if (!c.tame || !c.tameAt) { c.tame = null; c.tameAt = null; return; }
+  (s.noraQ || (s.noraQ = [])).push({ lid: c.tame, home: c.tameAt, civ: c.id });
+  c.tame = null; c.tameAt = null;
+}
+
 function civFate(s, c, L, ctx, room = true) { // room：しずかな村をつくれる（町が多すぎない）
   const p = s.planet, t = ctx.traits.get(L.id) || {}, pops = L.pops;
   let best = null; for (const r in pops) if (r !== c.home && (pops[r] || 0) >= COEF.civMovePop && pops[r] > 2 * (pops[c.home] || 0) && (!best || pops[r] > pops[best])) best = r;
   if (best) {
     const from = c.home, a = p.regions.find((x) => x.id === from), b = p.regions.find((x) => x.id === best);
     if (a && b && (a.band !== b.band || a.ocean !== b.ocean)) c.knowledge *= 0.9;
-    c.home = best; c.moves = (c.moves || 0) + 1;
+    freeTame(s, c); c.home = best; c.moves = (c.moves || 0) + 1;
     addEvent(s, 'migrate', c.id, { from, to: best, fate: 'move', watch: shownTown(s, c) }, !s.history.some((e) => e.type === 'migrate'));
     return 'move';
   }

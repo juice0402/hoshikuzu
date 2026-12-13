@@ -21,6 +21,9 @@ export function creatureInfo(l, v, opt = {}) {
   const lines = [];
   const add = (s) => { if (s && !lines.includes(s)) lines.push(s); };
   if (opt.last) add(LAST_INFO);
+  // ルール版17：町の家畜だった子・野生にもどった子
+  if (l.nora) add('町に いた 子たちの\u200bすえ');
+  else if ((v.civs || []).some((c) => c.state === 'alive' && c.tame === l.id)) add('町の そばで\u200bそだてられている');
   // すむ所（空・ただよう・地域）
   const home = mainRegion(l.pops);
   if (t.buoyancy >= 0.55 && d.bodyPlan !== 'floater') add('空を飛んでくらす');

@@ -58,7 +58,7 @@ test('生きている町が civFoundMax より多い時は、新しい町は作�
   assert.ok(free.made > 0, `ためしの星で 新しい町ができる（${free.made}）`);
   const cap = run(1);
   assert.ok(cap.most <= 1, `生きている町 ${cap.most}`);
-  assert.equal(cap.made, 0, '新しい町は作られない');
+  assert.ok(cap.made < free.made, `新しい町は作られにくい（${cap.made} < ${free.made}・前の町がなくなった時だけ）`); // 12/13 ルール版17：ためしの星の町が とちゅうで遺跡になることがある
 });
 
 test('家族（子・親・きょうだい）が町をうけついだ時は、AI は言わない。ほかの種族の時は言う', () => {

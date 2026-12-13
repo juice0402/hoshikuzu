@@ -108,6 +108,7 @@ test('天気と空：雨やどり・暑い日の水浴び・雪で はしゃぐ�
 
 test('生き物どうし：求愛ダンス（春のつがい）・追いかけっこ。ふりむきは 1秒に0.5回まで', () => {
   const flips = new Map(), last = new Map();
+  debugWalkers().clear(); // 12/13：前のテストの地ゆれで にげていた子（同じ星・同じ系統）を 持ちこまない
   const k = run(ecoS, { ...eco, season: 0, life: 'pair', moves: 'court,tag', fx: null }, 12, (list) => { for (const it of list) if (it.kind === 'cr') { const p = last.get(it.wid); if (p != null && p !== it.flip) flips.set(it.wid, (flips.get(it.wid) || 0) + 1); last.set(it.wid, it.flip); } });
   assert.ok(k.court && k.tag, JSON.stringify(k));
   for (const [id, n] of flips) assert.ok(n <= 12 * 0.5 + 1, `${id} ${n}`);
