@@ -139,14 +139,15 @@ export const SCENES = [
   sc('発明の多い海の町', 'window', 'v6i-1', { gather: 300, form: 'ice', ticks: 16000 }, { time: 0.45 }),
   sc('町のない星の命・夕方', 'window', 'v6-8', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.6 }),
   sc('町と分解のキノコ', 'window', 'v6-7', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.7 }),
-  sc('サンゴの島の海', 'window', 'v6i-5', { gather: 300, form: 'ice', ticks: 16000 }, { time: 0.35 }),
+  // 12/13：62・64・68 は ルール版6 のころの seed のままで、いまのしくみでは名前の物が窓に出なかった（サンゴのすみかを作る命がいない・町がない）→ 出る seed にえらびなおした
+  sc('サンゴの島の海', 'window', 'v6i-9', { gather: 300, form: 'ice', ticks: 16000 }, { time: 0.35 }),
   sc('乗り物の夜', 'window', 'v6-5', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.82 }),
-  sc('深い海の町', 'window', 'v6i-7', { gather: 300, form: 'ice', ticks: 16000 }, { time: 0.3 }),
+  sc('深い海の町', 'window', 'v6i-4', { gather: 300, form: 'ice', ticks: 16000 }, { time: 0.3 }),
   // 65〜：文明の見た目（菌で育つ建物・地下の町の入り口・深い海の町・発明に合わせた部品）
   sc('菌で育つ町・夜', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.8 }),
   sc('地下の町の入り口・夕方', 'window', 'v6-7', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.66 }),
   sc('深い海の町の明かり', 'window', 'v6i-6', { gather: 300, form: 'ice', ticks: 16000 }, { time: 0.74 }),
-  sc('発明に合わせた建物・昼', 'window', 'v6-5', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.4 }),
+  sc('発明に合わせた建物・昼', 'window', 'v6-8', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.4 }),
   sc('発明の町（石）・昼', 'window', 'v6-4', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.35 }),
   // 70〜：季節（12/9 夜：季節の形は星から＝sim/nature.js の seasonCurve）。season＝0〜3 → 1年の 0・0.25・0.5・0.75・year＝1年の中の位置 0〜1
   //   tilt・ecc・peri・lat＝星と窓の季節の形を仮に（しくみの値がまだ無い所の確かめ用・URL と同じ）・life＝生き物のくらしを仮に

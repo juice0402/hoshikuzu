@@ -86,14 +86,17 @@ const roars = []; // ほえた所 { x, z, t, r }：近くの子は少しはな�
 let quake0 = 0, quakeAt = -1e9, lastSpecial = -1e9; // lastSpecial：窓のだれかが得意技・求愛・追いかけっこを はじめた時刻（せわしなくしない） // 地ゆれ・くだける（info.quake が強くなった時刻）→ びっくり
 const PERCH_KIND = { perch: ['bd', 'gi', 'st', 'tr', 'pl'], flower: ['pl'], hang: ['bd', 'gi', 'st', 'pl'] };
 const SHELTER_KIND = ['bd', 'gi', 'st', 'tr', 'pl'];
+const PERCH_Z = 0.48; // とまれる物の奥行き（これより遠い物は ×：とまった子の絵が 窓のはばの1割ほど＝16ドットより小さくならない）
 const kindOf = (it) => it.kind || (String(it.pid || '').startsWith('pl:') ? 'pl' : '');
 const colOf = (it, I, c) => it.gx + (it.flip ? I.n - 1 - c : c); // 物の絵の列 → 窓の x
 // とまる所（perch・flower）：近い奥行きの物の てっぺん（絵のある列のまんなか）／ぶら下がる所（hang）：上の6割でいちばん広い行のはしの外（下の壁にかさならない側）
 function spotFor(k, list, x, z, mi, mAt = null, free = null) { // free(x, z, r)：とまる所のまわりが あいているか // mAt(z)：空をとぶ子は どの奥行きにも とまれる（とまる所の大きさになる）
   let best = null, bd = Infinity;
+  if (!mAt && z < PERCH_Z) return null; // 12/13：遠くを歩く子は とまらない（その子の大きさのまま とまるので 小さすぎて読めなかった）
   for (const it of list) {
     const kd = kindOf(it);
     if (it.kind === 'cr' || !PERCH_KIND[k].includes(kd) || (!mAt && Math.abs((it.z ?? 0) - z) > 0.2)) continue;
+    if ((it.z ?? z) < PERCH_Z) continue; // 12/13：遠い木には とまらない（遠くでとまった鳥は 小さすぎて読めなかった）→ 近く〜なかほどの物だけ
     const I = inkCols(it.img), ih = I.b - I.t + 1;
     if (mAt) mi = mAt(it.z ?? z);
     if (I.b < 0 || (k === 'perch' && ih < mi * (kd === 'pl' ? 0.25 : 0.45)) || (k === 'flower' && ih < 3)) continue;
@@ -273,7 +276,11 @@ export function drawCritters(b, list, g, cam, model, v, L, t, info, h, quiet) {
     const moleIdle = (tt) => { const C = 15, ph = (tt + rnd(id, 'mo0') * C) % C; return ph < C - MOLE_D - MOLE_H - MOLE_U - 0.3; }; // もぐる子：土の中に いない間だけ 土を盛る
     const free = (x2, z2, r) => clearAround(walkers, prev, x2, z2, r), roomy = () => !prev || clearAround(walkers, prev, prev.x, z, m * 1.4);
     const sx0 = prev ? cam.x(prev.x, z) : 0, inView = (r = 0) => !!prev && sx0 >= 2 + r && sx0 + m <= b.W - 2 - r; // 12/12：見せる動きは 窓の中で（はしに半分かくれていない時）
-    const okMove = (k) => (fly || k === 'perch' || k === 'flower' || k === 'hang' || inView(k === 'court' ? m * 1.3 : k === 'tag' ? m : 0)) && (k === 'mound' ? moleIdle(t) && moleIdle(t + MOVE_SEC.mound) && roomy() : k === 'perch' || k === 'flower' || k === 'hang' ? !!spotFor(k, list, front0, z, m, fly ? (zz) => Math.max(6, Math.round(32 * scaleAt(zz))) : null, free) : ['roar', 'tool', 'coil', 'tongue', 'preen', 'wag', 'stretch', 'flick'].includes(k) ? roomy() : k === 'court' || k === 'tag' ? n >= 2 : true);
+    // 12/13：見せる動きは 窓のはしから 窓のはばの1割 内がわで（窓のはしに入ったとたんに始めて、群れが はしで止まって かたまっていた）。
+    //   うしろにつく子が窓の外になる時は、前へ ならべなおす（下の「ついていく先」）。歩ける所が せまくて入りきらない時は 前のまま
+    const pad = Math.round(b.W * 0.1), visW = Math.min(b.W, cam.x(hi + m, z)) - Math.max(0, cam.x(lo, z));
+    const inner = (r = 0) => (visW < pad * 2 + m + 4 ? inView(r) : inView(Math.max(r, pad)));
+    const okMove = (k) => (fly || k === 'perch' || k === 'flower' || k === 'hang' || inner(k === 'court' ? m * 1.3 : k === 'tag' ? m : 0)) && (k === 'mound' ? moleIdle(t) && moleIdle(t + MOVE_SEC.mound) && roomy() : k === 'perch' || k === 'flower' || k === 'hang' ? !!spotFor(k, list, front0, z, m, fly ? (zz) => Math.max(6, Math.round(32 * scaleAt(zz))) : null, free) : ['roar', 'tool', 'coil', 'tongue', 'preen', 'wag', 'stretch', 'flick'].includes(k) ? roomy() : k === 'court' || k === 'tag' ? n >= 2 : true);
     const startMove = (k, extra = {}) => { const dur = MOVE_SEC[k]; prev.lastMv = k; if (cands.includes(k)) prev.lastSp = k; prev.mvAt = prev.mvAt || {}; prev.mvAt[k] = t; return { k, t0: t, until: t + dur, mv: cands.includes(k), ...extra }; };
     // 地ゆれ・くだけはじめ：みんな少しずつずれて びくっ → にげる（泳ぐ子と眠っている子のほかは）
     // ゆれが つづく間は 6〜9秒ごとに（1体ずつ ずれて）
@@ -300,12 +307,12 @@ export function drawCritters(b, list, g, cam, model, v, L, t, info, h, quiet) {
         const fks = forced.filter((k) => (cands.includes(k) || !['perch', 'preen', 'coil', 'flick', 'tongue', 'hang', 'roll', 'roar', 'flower', 'mound', 'wag', 'stretch', 'tool'].includes(k)) && okMove(k) && (k !== 'bathe' || water || wtx != null)), fk = fks.find((k) => k !== prev.lastMv) || fks[0]; // 確かめ用は じゅんばんに
         if (fk) { act = startMove(fk); prev.actNext = act.until + 0.5; } else if (forced.length) prev.actNext = t + 1; // 確かめ用：できない時は すぐ もう一度
         else if ((wx.rain ?? 0) > 0.3 && rs < 0.8) act = startMove('shelter');
-        else if ((water || wtx != null) && hot && rs < 0.7 && inView()) act = startMove('bathe');
+        else if ((water || wtx != null) && hot && rs < 0.7 && inner()) act = startMove('bathe');
         else if (water && r < 0.6) act = { k: 'drink', until: t + 2.5 + r2 * 2 };
         else if (grazer && grass && r < 0.65) act = { k: 'eat', until: t + 3 + r2 * 3 };
         else if (nest && l.traits.builder > 0.45 && r < 0.8) act = { k: 'build', until: t + 25, tx: nest.x, stay: 7 + r2 * 5 };
         else if (n >= 2 && r > 0.8) act = { k: 'play', t0: t, until: t + 2.4 };
-        else if (skyEv && rs < skyEv * 0.7 && inView()) act = startMove('gaze');
+        else if (skyEv && rs < skyEv * 0.7 && inner()) act = startMove('gaze');
         else if (snowy && rs < 0.5) act = startMove('frolic');
         else if (t - lastSpecial < 8) { /* ほかの子が はじめたばかり */ }
         else if (n >= 2 && spring && rs < 0.16 && t - (prev.mvAt?.court ?? -1e9) > 90 && okMove('court')) { act = startMove('court'); lastSpecial = t; }
@@ -429,7 +436,15 @@ export function drawCritters(b, list, g, cam, model, v, L, t, info, h, quiet) {
         if (act && act.k === 'tag' && i === 1) { const half = act.fT ?? MOVE_SEC.tag / 2, a2 = t - act.t0, g0 = act.g0 ?? 1.5, gap = !act.flip ? g0 - (g0 - 0.95) * cl(a2 / half) : 0.95 + 0.65 * cl((a2 - half) / (MOVE_SEC.tag / 2)); tx = w.x + (w.dir ? -1 : 1) * (act.flip ? -1 : 1) * mi * gap; } // だんだん 追いつく → 入れかわって はなれる // 追いかけっこ：はじめは うしろから追う・入れかわったら 前をにげる（間をあけて・同じ向き）
         if (act && act.k === 'frolic' && i < n) tx = w.x + (w.dir ? -1 : 1) * i * mi * 1.25; // 雪で はしゃぐ：間をあけて
         if (w.dg[0] != null && hx != null) tx = hx; // 先にもぐった穴へ
-        tx = Math.max(edge.l ? edge.L : lo, Math.min(edge.r ? edge.R : hi, tx));
+        // 12/13 群れが窓のはしで かたまらないよう：うしろの列が 歩ける所のはしを こえる子は、はしに重ねず 先頭の前へ ならべなおす
+        //   （はしで ふりむいた時・はしの近くで止まった時に、うしろの子が みんな はしの1点に重なっていた）。得意技を見せている間は 窓のはしの1割内がわも はしにする（群れごと窓の中で）
+        const Lb = edge.l ? edge.L : lo, Rb = edge.r ? edge.R : hi, show = act && act.mv && !MOVE_WALK.has(act.k) && i < n, c0 = cam.x(0, zi);
+        const FL = show ? Math.max(Lb, 2 + pad - c0) : Lb, FR = show ? Math.min(Rb, b.W - 2 - pad - mi - c0) : Rb;
+        if ((tx < FL || tx > FR) && !colony && !(act && (act.k === 'court' || act.k === 'tag')) && !(playing >= 0 && playing < 1.2 && i === 1) && !(w.dg[0] != null && hx != null)) {
+          const off = tx - w.x, sp = Math.max(1, Math.abs(off) / i), room = off < 0 ? w.x - FL : FR - w.x, kb = Math.max(0, Math.floor(room / sp));
+          tx = w.x - Math.sign(off) * Math.max(1, i - kb) * sp;
+        }
+        tx = Math.max(Lb, Math.min(Rb, tx));
         // はじめの場所：穴から出る子は穴の所・窓の外から入る群れは先頭のうしろ（窓の外）。12/9：歩ける所の内がわに ぱっと出ていた
         const fx = w.fx[i] ?? (w.wake === t ? w.x : w.ent === t ? w.x + (w.dir ? -1 : 1) * i * mi * 0.85 : tx), step = speed * ((playing >= 0 || (act && (act.k === 'tag' || act.k === 'court'))) && i === 1 ? 3 : 2.2) * dtz * (st === 'in' ? 0 : 1);
         const nx = fx + Math.max(-step, Math.min(step, tx - fx));
