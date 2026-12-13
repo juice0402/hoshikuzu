@@ -6,7 +6,7 @@ import { makeRng } from './core/rng.js';
 import { createUniverse, act, step, view, canAct, spiceOpen, beginCatchUp, advance, jobTicksLeft } from './sim/world.js';
 import { makeBuffer, clear, clearT } from './view/pixels.js';
 import { makeSpace, drawSpaceScene, drawSpaceGlow, prepSpaceSteps, spaceReady } from './view/space.js';
-import { drawWindow, drawWindowGlow, windowBooting, windowSettling } from './view/scene.js';
+import { drawWindow, drawWindowGlow, windowBooting, windowSettling, windowThings } from './view/scene.js';
 import { roomLayout, ROOM, drawRoomBack, drawRoomFront, drawRoomGlow, drawRoomShade } from './view/room.js';
 import { roomLight, tintRoom, drawRoomLamp, drawRoomDay } from './view/room-light.js';
 import { makeDock, makeToast, eventIcon } from './view/ui.js';
@@ -317,7 +317,7 @@ async function shareNow() {
   if (!v.planet) return;
   const fl = $('flash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go'); // 写した手ごたえ（白い光）
   try { await document.fonts.load('40px "Stick Hoshi"', '星'); } catch { /* 文字はほかのフォントで */ }
-  const rect = { x: L.ox + L.win.x0 * L.scale, y: L.oy + L.win.y0 * L.scale, w: L.win.w * L.scale, h: L.win.h * L.scale };
+  const rect = { x: L.ox + L.win.x0 * L.scale, y: L.oy + L.win.y0 * L.scale, w: L.win.w * L.scale, h: L.win.h * L.scale, px: L.scale, things: lastInSpace ? [] : windowThings() }; // things：窓の切り方（窓の px）
   const card = makeShareCard(cv, rect, v, s.seed, s); // s：この星の主役をえらぶ（読むだけ）
   const box = $('shot'), send = $('send');
   shareURL = card.toDataURL('image/png');

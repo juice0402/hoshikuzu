@@ -9,10 +9,12 @@ import { mix } from './pixels.js';
 import { dayPhase, sunAt, lightAt, drawSkyBodies, sunVisible, makeClouds, drawClouds } from './land/sky.js';
 import { buildLand, buildLandSteps, lightLand, composeLand } from './land/terrain.js';
 import { drawWater } from './land/water.js';
-import { drawThings, warmThings, artGate, ART_WAIT } from './land/things.js';
+import { drawThings, warmThings, artGate, ART_WAIT, framedNow } from './land/things.js';
 import { weatherAt, drawPrecip, drawHeat, drawGlass } from './land/weather.js';
 import { drawBlades, drawCloudShadows } from './land/wind.js';
-import { makeIslands, makeIslandsSteps, drawIslands } from './land/islands.js';
+import { makeIslands, makeIslandsSteps, drawIslands, islandsNow } from './land/islands.js';
+// 12/13 その2：いまの窓に出ている物の たての はんい（写す＝share.js の cropTop が切り方を決める。窓の px）
+export const windowThings = () => [...islandsNow, ...framedNow()];
 import { drawLandGlow } from './land/glow.js';
 import { skyBodies } from './space.js';
 import { seasonNow, seasonAtMs, seasonLand, seasonLandSteps, needSeasonLand, drawSeasonFx } from './land/season.js';

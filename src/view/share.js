@@ -11,6 +11,7 @@ import { ROLE } from '../art/palette.js';
 import { creatureInfo, LAST_INFO } from './creature-info.js';
 import { lineageName } from '../sim/naming.js';
 import { traits } from '../sim/genome.js';
+import { lookDna } from './look-dna.js';
 
 export const CARD_W = 1080, CARD_H = 1350; // 4:5（SNS で切れにくい）
 const MATN = { rock: '岩', ice: '氷', mystic: 'ふしぎな石' };
@@ -106,22 +107,28 @@ export function shareHistory(v) {
 //   前の星からもどった系統（生まれが この星より前）は 前の星の peak を使わず いまの数で。まざって消えた系統はのぞく
 //   生きている子も、さいきん ほろびた子（系統の表に残っている間）も。st＝しくみの状態（peak・ほろびた系統は view にないため・読むだけ）
 //   命がまだない星は null（カードは前のまま）
+//   12/13 その2：この星で町をつくった系統（いまの町も遺跡も）がいれば、その中から（海の数の多い魚やクラゲより、町をつくった子が主役）
 export const HERO_LABEL = 'この星で いちばん 栄えた 子';
 export const HERO_GONE = 'いまは もう いない';
 export function shareHero(st, v) {
   const p = v?.planet;
   if (!p) return null;
   const born = v.tick - p.age, live = new Map((v.lineages || []).map((l) => [l.id, l]));
-  let best = null, bs = 0, bl = -1;
-  for (const L of st?.lineages || v.lineages || []) {
-    if (L.why === 'merged' || !L.genome?.dna) continue;
-    const now = live.get(L.id), from = Math.max(born, L.born ?? born);
-    const score = (L.born ?? born) < born ? now?.pop || 0 : L.peak ?? now?.pop ?? 0, life = (L.extinct ?? v.tick) - from;
-    if (score > bs || (score === bs && best && life > bl)) { best = L; bs = score; bl = life; }
-  }
+  const built = new Set((st?.civs || v.civs || []).filter((c) => (c.born ?? born) >= born).map((c) => c.lineageId));
+  const pick = (only) => {
+    let best = null, bs = 0, bl = -1;
+    for (const L of st?.lineages || v.lineages || []) {
+      if (L.why === 'merged' || !L.genome?.dna || (only && !only.has(L.id))) continue;
+      const now = live.get(L.id), from = Math.max(born, L.born ?? born);
+      const score = (L.born ?? born) < born ? now?.pop || 0 : L.peak ?? now?.pop ?? 0, life = (L.extinct ?? v.tick) - from;
+      if (score > bs || (score === bs && best && life > bl)) { best = L; bs = score; bl = life; }
+    }
+    return best;
+  };
+  const best = (built.size && pick(built)) || pick(null);
   if (!best) return null;
   const l = live.get(best.id), t = l?.traits || traits(best.genome);
-  return { id: best.id, alive: !!l, name: l?.name || lineageName(best, p.rare), dna: lookDna(best.genome, t), line: l ? heroLine(l, v) : HERO_GONE };
+  return { id: best.id, alive: !!l, name: l?.name || lineageName(best, p.rare), dna: lookDna(best.genome.dna, best.genome, t), line: l ? heroLine(l, v) : HERO_GONE };
 }
 // ひとこと（ホログラムの生態の行から1つ・数字なし）：町 → めずらしい行（食べ方・体・身の守り方など）→ はじめの行。すむ所・気温・群れの ありふれた行は あとまわし
 const DULL = /^(寒い|暑い|浅い|深い)?(陸|海|水べ|海の底)にくらす$|草を食べる$|^草も肉も食べる$|好む$|^暑さにも寒さにも強い$|でくらす$/;
@@ -130,13 +137,7 @@ export function heroLine(l, v) {
   const lines = creatureInfo(l, v).lines.map((s) => s.replace(/​/g, '')).filter((s) => s !== LAST_INFO && !s.startsWith('ちかごろ'));
   return lines.find((s) => !DULL.test(s)) || lines[0] || '';
 }
-// 窓と同じ見た目（land/things.js の lookDna と同じ：光合成の葉・毒の警告色）。drawCreature は { look: true }（#38）
-const r2 = (x) => Math.round(x * 100) / 100;
-function lookDna(genome, t) {
-  const photo = genome.photo ?? 0, warn = (t.toxin ?? 0) * (0.35 + 0.65 * (t.colorful ?? 0));
-  if (photo < 0.35 && warn < 0.35) return genome.dna;
-  return { ...genome.dna, ...(photo >= 0.35 ? { leaf: r2(photo) } : {}), ...(warn >= 0.35 ? { warn: r2(warn) } : {}) };
-}
+// 窓と同じ見た目（lookDna は窓と同じ ./look-dna.js：光合成の葉・毒の警告色）。drawCreature は { look: true }（#38）
 // 生き物の絵を、中身のある所だけ切り出す（32×32 の役わり → 箱と、右を向いているか）
 export function heroSprite(dna) {
   const { pixels, palette } = drawCreature(dna, 0, null, { look: true });
@@ -212,7 +213,29 @@ function heroPanel(g, hero, x, y, w, h, text) {
   if (hero.line) text(hero.line, tx, y + Math.round(h * 0.83), 30, hero.alive ? '#bdf3ff' : '#86a9bd', 'left', tw);
 }
 
-// 1枚にする。src は画面の canvas、rect は窓の中の場所（canvas の px）、st はしくみの状態（主役をえらぶため・なくてもよい）
+// 窓の切り方（12/13 その2・しょーくん「空の高い所が切れる」）：窓の高さ H のうち 高さ h を切りだす上のはし（窓の px）。
+//   窓に出ている物（things＝{ y0, y1, kind, lid }：町 bd・生き物と乗り物 cr・大きな物 gi〔結晶の木・巨大キノコ〕・浮く島 is）が なるべく入る所に。
+//   重み W（半分見えたら半分）。同じくらいなら いつもの位置（bias＝下の あまりの割合）に近い方（1ドット上へ 0.008）
+//   いつもの位置より下へは動かさない（空と地平が切れるので・上へだけ。下へ動かすと 手前の物を入れようとして 空がなくなった）
+const W = { hero: 3, bd: 2, gi: 1.5, life: 1, cr: 0.5, is: 0.5 }; // 主役・町・大きな物・生き物・乗り物・浮く島（島は景色なので軽く）
+export function cropTop(H, h, things, bias, heroId = null) {
+  const room = Math.floor(H - h);
+  if (room <= 0) return 0;
+  const def = Math.round(room * bias), qs = [];
+  for (const q of things || []) {
+    const y0 = Math.max(0, q.y0), y1 = Math.min(H, q.y1);
+    if (y1 > y0) qs.push([y0, y1, W[q.lid && q.lid === heroId ? 'hero' : q.lid ? 'life' : q.kind] / (y1 - y0)]);
+  }
+  let best = def, bs = -Infinity;
+  for (let o = 0; o <= def; o++) {
+    let sc = -(def - o) * 0.008;
+    for (const [y0, y1, w] of qs) { const a = Math.max(y0, o), b = Math.min(y1, o + h); if (b > a) sc += (b - a) * w; }
+    if (sc > bs + 1e-9) { bs = sc; best = o; }
+  }
+  return best;
+}
+
+// 1枚にする。src は画面の canvas、rect は窓の中の場所（canvas の px・px＝窓の1ドットの大きさ・things＝窓に出ている物）、st はしくみの状態（主役をえらぶため・なくてもよい）
 // 主役がいる時（12/13）：窓は 10:7（いちばん大きいまま）→ 主役の板 → 惑星名・特徴・歴史。いない時は前と同じ（窓 10:9）
 export function makeShareCard(src, rect, v, seed, st = null) {
   const c = Object.assign(document.createElement('canvas'), { width: CARD_W, height: CARD_H }); // toDataURL ですぐ見せるため、ふつうの canvas
@@ -223,7 +246,8 @@ export function makeShareCard(src, rect, v, seed, st = null) {
   const hero = shareHero(st, v);
   // 窓の景色：横いっぱい、高さは 10:9（主役がいる時は 10:7）に切る（空と地平と手前の野が入るように、少し上寄り）
   const R = hero ? 0.7 : 0.9, M = 44, iw = CARD_W - M * 2, ih = Math.round(iw * R);
-  const sw = rect.w, sh = Math.min(rect.h, Math.round(sw * R)), sy = rect.y + Math.round((rect.h - sh) * (hero ? 0.62 : 0.45)); // 主役がいる時は 手前（町・生き物）を多めに
+  const sw = rect.w, sh = Math.min(rect.h, Math.round(sw * R)), bias = hero ? 0.62 : 0.45, px = rect.px || 1; // 主役がいる時は 手前（町・生き物）を多めに
+  const sy = rect.y + (rect.things ? Math.round(cropTop(rect.h / px, sh / px, rect.things, bias, hero?.id) * px) : Math.round((rect.h - sh) * bias)); // 12/13 その2：空の高い物も入るように
   g.imageSmoothingEnabled = false;
   g.drawImage(src, rect.x, sy, sw, sh, M, M, iw, ih);
   // 窓わく：細い線と、上の光の帯（部屋から見ている感じ）

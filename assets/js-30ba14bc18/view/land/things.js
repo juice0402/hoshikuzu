@@ -8,6 +8,7 @@ import{drawTrace,drawStrata,T_SIZE,S_SIZE,S_ROLE}from '../../art/traces.js';
 import{drawVehicle,V_W,V_H,V_WATER}from '../../art/vehicle.js';
 import{makeRng,hashString}from '../../core/rng.js';
 import{mix}from '../pixels.js';
+import{lookDna as lookDnaOf}from '../look-dna.js';
 import{K}from './terrain.js';
 import{pickForms}from './biome.js';
 import{drawCritters,ghostActive,ghostOf}from './critters.js';
@@ -205,12 +206,7 @@ if(out.length>=4)return out;
 return out;
 }
 const squareV=(img)=>({pixels:[...Array.from({length:V_W - V_H},()=>new Array(V_W).fill(0)),...img.pixels],palette:img.palette});
-const r2=(x)=>Math.round(x*100)/ 100;
-function lookDna(l){
-const photo=l.genome?.photo??0,warn=l.traits.toxin*(0.35 + 0.65*l.traits.colorful);
-if(photo<0.35&&warn<0.35)return l.dna;
-return{...l.dna,...(photo>=0.35?{leaf:r2(photo)}:{}),...(warn>=0.35?{warn:r2(warn)}:{})};
-}
+const lookDna=(l)=>lookDnaOf(l.dna,l.genome,l.traits);
 function giantSlots(g,model){
 return memo(`gs:${g.key}`,()=>{
 const kind=model.rare==='crystalForest'?'crystal':model.rare==='mushroomValley'&&model.ground.vegNear>0.02?'mushroom':null,out=[];
@@ -293,7 +289,10 @@ if(Y>waterY){const k=Math.min(wk,0.45 +(Y - waterY)*0.08);c0=Math.round(c0 +(wco
 const o=(Y*W + X)*4;d[o]=c0;d[o + 1]=c1;d[o + 2]=c2;
 }
 }
-const hits=[];
+const hits=[],framed=[];
+export function framedNow(){
+return framed.map((s)=>{const k=inkBox(s.img,s.flip);return{y0:s.top + k.t,y1:s.top + k.b + 1,kind:s.kind,lid:s.lid||null};});
+}
 export function castNow(){const out=[];for(const h of hits)if(h.lid&&!out.includes(h.lid))out.push(h.lid);return out;}
 export const focus={lid:null,wid:null};
 export function pickCreature(x,y,ok=null){
@@ -396,7 +395,7 @@ lastSeen=t;
 for(const[k,w]of walkers)if(Math.abs(t - w.t)>10)walkers.delete(k);
 {let j=0;for(const it of list)if((it.fade??1)>=0.04)list[j++]=it;list.length=j;}
 list.sort((a,c)=>a.y - c.y);
-hits.length=0;
+hits.length=0;framed.length=0;
 const wcol=model.water.col.map((c,j)=>c*(L.amb[j]+ L.key[j]*0.6));
 for(const s of list){
 const glowRoles=s.kind==='bd'?(L.night + L.twi*0.5>0.35&&!s.ruin?GR_WIN:GR_BD):s.glow||s.kind==='cr'?GR_CR:GR_NONE;
@@ -413,6 +412,7 @@ const col=s.scaf!=null?causeColor(v,'tech',s.cid):s.key&&s.key.startsWith('tent:
 if(col&&info.lights.length<76)info.lights.push([x + k.l +(kw>>1),s.top + k.t + Math.round(kh*0.25),`${col[0]},${col[1]},${col[2]}`,Math.max(4,s.img.pixels.length*0.35),0.45 + 0.15*Math.sin(t*3),1]);
 }
 s.sx=x;
+if((s.kind==='bd'||s.kind==='cr'||s.kind==='gi')&&(s.fade??1)>0.5)framed.push(s);
 if(s.lid&&(s.fade??1)>0.5){
 hits.push(s);
 if(info.wantTowns&&(info.critters||=[]).length<4){const k=inkBox(s.img,s.flip);info.critters.push({x:x + k.l,top:s.top + k.t,w:k.r - k.l + 1});}

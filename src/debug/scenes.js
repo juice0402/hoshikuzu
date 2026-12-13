@@ -153,18 +153,19 @@ export const SCENES = [
   sc('陸の町と乗り物・昼', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.4 }),
   sc('体の部位いろいろ', 'window', 'v6-3', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.35 }),
   sc('発明の多い海の町', 'window', 'v6i-1', { gather: 300, form: 'ice', ticks: 16000 }, { time: 0.45 }),
-  sc('町のない星の命・夕方', 'window', 'v6-8', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.6 }),
-  sc('町と分解のキノコ', 'window', 'v6-7', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.7 }),
+  sc('町のない星の命・夕方', 'window', 'v6-7', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.6 }),
+  sc('町と分解のキノコ', 'window', 'v6-12', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.7 }),
   // 12/13：62・64・68 は ルール版6 のころの seed のままで、いまのしくみでは名前の物が窓に出なかった（サンゴのすみかを作る命がいない・町がない）→ 出る seed にえらびなおした
+  // 12/13 その2：60（町があった）・61・66（町がなかった）・69（石の町が小さかった）も えらびなおした。63 は乗り物が出ているので そのまま。tests/scenes.test.mjs が見張る
   sc('サンゴの島の海', 'window', 'v6i-9', { gather: 300, form: 'ice', ticks: 16000 }, { time: 0.35 }),
   sc('乗り物の夜', 'window', 'v6-5', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.82 }),
   sc('深い海の町', 'window', 'v6i-4', { gather: 300, form: 'ice', ticks: 16000 }, { time: 0.3 }),
   // 65〜：文明の見た目（菌で育つ建物・地下の町の入り口・深い海の町・発明に合わせた部品）
   sc('菌で育つ町・夜', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.8 }),
-  sc('地下の町の入り口・夕方', 'window', 'v6-7', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.66 }),
+  sc('地下の町の入り口・夕方', 'window', 'v6-4', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.66 }),
   sc('深い海の町の明かり', 'window', 'v6i-6', { gather: 300, form: 'ice', ticks: 16000 }, { time: 0.74 }),
   sc('発明に合わせた建物・昼', 'window', 'v6-8', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.4 }),
-  sc('発明の町（石）・昼', 'window', 'v6-4', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.35 }),
+  sc('発明の町（石）・昼', 'window', 'v6-16', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.35 }),
   // 70〜：季節（12/9 夜：季節の形は星から＝sim/nature.js の seasonCurve）。season＝0〜3 → 1年の 0・0.25・0.5・0.75・year＝1年の中の位置 0〜1
   //   tilt・ecc・peri・lat＝星と窓の季節の形を仮に（しくみの値がまだ無い所の確かめ用・URL と同じ）・life＝生き物のくらしを仮に
   // 季節の強い窓：time は それぞれの季節の昼ごろ（冬は昼が短い）
@@ -263,4 +264,8 @@ export const SCENES = [
   sc('町のあと：花の畑・芽の出た切り株・古い道', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000, then: 'v11:land:field=0.6,cut=0.5,road=0.3,nociv=1' }, { time: 0.4, season: 0 }),
   sc('群れの草原', 'window', 'v5-4', { gather: 300, form: 'rock', ticks: 14000, then: 'v11:land:meadow=1' }, { time: 0.4, season: 1 }),
   sc('夜の海が光る', 'window', 'land-rock-0', { gather: 300, form: 'rock', ticks: 12000, then: 'v11:land:lamp=1' }, { time: 0.9, season: 1 }),
+  // 163〜（12/13 その2）：写すの窓の切り方（空の高い物も入る）・主役は町をつくった子
+  sc('写す（遺跡と浮く島）', 'window', 'land-mystic-5', { gather: 300, form: 'mystic', ticks: 16000, calm: true }, { time: 0.45, tap: '写す', wait: 4500, card: true }),
+  sc('写す（光る湖・夜）', 'window', 'rare-18', { gather: 300, form: 'rock', ticks: 3000 }, { time: 0.82, tap: '写す', wait: 4500, card: true }),
+  sc('写す（町の多い星）', 'window', 'v6-5', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.4, tap: '写す', wait: 4500, card: true }),
 ];
