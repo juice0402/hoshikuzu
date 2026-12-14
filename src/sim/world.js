@@ -1165,6 +1165,7 @@ export function view(s) {
     crisis: crisisView(s.crisis, s.tick), wreck: !p && s.wreck ? { ...s.wreck } : null, shards: r3(s.shards || 0),
     canForm: canAct(s, 'form'), formAt: COEF.formAt, totalGathered: s.totalGathered, costs: COEF.costs, firstPick: s.firstPick || null,
     planet: p && {
+      key: p.key, // ルール版22：ホログラムの「星に多い すがた」（星のくせ）
       name: p.name, choice: p.choice, age: s.tick - p.formedAt, temperature: p.temperature, gravity: d.gravity, light: d.light,
       o2ratio: d.o2ratio, pressure: d.pressure, co2: p.co2, liquidCover: d.liquidCover, iceCover: d.iceCover, humidity: d.humidity,
       pollution: p.pollution, smoke: p.smoke || 0, smokeHeat: r3(smokeHeat(p)), floatMineral: p.floatMineral, heatBias: p.heatBias, accent: p.accent || null, hue: p.hue || 0, mutagen: p.mutagen || 0,

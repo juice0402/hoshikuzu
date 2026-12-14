@@ -91,6 +91,7 @@ return c;
 }
 export const SHAPE_KEYS=['legK','neckK','bodyK','limbW','taper','poise'];
 const LOOK_KEYS=[...SHAPE_KEYS,...PART20_KEYS,'form21'];
+export const drawBits=(dna)=>({plan:planOf(dna),d:dims(dna),P:partsOf(dna)});
 export const plainDna=(dna)=>{if(!dna||!LOOK_KEYS.some((k)=>k in dna))return dna;const o={...dna};for(const k of LOOK_KEYS)delete o[k];return o;};
 function shapeOf(dna){
 const k=(key)=>(typeof dna[key]==='number'?clamp(dna[key],0,1):0.5),lw=k('limbW'),t=k('taper')- 0.5;

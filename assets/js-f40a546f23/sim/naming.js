@@ -1,16 +1,19 @@
 import{hashString}from '../core/rng.js';
 import{traits}from './genome.js';
 import{frogOf,butterflyOf,formOf}from '../art/creature.js';
+import{lookFacts,lookNames,lookJump}from '../art/creature-look.js';
 const NECKY=['quad','biped','avian','serpent','theropod'];
 const syncDevsLite=(d)=>({wing:(d.wingDev??0)>=0.15?Math.round(3 + d.wingDev*6):0});
-const ORDER=['kind','size','doku','where','color','mark','feat','stem','suf'];
-const TRIM=['mark','where','doku','color','kind','size','feat'];
+const ORDER=['kind','size','doku','where','color','mark','look','feat','stem','suf'];
+const TRIM=['mark','where','doku','color','look','kind','size','feat'];
 const MAX=11;
 const WHERE={r0:'ユキ',r1:'ノ',r2:'ミナミ',r3:'ウミ',r4:'イソ',r5:'イソ',r6:'イソ',r7:'シンカイ'};
 const RARE_W={crystalForest:'ヒカリ',mushroomValley:'タニ',floatRocks:'ソラ',glowLake:'ミズウミ'};
 const FEAT={horn:'ツノ',wing:'ハネ',tentacle:'ヒモ',spike:'トゲ',shell:'ヨロイ',frill:'エリ',tail:'オナガ',antenna:'ヒゲ',fin:'ヒレ',arm:'テナガ',neck:'クビナガ',beak:'ハシ',plate:'ケン',lamp:'ホタル'};
 const FEAT_W={horn:1.4,wing:1.3,frill:1.3,tentacle:1.2,spike:1.2,shell:1.2,tail:1,antenna:1,fin:0.9,arm:0.8,neck:1.6,beak:1.1,plate:1.3,lamp:1.5};
 const FEATS=new Set([...Object.values(FEAT),'ミツメ','ヨツメ','タアシ','チョウチン','フタクビ']);
+const TAIL_TIP=new Set(['フサオ','コンボウ','マキオ','ヒレオ','フタマタ']);
+export const JUMP=1.5;
 const frac=(seed,k)=>(hashString(`${seed}:name:${k}`)%1000)/ 1000;
 function colorOf(d,g){
 if((g.photo??0)>=0.5)return 'ミドリ';
@@ -67,15 +70,22 @@ if(P.filter((x)=>x.t==='neck').reduce((a,x)=>a + x.n,0)>=2&&NECKY.includes(d.bod
 return best;
 }
 function partsOf(g,pops,rare){
-const d=g.dna,t=traits(g),stem=stemOf(d,t);
-return{kind:'',size:sizeOf(t),doku:(g.toxin??0)>=0.5?'ドク':'',where:whereOf(pops,rare),color:colorOf(d,g),mark:markOf(d),feat:featOf(d,stem),stem,suf:''};
+const d=g.dna,t=traits(g),stem=stemOf(d,t),ln=lookNames(lookFacts(d));
+let feat=featOf(d,stem);
+const look=[...ln.looks,ln.eye].find((w)=>w&&!(feat&&(w.includes(feat)||feat.includes(w))&&!(feat==='ヒゲ'&&w.endsWith('ヒゲ'))))||'';
+if(feat==='ヒゲ'&&look.endsWith('ヒゲ'))feat='';
+if(feat==='オナガ'&&TAIL_TIP.has(look))feat='';
+return{kind:'',size:sizeOf(t),doku:(g.toxin??0)>=0.5?'ドク':'',where:whereOf(pops,rare),color:colorOf(d,g),mark:ln.mark||markOf(d),look,feat,stem,suf:''};
 }
 export const nameText=(n)=>ORDER.map((k)=>n[k]||'').join('');
 function fit(n,keep=''){
 const out={...n};
+if(out.look&&out.feat&&(out.look.includes(out.feat)||out.feat.includes(out.look)||(out.feat==='オナガ'&&TAIL_TIP.has(out.look)))){
+if(out.feat==='オナガ'||out.feat==='ヒゲ'||keep==='look')out.feat='';else out.look='';
+}
 for(const k of TRIM){
 if(nameText(out).length<=MAX)break;
-if(k!==keep&&out[k]&&!(k==='color'&&!out.where&&!out.mark&&!out.feat))out[k]='';
+if(k!==keep&&out[k]&&!(k==='color'&&!out.where&&!out.mark&&!out.look&&!out.feat))out[k]='';
 }
 return out;
 }
@@ -84,7 +94,7 @@ const a=partsOf(g,pops,rare),seed=g.dna.seed||'';
 const n={...a};
 if(frac(seed,'where')<0.5)n.where='';
 if(n.mark&&frac(seed,'mark')<0.5)n.mark='';else if(n.mark&&frac(seed,'col')<0.5)n.color='';
-if(!n.feat&&!n.where&&!n.mark&&!n.color)n.color=a.color;
+if(!n.feat&&!n.look&&!n.where&&!n.mark&&!n.color)n.color=a.color;
 return fit(n);
 }
 function habitOf(G,g,tp,tc){
@@ -105,19 +115,22 @@ if(how==='nora')return fit({...P,kind:'ノラ',suf:''},'kind');
 if(mate){
 const M=mate.name||rootName(mate.genome,mate.pops,rare);
 if(how==='takeover')return fit({...M,kind:'ヤドリ'},'kind');
-return fit({kind:P.kind,size:P.size,doku:P.doku,where:P.where,color:P.color,mark:M.mark,feat:M.feat||c.feat,stem:M.stem,suf:''});
+return fit({kind:P.kind,size:P.size,doku:P.doku,where:P.where,color:P.color,mark:M.mark,look:M.look||c.look,feat:M.feat||c.feat,stem:M.stem,suf:''});
 }
-const tp=traits(parent.genome),tc=traits(g),n={...P};
+if(lookJump(parent.genome.dna,g.dna)>=JUMP){const R=rootName(g,pops,rare);return nameText(R)===nameText(P)?fit({...R,suf:'モドキ'},'suf'):R;}
+const tp=traits(parent.genome),tc=traits(g),n={...P},pp=partsOf(parent.genome,parent.pops,rare);
 let keep='';
 if(c.stem!==P.stem&&c.stem!==stemOf(parent.genome.dna,tp)){n.stem=c.stem;keep='stem';if(FEATS.has(n.feat)&&n.feat===c.feat)n.feat='';}
 else if(c.feat&&c.feat!==P.feat&&c.feat!==featOf(parent.genome.dna,P.stem)){n.feat=c.feat;keep='feat';}
+else if(c.look&&c.look!==P.look&&c.look!==pp.look){n.look=c.look;keep='look';}
+else if(c.mark&&c.mark!==P.mark&&c.mark!==pp.mark){n.mark=c.mark;keep='mark';}
 else if(tc.size - tp.size>=0.12){if(n.size==='ヒメ')n.size='';else{n.size='オオ';keep='size';}}
 else if(tp.size - tc.size>=0.12){if(n.size==='オオ')n.size='';else{n.size='ヒメ';keep='size';}}
 else if((g.toxin??0)>=0.5&&(parent.genome.toxin??0)<0.5){n.doku='ドク';keep='doku';}
 else if(c.color!==colorOf(parent.genome.dna,parent.genome)&&c.color!==P.color){n.color=c.color;keep='color';}
 else if(c.where&&c.where!==P.where&&frac(g.dna.seed||'','w2')<0.6){n.where=c.where;keep='where';}
 else if((n.kind=habitOf(parent.genome,g,tp,tc)))keep='kind';
-else if((keep=['where','mark','color','feat'].find((k)=>c[k]&&!P[k])||''))n[keep]=c[keep];
+else if((keep=['look','where','mark','color','feat'].find((k)=>c[k]&&!P[k])||''))n[keep]=c[keep];
 else if(!P.suf)n.suf='モドキ';
 else n.suf=P.suf==='モドキ'?'ダマシ':'モドキ';
 if(n.suf&&keep&&nameText(n).length>MAX)n.suf='';

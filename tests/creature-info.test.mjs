@@ -30,7 +30,7 @@ test('同じ体なら同じ名前・分かれた子は親の名前を受けつ�
   assert.equal(new Set(list).size, 3);
 });
 
-test('生態の箇条書きは3〜5行・数字なし・フォントにある漢字だけ', () => {
+test('生態の箇条書きは3〜7行（ルール版22 から 7行まで）・数字なし・フォントにある漢字だけ', () => {
   const py = readFileSync(new URL('../tools/font_subset.py', import.meta.url), 'utf8');
   const strOf = (k) => (py.match(new RegExp(`^${k} = '([^']*)'`, 'm')) || [])[1] || '';
   assert.equal(strOf('INFO'), INFO_KANJI, 'tools/font_subset.py の INFO と同じ');
@@ -38,7 +38,7 @@ test('生態の箇条書きは3〜5行・数字なし・フォントにある漢
   for (const l of v.lineages) {
     const { name, lines } = creatureInfo(l, v);
     assert.equal(name, l.name);
-    assert.ok(lines.length >= 3 && lines.length <= 5, lines.join('/'));
+    assert.ok(lines.length >= 3 && lines.length <= 7, lines.join('/'));
     for (const s of lines) {
       assert.doesNotMatch(s, /[0-9０-９]/);
       for (const ch of s.match(/[一-鿿]/g) || []) assert.ok(font.has(ch), `フォントにない漢字：${ch}（${s}）`);

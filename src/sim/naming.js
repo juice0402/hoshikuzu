@@ -3,15 +3,18 @@
 //   新しく分かれた系統は親の名前を受けつぎ、いちばん変わった所の部品を1つだけ足す・入れかえる（オオ〇〇・〇〇ウオ・〇〇モドキ）
 //   まざる子は 親と相手の名前を半分ずつ（ポケフュージョン）・のっとった子は相手の名前に「ヤドリ」
 // 名前はしくみに使わない（見た目だけ）。乱数は使わず seed のハッシュだけ（ほかの乱数の並びを変えない）
+// ルール版22（12/14 しょーくん「A と B を徹底的に」「名前も必ずしも引き継がなくていい」）：体つき・部品の名前（look・アシナガ／タレミミ…）と もようの名前（シマ／ブチ…）を足す。
+//   見た目が大きく変わった子（体型が変わる・つり合いが跳ぶ・部品が かわる）は 親の名前を受けつがず、自分の体から新しい名前（creature-look.js の lookJump）
 import { hashString } from '../core/rng.js';
 import { traits } from './genome.js';
 import { frogOf, butterflyOf, formOf } from '../art/creature.js';
+import { lookFacts, lookNames, lookJump } from '../art/creature-look.js';
 const NECKY = ['quad', 'biped', 'avian', 'serpent', 'theropod'];
 const syncDevsLite = (d) => ({ wing: (d.wingDev ?? 0) >= 0.15 ? Math.round(3 + d.wingDev * 6) : 0 }); // 絵の dims の翼の大きさ（creature.js と同じ式）
 
 // 部品の並び（この順につなぐ）。長すぎる時は TRIM の順に落とす
-const ORDER = ['kind', 'size', 'doku', 'where', 'color', 'mark', 'feat', 'stem', 'suf'];
-const TRIM = ['mark', 'where', 'doku', 'color', 'kind', 'size', 'feat'];
+const ORDER = ['kind', 'size', 'doku', 'where', 'color', 'mark', 'look', 'feat', 'stem', 'suf'];
+const TRIM = ['mark', 'where', 'doku', 'color', 'look', 'kind', 'size', 'feat'];
 const MAX = 11; // カタカナの数（スマホのホログラムに1行で入る長さ）
 
 const WHERE = { r0: 'ユキ', r1: 'ノ', r2: 'ミナミ', r3: 'ウミ', r4: 'イソ', r5: 'イソ', r6: 'イソ', r7: 'シンカイ' };
@@ -19,6 +22,8 @@ const RARE_W = { crystalForest: 'ヒカリ', mushroomValley: 'タニ', floatRock
 const FEAT = { horn: 'ツノ', wing: 'ハネ', tentacle: 'ヒモ', spike: 'トゲ', shell: 'ヨロイ', frill: 'エリ', tail: 'オナガ', antenna: 'ヒゲ', fin: 'ヒレ', arm: 'テナガ', neck: 'クビナガ', beak: 'ハシ', plate: 'ケン', lamp: 'ホタル' }; // plate・lamp：ルール版14 // neck・beak：ルール版13
 const FEAT_W = { horn: 1.4, wing: 1.3, frill: 1.3, tentacle: 1.2, spike: 1.2, shell: 1.2, tail: 1, antenna: 1, fin: 0.9, arm: 0.8, neck: 1.6, beak: 1.1, plate: 1.3, lamp: 1.5 };
 const FEATS = new Set([...Object.values(FEAT), 'ミツメ', 'ヨツメ', 'タアシ', 'チョウチン', 'フタクビ']);
+const TAIL_TIP = new Set(['フサオ', 'コンボウ', 'マキオ', 'ヒレオ', 'フタマタ']);
+export const JUMP = 1.5; // ルール版22：これより大きく変わった子は 新しい名前（lookJump）
 const frac = (seed, k) => (hashString(`${seed}:name:${k}`) % 1000) / 1000;
 
 function colorOf(d, g) {
@@ -82,15 +87,24 @@ function featOf(d, stem) {
 
 // 体・すむ所から、名前の部品をぜんぶ
 function partsOf(g, pops, rare) {
-  const d = g.dna, t = traits(g), stem = stemOf(d, t);
-  return { kind: '', size: sizeOf(t), doku: (g.toxin ?? 0) >= 0.5 ? 'ドク' : '', where: whereOf(pops, rare), color: colorOf(d, g), mark: markOf(d), feat: featOf(d, stem), stem, suf: '' };
+  const d = g.dna, t = traits(g), stem = stemOf(d, t), ln = lookNames(lookFacts(d));
+  let feat = featOf(d, stem);
+  // ルール版22：体つき・部品（いちばん目立つ物・なければ目の数）。部位と重なる言葉は使わない（触角は 形のある方＝マキヒゲ だけ）
+  const look = [...ln.looks, ln.eye].find((w) => w && !(feat && (w.includes(feat) || feat.includes(w)) && !(feat === 'ヒゲ' && w.endsWith('ヒゲ')))) || '';
+  if (feat === 'ヒゲ' && look.endsWith('ヒゲ')) feat = '';
+  if (feat === 'オナガ' && TAIL_TIP.has(look)) feat = ''; // しっぽの先（ヒレオ・フサオ…）と オナガ は 同じ しっぽ：先の形だけ（fit も同じ）
+  return { kind: '', size: sizeOf(t), doku: (g.toxin ?? 0) >= 0.5 ? 'ドク' : '', where: whereOf(pops, rare), color: colorOf(d, g), mark: ln.mark || markOf(d), look, feat, stem, suf: '' };
 }
 export const nameText = (n) => ORDER.map((k) => n[k] || '').join('');
 function fit(n, keep = '') {
   const out = { ...n };
+  // ルール版22：体つき・部品（look）と部位（feat）が 同じ所を言う時は 1つだけ（しっぽの先＞オナガ・形のある触角＞ヒゲ・ほかは 新しく変わった方）
+  if (out.look && out.feat && (out.look.includes(out.feat) || out.feat.includes(out.look) || (out.feat === 'オナガ' && TAIL_TIP.has(out.look)))) {
+    if (out.feat === 'オナガ' || out.feat === 'ヒゲ' || keep === 'look') out.feat = ''; else out.look = '';
+  }
   for (const k of TRIM) {
     if (nameText(out).length <= MAX) break;
-    if (k !== keep && out[k] && !(k === 'color' && !out.where && !out.mark && !out.feat)) out[k] = '';
+    if (k !== keep && out[k] && !(k === 'color' && !out.where && !out.mark && !out.look && !out.feat)) out[k] = '';
   }
   return out;
 }
@@ -101,7 +115,7 @@ export function rootName(g, pops, rare = null) {
   const n = { ...a };
   if (frac(seed, 'where') < 0.5) n.where = '';
   if (n.mark && frac(seed, 'mark') < 0.5) n.mark = ''; else if (n.mark && frac(seed, 'col') < 0.5) n.color = '';
-  if (!n.feat && !n.where && !n.mark && !n.color) n.color = a.color;
+  if (!n.feat && !n.look && !n.where && !n.mark && !n.color) n.color = a.color;
   return fit(n);
 }
 
@@ -127,19 +141,22 @@ export function childName(parent, g, pops, mate = null, rare = null, how = '') {
     const M = mate.name || rootName(mate.genome, mate.pops, rare);
     if (how === 'takeover') return fit({ ...M, kind: 'ヤドリ' }, 'kind'); // のっとった体：相手の名前にヤドリ
     // まざる子：前の半分は親、うしろの半分（模様・部位・つくり）は相手
-    return fit({ kind: P.kind, size: P.size, doku: P.doku, where: P.where, color: P.color, mark: M.mark, feat: M.feat || c.feat, stem: M.stem, suf: '' });
+    return fit({ kind: P.kind, size: P.size, doku: P.doku, where: P.where, color: P.color, mark: M.mark, look: M.look || c.look, feat: M.feat || c.feat, stem: M.stem, suf: '' });
   }
-  const tp = traits(parent.genome), tc = traits(g), n = { ...P };
+  if (lookJump(parent.genome.dna, g.dna) >= JUMP) { const R = rootName(g, pops, rare); return nameText(R) === nameText(P) ? fit({ ...R, suf: 'モドキ' }, 'suf') : R; } // ルール版22：大きく変わった子は 新しい名前
+  const tp = traits(parent.genome), tc = traits(g), n = { ...P }, pp = partsOf(parent.genome, parent.pops, rare);
   let keep = '';
   if (c.stem !== P.stem && c.stem !== stemOf(parent.genome.dna, tp)) { n.stem = c.stem; keep = 'stem'; if (FEATS.has(n.feat) && n.feat === c.feat) n.feat = ''; } // 体のつくりが変わった
   else if (c.feat && c.feat !== P.feat && c.feat !== featOf(parent.genome.dna, P.stem)) { n.feat = c.feat; keep = 'feat'; } // 新しい部位
+  else if (c.look && c.look !== P.look && c.look !== pp.look) { n.look = c.look; keep = 'look'; } // ルール版22：新しい体つき・部品
+  else if (c.mark && c.mark !== P.mark && c.mark !== pp.mark) { n.mark = c.mark; keep = 'mark'; } // ルール版22：新しい もよう
   else if (tc.size - tp.size >= 0.12) { if (n.size === 'ヒメ') n.size = ''; else { n.size = 'オオ'; keep = 'size'; } }
   else if (tp.size - tc.size >= 0.12) { if (n.size === 'オオ') n.size = ''; else { n.size = 'ヒメ'; keep = 'size'; } }
   else if ((g.toxin ?? 0) >= 0.5 && (parent.genome.toxin ?? 0) < 0.5) { n.doku = 'ドク'; keep = 'doku'; }
   else if (c.color !== colorOf(parent.genome.dna, parent.genome) && c.color !== P.color) { n.color = c.color; keep = 'color'; }
   else if (c.where && c.where !== P.where && frac(g.dna.seed || '', 'w2') < 0.6) { n.where = c.where; keep = 'where'; } // ほかの土地で分かれた
   else if ((n.kind = habitOf(parent.genome, g, tp, tc))) keep = 'kind'; // くらし方が変わった（かる・群れ・速い・かしこい・分解）
-  else if ((keep = ['where', 'mark', 'color', 'feat'].find((k) => c[k] && !P[k]) || '')) n[keep] = c[keep]; // 親の名前にない、自分の色・模様・すむ所
+  else if ((keep = ['look', 'where', 'mark', 'color', 'feat'].find((k) => c[k] && !P[k]) || '')) n[keep] = c[keep]; // 親の名前にない、自分の色・模様・すむ所
   else if (!P.suf) n.suf = 'モドキ'; // ほとんど同じ：〇〇モドキ
   else n.suf = P.suf === 'モドキ' ? 'ダマシ' : 'モドキ';
   if (n.suf && keep && nameText(n).length > MAX) n.suf = ''; // 長い時は、おしまいの言葉から落とす
