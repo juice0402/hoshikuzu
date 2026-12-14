@@ -25,16 +25,20 @@ const OK = {
 };
 const amt = (v) => (typeof v !== 'number' || v < SHOW ? 0 : 0.15 + (0.85 * (Math.min(1, v) - SHOW)) / (1 - SHOW));
 const form = (v, n) => (Number.isInteger(v) ? clamp(v, 0, n) : 0);
+// 頭のふち（楕円の上・少し内がわ）と外向き。体型が描いた角や えりには のらない＝角が のびても 耳や触角は動かない（見た目の変わり方が かくれない）
+const edge = ([hx, hy, hrx, hry], deg) => { const c = Math.cos(rad(deg)), s = Math.sin(rad(deg)); return [hx + c * Math.max(0.5, hrx - 0.6), hy + s * Math.max(0.5, hry - 0.6), c, s]; };
 
 // DNA → { parts（addParts にまぜる）, eye（'one'｜'many'｜null）, pat（もようの形・0 なし）}。遺伝子がなければ null
 export function look20Of(dna, plan, P) {
   if (!dna || !PART20_KEYS.some((k) => k in dna) || plan === 'crystal') return null;
   const parts = {}, e = amt(dna.earK), a = amt(dna.antK), m = amt(dna.mouK), fu = amt(dna.furK), tf = form(dna.tailF, 5);
-  if (e && OK.ear.has(plan)) parts.ear20 = { s: e, f: form(dna.earF, 3) };
+  // 見た目の変わり方（角・えり）が かくれないように：頭に角のある子は 耳と触角なし・えりのある子は たてがみなし
+  const horned = (dna.hornDev ?? 0) >= 0.15 || !!P?.horn?.list.some((x) => x.at === 'head' || x.at === 'top' || x.at === 'front');
+  if (e && OK.ear.has(plan) && !horned) parts.ear20 = { s: e, f: form(dna.earF, 3) };
   if (P?.antenna && Number.isInteger(dna.antF)) parts.ant20 = { s: Math.max(a, P.antenna.s), f: form(dna.antF, 3), replace: true }; // 部位の触角も この形で（体型が描く虫の触角は そのまま）
-  else if (a && OK.ant.has(plan) && !P?.antenna) parts.ant20 = { s: a, f: form(dna.antF, 3) };
+  else if (a && OK.ant.has(plan) && !P?.antenna && !horned) parts.ant20 = { s: a, f: form(dna.antF, 3) };
   if (m && OK.mouth.has(plan) && !P?.beak) parts.mouth20 = { s: m, f: form(dna.mouF, 3) };
-  if (fu && OK.fur.has(plan)) parts.fur20 = { s: fu };
+  if (fu && OK.fur.has(plan) && !P?.frill) parts.fur20 = { s: fu };
   if (tf) parts.tail20 = { s: 1, f: tf };
   const n = typeof dna.eyeN === 'number' ? dna.eyeN : 0.5;
   return { parts: Object.keys(parts).length ? parts : null, eye: n < 0.3 ? 'one' : n > 0.7 ? 'many' : null, pat: plan === 'plantoid' ? 0 : form(dna.patF, 4) };
@@ -44,7 +48,7 @@ export function look20Of(dna, plan, P) {
 function earX(ly, { g, a, k, q }, h) {
   const [hx, hy, hrx, hry] = a.head, b = LOOK20.bold, sz = (2 + q.s * 3) * (b ? 1.2 : 0.85) * h.SC[k], inn = LI;
   const one = (t, deg, v, iv) => {
-    const [x0, y0, ux, uy] = h.surf(g, hx, hy, deg), px = -uy, py = ux, bx = x0 + ux * 0.5, by = y0 + uy * 0.5;
+    const [x0, y0, ux, uy] = edge(a.head, deg), px = -uy, py = ux, bx = x0 + ux * 0.5, by = y0 + uy * 0.5;
     if (q.f === 0) {
       const w = Math.max(1, sz * 0.45);
       poly(t, [[bx + px * w, by + py * w], [bx - px * w, by - py * w], [bx + ux * sz, by + uy * sz]], v);
@@ -72,7 +76,7 @@ function antX20(ly, { g, a, p, k, q }, h) {
   if (a.bug) return;
   const [hx, hy] = a.head, b = LOOK20.bold, len = (3 + q.s * 4) * (b ? 1.15 : 0.85) * h.SC[k], wob = (p.sway || p.lean || p.step || p.squash || 0) * 0.5;
   const one = (t, deg, lean, far) => {
-    const [x0, y0] = h.surf(g, hx, hy, deg), an = rad(deg + lean), ux = Math.cos(an), uy = Math.sin(an);
+    const [x0, y0] = edge(a.head, deg), an = rad(deg + lean), ux = Math.cos(an), uy = Math.sin(an);
     const tx = x0 + ux * len + wob, ty = y0 + uy * len, stem = SH, tip = far ? ACC_D : q.f === 2 ? GW : b ? AC : LI;
     line(t, x0, y0, tx, ty, stem);
     if (q.f === 1) { const sx = Math.sign(ux) || 1; put(t, tx + sx, ty, stem); put(t, tx + sx, ty + 1, tip); }
@@ -88,11 +92,12 @@ function antX20(ly, { g, a, p, k, q }, h) {
 
 // 毛・たてがみ：頭のうしろ（正面は頭のまわり）に ふさふさの輪。ふちは1つおきに へこませる
 function furX(ly, { a, k, q }, h) {
+  const own = a.head === a.body; // 頭が体の子（まるい子・ただよう子）は 上の房だけ
   const [hx, hy, hrx, hry] = a.head, b = LOOK20.bold, L = (0.8 + q.s * 1.6) * (b ? 1.2 : 0.85) * h.SC[k], v = b ? ACC_D : SH;
   const cx = a.side ? hx - 1 : hx, cy = hy - 0.5, rx = hrx + L + (a.side ? 0.5 : 0), ry = hry + L;
   for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++) for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) {
     const e = ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2;
-    if (e > 1 || y > hy + hry * 0.6 || (a.side && x > hx + 0.5)) continue;
+    if (e > 1 || y > hy + hry * (own ? -0.45 : 0.6) || (a.side && x > hx + 0.5)) continue;
     if (e > 0.72 && (x + y) % 2) continue; // ふちの毛先
     put(ly.near, x, y, v);
   }

@@ -9,7 +9,7 @@ import { lifeBias, shapeChild } from '../src/sim/shape.js';
 import { randomDNA, drawCreature, inspect, plainDna, SHAPE_KEYS, ALL_PLANS, FRAMES, GROUND, isGrounded } from '../src/art/creature.js';
 import { makeRng } from '../src/core/rng.js';
 
-test('ルール版は19', () => assert.equal(RULE_VERSION, 19));
+test('ルール版は19 から（② は v20.test.mjs）', () => assert.ok(RULE_VERSION >= 19));
 
 const dnas = ALL_PLANS.flatMap((p) => [0, 1, 2].map((k) => withParts({ ...randomDNA(`v19-${p}-${k}`), bodyPlan: p })));
 const pix = (d, f = 0, m = null, o = null) => JSON.stringify(drawCreature(d, f, m, o).pixels);
