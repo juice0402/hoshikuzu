@@ -12,7 +12,7 @@ import { addEvent, eventText } from '../src/sim/events.js';
 import { changeLine, crisisLines, timeline, fontOK } from '../src/view/assistant.js';
 import { sunken } from '../src/view/land/town.js';
 
-test('ルール版は18', () => assert.equal(RULE_VERSION, 18));
+test('ルール版は18より上（18の町が星を変えるは19でもつづく）', () => assert.ok(RULE_VERSION >= 18));
 
 const born = (seed, choice = 'rock') => { const s = createUniverse(seed); for (let i = 0; i < 300; i++) act(s, 'gather'); step(s); act(s, 'form', choice); step(s); return s; };
 const civStar = (() => {

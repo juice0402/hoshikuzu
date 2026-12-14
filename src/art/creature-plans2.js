@@ -3,7 +3,7 @@
 //   どれも枠の中・1つの島・接地する体型は足もとが GROUND（tests/v14.test.mjs）
 import { clamp } from '../core/rng.js';
 import { ROLE } from './palette.js';
-import { SIZE, GROUND, put, line, ellipse, poly, headStack, fitHorn, rim, cx } from './creature-plans.js';
+import { SIZE, GROUND, put, line, ellipse, poly, headStack, fitHorn, rim, cx, lw, limb, humpSide } from './creature-plans.js';
 
 const M = ROLE.MAIN, A = ROLE.ACCENT, L = ROLE.LIGHT, S = ROLE.SHADOW;
 const AD = 11; // 奥の差し色（creature.js の C_ROLE.ACC_D・palette は creature.js の partsPalette が足す）
@@ -65,21 +65,23 @@ function insect({ g, dna, d, p }) {
 
 // ---- 恐竜の二足：大きな頭・ちいさな腕・太いしっぽで つりあう（横向き・頭は右）。首があると頭が高い ----
 function theropod({ g, dna, d, p }) {
-  const ry = Math.min(R(2.5 + dna.bodyH * 2.5), 5), rx = Math.min(4 + dna.bodyW * 3, 7), sw = p.swim || 0;
+  const bm = d.bm || 1, ry = Math.min(R(2.5 + dna.bodyH * 2.5), 5), rx = bm === 1 ? Math.min(4 + dna.bodyW * 3, 7) : Math.min((4 + dna.bodyW * 3) * bm, 8), sw = p.swim || 0; // ルール版19：胴の長さ
   const leg = clamp(d.legLen || 3, 3, 6), cy0 = GROUND - leg - ry + 1, cxx = 13, cy = cy0 + p.bob;
   const hr = 2.4 + dna.headSize * 1.5, hrx = hr * 1.3, hry = hr * 0.85, nk = d.neck || 0;
   const { o, up } = fitHorn({ horn: d.horn, crest: d.crest, side: true }, hrx, hry, cy0 - ry - 3 - nk);
-  const hy = Math.max(R(cy0 - ry - 1 - nk), up + 2) + p.bob, hx = Math.min(R(cxx + rx + hrx * 0.55 + nk * 0.2), Math.floor(29.5 - hrx));
+  const po = d.po || 0; // ルール版19：頭の高さ
+  const hy = Math.max(Math.min(R(cy0 - ry - 1 - nk - po), cy0 + ry - 2), up + 2) + p.bob, hx = Math.min(R(cxx + rx + hrx * 0.55 + nk * 0.2 + Math.max(0, -po) * 0.5), Math.floor(29.5 - hrx));
   const tl = 4 + R((d.tail || 2) * 0.8), tx0 = R(cxx - rx) + 1, tail = [tx0, cy - 1, cx(tx0 - tl), cy - 1 - R(tl * 0.25) + sw];
   poly(g, [[tx0 + 1, cy - R(ry * 0.6)], [tx0 + 1, cy + R(ry * 0.4)], [tail[2], tail[3]]], M); // しっぽ：太く、先へ細く
   const W = d.wing ? Math.min(d.wing, cy0 - ry - 2) : 0;
   if (W) for (let i = 0; i < W; i++) line(g, cxx, cy - ry + 1, cxx - i, cy - ry + 1 - W + i, A); // 羽毛の翼（背に）
   if (d.fin) poly(g, [[cxx - 3, cy - ry + 1], [cxx + 2, cy - ry + 1], [cxx - 1 - sw, cy - ry - d.fin - 1]], A); // 背の帆
-  { const off = -p.step; line(g, cxx - 1, cy + 1, cxx - 1 + off, off > 0 ? GROUND - 1 : GROUND, S, 2); put(g, cxx + 1 + off, off > 0 ? GROUND - 1 : GROUND, S); } // 奥の脚
+  { const off = -p.step; line(g, cxx - 1, cy + 1, cxx - 1 + off, off > 0 ? GROUND - 1 : GROUND, S, lw(d, 2)); put(g, cxx + 1 + off, off > 0 ? GROUND - 1 : GROUND, S); } // 奥の脚
   ellipse(g, cxx, cy, rx, ry, M);
+  humpSide(g, cxx, cy, rx, ry, d.hump, M); // ルール版19
   ellipse(g, cxx + 1, cy + ry * 0.35, 1.8, 2.2, M); // 手前の もも
-  { const off = p.step; line(g, cxx + 1, cy + 1, cxx + 1 + off, off > 0 ? GROUND - 1 : GROUND, M, 2); put(g, cxx + 3 + off, off > 0 ? GROUND - 1 : GROUND, M); } // 手前の脚・つま先
-  line(g, cxx + rx - 2, cy - 1, hx - 1, hy + 1, M, 3); // 太い首
+  { const off = p.step; line(g, cxx + 1, cy + 1, cxx + 1 + off, off > 0 ? GROUND - 1 : GROUND, M, lw(d, 2)); put(g, cxx + 3 + off, off > 0 ? GROUND - 1 : GROUND, M); } // 手前の脚・つま先
+  limb(g, cxx + rx - 2, cy - 1, hx - 1, hy + 1, M, d, 3); // 太い首
   headStack(g, hx, hy, hrx, hry, o);
   const my = hy + R(hry * 0.4); line(g, hx - R(hrx * 0.3), my, hx + R(hrx) - 1, my, S); // 大きな口
   const al = 1 + R((d.arm || 0) * 0.35); line(g, cxx + R(rx) - 1, cy + 1, cxx + R(rx) - 1 + al, cy + 1 + al, M); // ちいさな腕
