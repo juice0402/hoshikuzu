@@ -107,3 +107,11 @@ test('しくみは名前のほか 21と同じ：名前は乱数を使わない�
   assert.deepEqual(a.lineages.map((L) => nameText(L.name)), b.lineages.map((L) => nameText(L.name)));
   assert.deepEqual(SHAPE_KEYS.length, 6);
 });
+
+test('#849：上の壁の「写す」と音量は 見えない当たりで 44px（見た目の高さは --rowh のまま）', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const html = await readFile(new URL('../src/index.html', import.meta.url), 'utf8');
+  assert.match(html, /\.pb\.corner::before, #snd::before \{[^}]*44px - var\(--rowh\)/);
+  assert.match(html, /\.pb\.corner \{ --hit: 0px; height: var\(--rowh\);/);
+  assert.match(html, /#snd \{[^}]*height: var\(--rowh\);/);
+});

@@ -130,6 +130,10 @@
     font-synthesis: none; letter-spacing: .14em; pointer-events: none; touch-action: manipulation; }
   .pb.in { pointer-events: auto; }
   .pb.corner { --hit: 0px; height: var(--rowh); top: var(--corner-t); bottom: auto; }
+  /* 12/15 #849：上の壁の「写す」と音量は 見える高さ（--rowh）のまま、見えない当たりを足して 44px に。上は安全域の下まで・残りは下へ（窓のガラスにはとどかない） */
+  .pb.corner::before, #snd::before { content: ''; position: absolute; left: 0; right: 0;
+    --up: min(max(0px, (44px - var(--rowh)) / 2), max(0px, var(--corner-t) - env(safe-area-inset-top, 0px)));
+    top: calc(-1 * var(--up)); bottom: calc(var(--up) - max(0px, 44px - var(--rowh))); }
   /* シェア画像を大きく見せる（端末の共有がないとき）。長押しで保存・さわると閉じる */
   #shot { position: fixed; inset: 0; display: none; place-items: center; background: #04050bf2; z-index: 6; }
   #shot.on { display: grid; }
