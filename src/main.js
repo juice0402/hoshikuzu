@@ -328,7 +328,7 @@ cv.addEventListener('pointerdown', (e) => {
 // 共有は「送る」を押したその場で呼ぶ（Safari は押した直後でないと共有を開けないため）
 // 「送る」を出す順（【ios】12/8）：1 App Store のアプリの包み window.APP_SHARE_IMAGE(dataURL, text)
 // → 2 Web の navigator.canShare({ files }) → 3 どちらもなければ出さない。アプリでは navigator.share は使わない
-const SHARE_TEXT = '星屑から、宇宙へ。'; // ひとこと（お店のリンクはアプリが後ろに足す）
+const SHARE_TEXT = '星屑テラリウム'; // ひとこと（お店のリンクはアプリが後ろに足す）
 const appShare = () => typeof window.APP_SHARE_IMAGE === 'function';
 let shareFile = null, shareURL = '';
 async function shareNow() {

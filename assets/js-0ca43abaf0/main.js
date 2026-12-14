@@ -276,7 +276,7 @@ const r=makeRng('tap',s.totalGathered,s.queue.length);
 const a=Math.atan2(by - CY,bx - CX),d=Math.hypot(bx - CX,by - CY);
 for(let i=0;i<5;i++)parts.push({a:a + r.range(-0.25,0.25),d:Math.max(20,d + r.range(-6,6)),t:0});
 });
-const SHARE_TEXT='星屑から、宇宙へ。';
+const SHARE_TEXT='星屑テラリウム';
 const appShare=()=>typeof window.APP_SHARE_IMAGE==='function';
 let shareFile=null,shareURL='';
 async function shareNow(){
