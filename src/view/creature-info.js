@@ -6,6 +6,7 @@
 import { RARE } from '../sim/geo.js';
 import { lifeOf } from './land/life.js';
 import { lastSeason } from './land/season.js';
+import { formOf } from '../art/creature.js';
 
 const HOME = { r0: '寒い陸にくらす', r1: '陸にくらす', r2: '暑い陸にくらす', r3: '浅い海にくらす', r4: '寒い水べにくらす', r5: '水べにくらす', r6: '暑い水べにくらす', r7: '深い海の底にくらす' };
 const hueGap = (a, b) => { const d = Math.abs(((a ?? 0) - (b ?? 0)) % 360); return Math.min(d, 360 - d); };
@@ -15,6 +16,16 @@ const mainRegion = (pops) => Object.entries(pops || {}).sort((a, b) => b[1] - a[
 export const ADAPT_INFO = { big: 'ちかごろ からだが 大きく なった', slim: 'ちかごろ からだが ほっそり した', frill: 'ちかごろ くびに えりが できた', pale: 'ちかごろ 色が しろっぽく なった', bright: 'ちかごろ 色が あざやかに なった', camo: 'ちかごろ 色が まわりに まぎれてきた', shell: 'ちかごろ 殻が できた', spikes: 'ちかごろ とげが ふえた', horns: 'ちかごろ 角が のびた', eyes: 'ちかごろ 目が 大きく なった', fins: 'ちかごろ ヒレが のびた', legs: 'ちかごろ あしが ながく なった' , neck: 'ちかごろ くびが ながく なった', beak: 'ちかごろ くちばしが できた' , plates: 'ちかごろ せなかに いたが ならんだ', lamp: 'ちかごろ からだが ひかるように なった', soot: 'ちかごろ 色が すすの 色に なった', fair: 'ちかごろ 色が あかるく もどった' };
 // opt.last（12/12）：ほろびた種の最後の1体（窓から出ていく子）。はじめの行で そう伝える
 export const LAST_INFO = 'なかまの さいごの いっぴき';
+// ルール版21：新しい体型（クラゲ・カタツムリ・多足・ヒトデ・タコ・カメ・ヤドカリ）の からだの つくり（数字なし・フォントの字だけ）
+export const FORM_INFO = {
+  jelly: () => 'かさを ひらいて\u200bしょくしゅを ゆらす',
+  snail: () => 'うずまきの 殻に\u200bかくれる',
+  myriapod: (d) => ((d.bodyW ?? 0.5) >= 0.55 ? 'おどろくと\u200bまるく なる' : 'たくさんの あしで\u200bちょこちょこ あるく'),
+  starfish: () => 'いつつの うでで\u200bゆっくり あるく',
+  octopus: () => 'やわらかい うでで\u200bなんでも つかむ',
+  turtle: () => 'こうらに あたまを\u200bひっこめる',
+  hermit: () => 'ひろった 殻を\u200bせおって くらす',
+};
 export function creatureInfo(l, v, opt = {}) {
   const g = l.genome || {}, t = l.traits || {}, d = l.dna || {}, others = (v.lineages || []).filter((o) => o.id !== l.id);
   const nameOf = (id) => others.find((o) => o.id === id)?.name || null;
@@ -43,7 +54,9 @@ export function creatureInfo(l, v, opt = {}) {
   else add(t.aquatic >= 0.55 ? '海の草を食べる' : '草を食べる');
   // からだの つくり（ルール版13：ヘビ・鳥・魚・首・くちばし）
   const legsN = (d.parts || []).filter((x) => x.t === 'leg' && x.s >= 0.15).reduce((a, x) => a + x.n * (x.sym ? 2 : 1), 0);
-  if (d.bodyPlan === 'serpent') add(t.buoyancy >= 0.55 ? 'りゅうのように 空を飛ぶ' : legsN >= 4 ? 'たくさんの あしで\u200bはって すすむ' : 'からだを くねらせて すすむ');
+  const fm = formOf(d); // ルール版21：新しい体型（見た目だけ）は その体の くらし
+  if (fm) add(FORM_INFO[fm](d, t, home));
+  else if (d.bodyPlan === 'serpent') add(t.buoyancy >= 0.55 ? 'りゅうのように 空を飛ぶ' : legsN >= 4 ? 'たくさんの あしで\u200bはって すすむ' : 'からだを くねらせて すすむ');
   else if (d.bodyPlan === 'fish') add(legsN ? 'ヒレと あしで\u200b水べを あるく' : '水の なかを すいすい およぐ');
   else if (d.bodyPlan === 'avian' && t.buoyancy < 0.55) add('とべないけれど\u200bはやく あるく');
   // ルール版14：体型 その2・頭が2つ・光る器官・背中の板

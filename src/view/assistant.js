@@ -12,6 +12,7 @@ import { eventIcon } from './ui.js';
 import { causeOf, eraOf, nocturnal } from './land/life.js';
 import { ACT_COL } from './land/touch.js';
 import { INFO_KANJI } from './creature-info.js';
+import { formOf } from '../art/creature.js';
 import { WELCOME, CONNECT, ERA, LAND_SAY, TAME_SAY, NORA_SAY, CRISIS_SAY, CRISIS_PEAK, CRISIS_AVERT, CRISIS_LEAVE, RETURN_VAULT, RETURN_WILD, RETURN_STOCK, SEEDS_SAY, REDISCOVER, DUST_SAY, WISE_SAY,
   ADAPT_SAY, BEHAVE_SAY, PLANT_SAY, RESTYLE_SAY, TOWN_SAY, ARRIVE_SAY, INHERIT_SAY, PLAN_LIKE, NEWBODY_SAY, MURMUR } from './talk-lines.js';
 export { CRISIS_SAY, DUST_SAY, WISE_SAY, ADAPT_SAY, BEHAVE_SAY, PLANT_SAY, RESTYLE_SAY, TOWN_SAY, MURMUR };
@@ -100,7 +101,9 @@ export function crisisLines(ev, pick = first) {
   }
 }
 export const PLAN_TL = { serpent: 'ヘビのような 命が わかれた', avian: 'とりのような 命が わかれた', fish: 'さかなのような 命が わかれた', // ルール版13（年表）
-  insect: 'むしのような 命が わかれた', theropod: 'きょうりゅうのような 命が わかれた', hopper: 'ぴょんと はねる 命が わかれた', digger: 'つちに もぐる 命が わかれた', bat: 'こうもりのような 命が わかれた', fluff: 'けだまのような 命が わかれた' }; // ルール版14
+  insect: 'むしのような 命が わかれた', theropod: 'きょうりゅうのような 命が わかれた', hopper: 'ぴょんと はねる 命が わかれた', digger: 'つちに もぐる 命が わかれた', bat: 'こうもりのような 命が わかれた', fluff: 'けだまのような 命が わかれた', // ルール版14
+  jelly: 'クラゲのような 命が わかれた', snail: 'カタツムリのような 命が わかれた', myriapod: 'あしの たくさんある 命が わかれた', starfish: 'ヒトデのような 命が わかれた', octopus: 'タコのような 命が わかれた', turtle: 'カメのような 命が わかれた', hermit: 'ヤドカリのような 命が わかれた' }; // ルール版21（見た目だけの体型・dna.form21）
+const planKey = (dna) => formOf(dna) || dna?.bodyPlan; // ルール版21：新しい体型（見た目だけ）は その体型で
 export const NEW_PLANS = new Set(Object.keys(PLAN_TL)); // 進化でだけ出る体型（はじめの星の6つの体型のほか）
 // ルール版11（12/10）：窓で見える変化のことば（しくみの できごとの tags.watch＝窓に出ている系統・町・草木の物だけ）
 //   ことばと窓の絵が合っているか：tests/v11-view.test.mjs（見た目の変わり方ごとに、絵のどこが変わったかを数えて確かめる）
@@ -124,9 +127,9 @@ export function changeLine(ev, v, pick = first) {
 }
 // 新しい体（ルール版13・14）が はじめて窓に来た時：名前と体型の たとえ
 export function newBodyLine(l, pick = first) {
-  const plan = l?.dna?.bodyPlan, nm = l?.name;
+  const plan = planKey(l?.dna), nm = l?.name;
   if (!nm || !NEW_PLANS.has(plan)) return null;
-  if (plan === 'hopper' || plan === 'digger') return fill(pick(NEWBODY_SAY[plan]), { nm });
+  if (NEWBODY_SAY[plan]) return fill(pick(NEWBODY_SAY[plan]), { nm });
   return fill(pick(NEWBODY_SAY.like), { nm, like: PLAN_LIKE[plan] });
 }
 // 時代のかわり目
@@ -193,7 +196,7 @@ export function murmurTopics(lk, v) {
 // 年表：星の歩みを古い順に（同じ種類がつづく時は1行に・数字なし）
 const TL = {
   planet: () => '星が うまれた', life: (g) => (g.deep ? '深い海の そこで はじめての 命' : '海で はじめての 命'), revival: () => 'ふたたび 命が うまれた',
-  speciation: (g) => PLAN_TL[g?.plan] || 'あたらしい 命が わかれた', // ルール版13：新しい体型が分かれた時は その形で
+  speciation: (g) => PLAN_TL[g?.form] || PLAN_TL[g?.plan] || 'あたらしい 命が わかれた', // ルール版13：新しい体型が分かれた時は その形で
   extinct: () => 'いなくなった 命が いた', climate: (g) => (g.dir > 0 ? '星が あたたかく なった' : '星が ひえて いった'), // 12/10：ルール版13 で上の行のコメントに入って消えていた
   civ: () => '町が できた', tech: () => '町が あたらしい ものを 作った', float: () => '町が 空に うかんだ', ruin: () => '町が 遺跡に なった',
   oxygen: () => '空気に 酸素が ふえた', comet: () => '彗星の 水が ふりそそいだ', impact: (g) => (g.natural ? '星の かけらが ぶつかった' : '大きな 星が ぶつかり 月が うまれた'),
@@ -264,7 +267,7 @@ export function makeAssistant(holo, clock = () => performance.now(), opts = {}) 
   let calmFrom = -1e12, murmurWait = MURMUR_QUIET, lastBody = -1e12; // 窓のつぶやき：だまりはじめ（開いた時から数える）・次のつぶやきまでの間・新しい体を見た時刻
   const said = new Map(), plans = new Set(), mumbled = new Map(); // plans：この回に もう言った（か 前からいた）体型・mumbled：つぶやいた話の時刻
   const say = (title, lines, now) => { if (holo.busy) return false; holo.talk(title, lines, TALK_MS); lastTalk = now; return true; };
-  const knowPlans = (v, cy) => { for (const l of v.lineages || []) if (NEW_PLANS.has(l.dna?.bodyPlan)) plans.add(`${cy}:${l.dna.bodyPlan}`); };
+  const knowPlans = (v, cy) => { for (const l of v.lineages || []) if (NEW_PLANS.has(planKey(l.dna))) plans.add(`${cy}:${planKey(l.dna)}`); };
   return {
     tick(v, quiet = false, inWindow = true) {
       const now = clock(), e = eraOf(v), H = v.history || [], cy = v.cycle || 0, wr = !!v.wreck;
@@ -291,8 +294,8 @@ export function makeAssistant(holo, clock = () => performance.now(), opts = {}) 
       if (look && inWindow && now - lastBody > BODY_CHECK) {
         lastBody = now; const lk = look();
         for (const id of lk?.cast || []) {
-          const l = (v.lineages || []).find((x) => x.id === id), k = `${cy}:${l?.dna?.bodyPlan}`;
-          if (!l || !NEW_PLANS.has(l.dna?.bodyPlan) || plans.has(k)) continue;
+          const l = (v.lineages || []).find((x) => x.id === id), k = `${cy}:${planKey(l?.dna)}`;
+          if (!l || !NEW_PLANS.has(planKey(l.dna)) || plans.has(k)) continue;
           plans.add(k); const line = newBodyLine(l, pick); if (line) pendingChange = { line, at: now, cause: false, type: 'body' };
           break;
         }

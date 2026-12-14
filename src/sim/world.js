@@ -11,6 +11,7 @@ import { rootName, childName, lineageName, uniqueNames } from './naming.js';
 import { adaptAll, pulseStep } from './pulse.js';
 import { lifeBias, shapeChild } from './shape.js';
 import { partsBias, partsChild } from './body-parts.js';
+import { formsBias, formChild } from './forms.js';
 
 export { eventText };
 const r3 = (v) => Math.round(v * 1000) / 1000;
@@ -487,7 +488,8 @@ function mergeSimilar(s, list) {
 function newLineage(s, genome, parent, pops, mate = null, how = '', boost = 1) {
   const id = `L${s.nextLineage++}`;
   const dna0 = shapeChild(genome.dna, { root: !parent, mate: how === 'fusion' && mate ? mate.genome.dna : null, bias: s.planet?.key ? lifeBias(s.planet.key) : null, r: makeRng('shape19', s.seed, id), boost }); // ルール版19：つり合い（見た目だけ・星のくせへ）
-  const dna = partsChild(dna0, { root: !parent, mate: how === 'fusion' && mate ? mate.genome.dna : null, bias: s.planet?.key ? partsBias(s.planet.key) : null, r: makeRng('parts20', s.seed, id), boost, genome, t: traits(genome) }); // ルール版20：体の部品（見た目だけ・星のくせへ・すむ所に少し合う）
+  const dna1 = partsChild(dna0, { root: !parent, mate: how === 'fusion' && mate ? mate.genome.dna : null, bias: s.planet?.key ? partsBias(s.planet.key) : null, r: makeRng('parts20', s.seed, id), boost, genome, t: traits(genome) }); // ルール版20：体の部品（見た目だけ・星のくせへ・すむ所に少し合う）
+  const dna = formChild(dna1, { root: !parent, bias: s.planet?.key ? formsBias(s.planet.key) : null, r: makeRng('form21', s.seed, id), boost, genome, t: traits(genome) }); // ルール版21：新しい体型（見た目だけ・進化でだけ・星のくせへ）
   genome = { ...genome, dna: { ...dna, seed: `${s.seed}-${id}`, parentIds: parent ? [parent.genome.dna.seed, ...(mate ? [mate.genome.dna.seed] : [])] : [] } };
   const L = { id, parentId: parent ? parent.id : null, gen: parent ? parent.gen + 1 : 0, born: s.tick, extinct: null, genome, pops, low: 0, peak: 0, why: null };
   L.name = parent ? childName(parent, genome, pops, mate, s.planet?.rare, how) : rootName(genome, pops, s.planet?.rare); // 名前（見た目だけ・naming.js）
@@ -839,7 +841,7 @@ export function step(s, k = 1) {
       }
       const child = newLineage(s, genome || mutateGenome(L.genome, key, boost), L, { [where]: r3(share) }, kind ? H : null, kind, boost);
       if (kind) { child.mix = { kind, with: H.id }; addEvent(s, kind, child.id, { parent: L.id, host: H.id }, !s.eco.seen[kind]); s.eco.seen[kind] = s.eco.seen[kind] || s.tick; }
-      else addEvent(s, 'speciation', child.id, { parent: L.id, plan: child.genome.dna.bodyPlan !== L.genome.dna.bodyPlan ? child.genome.dna.bodyPlan : '' }, false);
+      else addEvent(s, 'speciation', child.id, { parent: L.id, plan: child.genome.dna.bodyPlan !== L.genome.dna.bodyPlan ? child.genome.dna.bodyPlan : '', ...(child.genome.dna.form21 && child.genome.dna.form21 !== L.genome.dna.form21 ? { form: child.genome.dna.form21 } : {}) }, false); // ルール版21：新しい体型（見た目だけ）になった子は form も
     }
   }
   // ルール版11：見た目が環境に合っていく（どの系統にも・世代ごと・pulse.js）。窓の地域は コロニーの場所（view と同じ colonyOf）

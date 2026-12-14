@@ -10,7 +10,7 @@
 //   できごと（events.js の quiet の こまは演出しない）：新しい種＝はしから歩いてくる（水の子は水から・空の子は空から・光の粒）
 //                                                    ほろびた種＝最後の1体がはしから出ていく（骨の跡はそのあと・things.js）
 //   瞬間移動・ぱっと出る／消えるはしない（tools/motion.mjs で確かめる）
-import { drawCreature, FRAMES, isGrounded } from '../../art/creature.js';
+import { drawCreature, FRAMES, isGrounded, formOf } from '../../art/creature.js';
 const LOOK = { look: true }; // 12/12 窓の見た目だけの描き方（鳥の葉など・しくみの絵は変えない）
 import { frogOf, butterflyOf } from '../../art/creature-plans2.js';
 import { ROLE } from '../../art/palette.js';
@@ -18,13 +18,15 @@ import { hashString } from '../../core/rng.js';
 import { K } from './terrain.js';
 import { lifeOf, nocturnal, movesDebug, onlyDebug } from './life.js';
 import { poseImg, grassAt, dustAt, sparkleAt, holeAt, printsAt, wakeAt, ringAt, splashAt, bubblesAt, bowImg, squashImg } from './acts.js';
-import { inkCols, kickAt, liftImg, bowBackImg, mouthImg, wagImg, rollImg, flipVImg, coilImg, tongueAt, bugAt, roarAt, puffAt, toolAt, moundAt, petalAt, splashRingAt, dripAt, movesOf, MOVE_SEC, MOVE_WALK } from './moves.js';
+import { inkCols, kickAt, inkAt, glowAt, liftImg, bowBackImg, mouthImg, wagImg, rollImg, flipVImg, coilImg, tongueAt, bugAt, roarAt, puffAt, toolAt, moundAt, petalAt, splashRingAt, dripAt, movesOf, MOVE_SEC, MOVE_WALK } from './moves.js';
 import { causeColor } from './touch.js';
 import { drawCrossings } from './crossing.js';
 
 const cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 // ルール版14：はばたく体型・頭を下げる時に横向きの体型・もぐる子の もぐる／土の中／出てくる 秒
 const FLAPPERS = ['avian', 'bat', 'insect'], SIDE_BOW = ['quad', 'theropod', 'hopper', 'digger', 'insect'];
+const SIDE_FORMS = ['snail', 'myriapod', 'turtle', 'hermit']; // ルール版21：横向きの 新しい体型
+const sideOf = (dna) => { const f = formOf(dna); return f ? SIDE_FORMS.includes(f) : SIDE_BOW.includes(dna.bodyPlan); };
 const MOLE_D = 0.9, MOLE_H = 2.6, MOLE_U = 0.7;
 // 冬のくらしの暦（12/9 夜：季節の形から）：きびしい時期＝寒い時期（気温の動き t が深い）か かわく時期（wet が深い）＝season.js の se.harsh(y)
 //   その少し前に出ていく・もぐる（LEAD は1年のうち）・きびしい間はいない・あけたら出てくる／帰ってくる。どちらの時期もない窓では、みんなふつうに暮らす
@@ -172,7 +174,7 @@ export function drawCritters(b, list, g, cam, model, v, L, t, info, h, quiet) {
   // 冬ごもり・渡りの系統は、冬は窓に出ない（冬に強い stay の系統が出る）
   const here = hereAll.filter((l) => lifeAt(l).wp !== 'gone');
   const only = onlyDebug();
-  const picks = only.length ? here.filter((l) => only.includes(l.dna.bodyPlan) || only.includes(l.id)).slice(0, 3) : here.slice(0, 2), hunter = only.length ? null : here.find((l) => l.traits.meat > 0.55 && !picks.includes(l));
+  const picks = only.length ? here.filter((l) => only.includes(formOf(l.dna) || l.dna.bodyPlan) || only.includes(l.id)).slice(0, 3) : here.slice(0, 2), hunter = only.length ? null : here.find((l) => l.traits.meat > 0.55 && !picks.includes(l));
   if (hunter) picks.push(hunter);
   const rest = here.filter((l) => !picks.includes(l));
   if (rest.length && !only.length) picks.push(rest[Math.floor(t / 40) % rest.length]);
@@ -272,7 +274,7 @@ export function drawCritters(b, list, g, cam, model, v, L, t, info, h, quiet) {
     // ---- アクション（先頭が決める）：眠る・水を飲む・食べる・巣づくり・じゃれあい ----
     //   12/12：得意技（moves.js の movesOf）・天気と空（雨やどり・水浴び・雪で はしゃぐ・見上げる・びっくり）・生き物どうし（追いかけっこ・求愛ダンス）
     let act = prev && prev.act && t < prev.act.until && !chase && !ghost && wp === 'out' ? prev.act : null;
-    const frog = plan === 'hopper' && frogOf(l.dna), cands = ghost ? [] : movesOf(l.dna, l.traits, { fly, swim, frog, butterfly: plan === 'insect' && butterflyOf(l.dna) });
+    const frog = plan === 'hopper' && frogOf(l.dna), form = formOf(l.dna), cands = ghost ? [] : movesOf(l.dna, l.traits, { fly, swim, frog, butterfly: plan === 'insect' && butterflyOf(l.dna), form });
     const front0 = prev ? Math.round(prev.x + (prev.dir ? m * 0.9 : m * 0.1)) : 0;
     const moleIdle = (tt) => { const C = 15, ph = (tt + rnd(id, 'mo0') * C) % C; return ph < C - MOLE_D - MOLE_H - MOLE_U - 0.3; }; // もぐる子：土の中に いない間だけ 土を盛る
     const free = (x2, z2, r) => clearAround(walkers, prev, x2, z2, r), roomy = () => !prev || clearAround(walkers, prev, prev.x, z, m * 1.4);
@@ -281,7 +283,7 @@ export function drawCritters(b, list, g, cam, model, v, L, t, info, h, quiet) {
     //   うしろにつく子が窓の外になる時は、前へ ならべなおす（下の「ついていく先」）。歩ける所が せまくて入りきらない時は 前のまま
     const pad = Math.round(b.W * 0.1), visW = Math.min(b.W, cam.x(hi + m, z)) - Math.max(0, cam.x(lo, z));
     const inner = (r = 0) => (visW < pad * 2 + m + 4 ? inView(r) : inView(Math.max(r, pad)));
-    const okMove = (k) => (fly || k === 'perch' || k === 'flower' || k === 'hang' || inner(k === 'court' ? m * 1.3 : k === 'tag' ? m : 0)) && (k === 'mound' ? moleIdle(t) && moleIdle(t + MOVE_SEC.mound) && roomy() : k === 'perch' || k === 'flower' || k === 'hang' ? !!spotFor(k, list, front0, z, m, fly ? (zz) => Math.max(6, Math.round(32 * scaleAt(zz))) : null, free) : ['roar', 'tool', 'coil', 'tongue', 'preen', 'wag', 'stretch', 'flick'].includes(k) ? roomy() : k === 'court' || k === 'tag' ? n >= 2 : true);
+    const okMove = (k) => (fly || k === 'perch' || k === 'flower' || k === 'hang' || inner(k === 'court' ? m * 1.3 : k === 'tag' ? m : 0)) && (k === 'mound' ? moleIdle(t) && moleIdle(t + MOVE_SEC.mound) && roomy() : k === 'perch' || k === 'flower' || k === 'hang' ? !!spotFor(k, list, front0, z, m, fly ? (zz) => Math.max(6, Math.round(32 * scaleAt(zz))) : null, free) : ['roar', 'tool', 'coil', 'tongue', 'preen', 'wag', 'stretch', 'flick', 'hide', 'ink'].includes(k) ? roomy() : k === 'court' || k === 'tag' ? n >= 2 : true);
     const startMove = (k, extra = {}) => { const dur = MOVE_SEC[k]; prev.lastMv = k; if (cands.includes(k)) prev.lastSp = k; prev.mvAt = prev.mvAt || {}; prev.mvAt[k] = t; return { k, t0: t, until: t + dur, mv: cands.includes(k), ...extra }; };
     // 地ゆれ・くだけはじめ：みんな少しずつずれて びくっ → にげる（泳ぐ子と眠っている子のほかは）
     // ゆれが つづく間は 6〜9秒ごとに（1体ずつ ずれて）
@@ -305,7 +307,7 @@ export function drawCritters(b, list, g, cam, model, v, L, t, info, h, quiet) {
         const hot = (wx.heat ?? 0) > 0.4 || (se && se.summer > 0.55 && L.day > 0.7 && (model.temp ?? 15) > 22), snowy = se && se.snow > 0.3 && snowAt(front, row), spring = se && (se.spring > 0.35 || (se.kid != null && se.kid < 0.35));
         const skyEv = info.aurora > 0.25 || (wx.mutate ?? 0) > 0.3 || (info.crisis?.kind === 'asteroid' && L.night > 0.4) ? 0.8 : L.night > 0.6 && (info.moons || []).length ? 0.2 : 0; // 見上げる物：オーロラ・ふしぎな光・流れ星・月
         const pickSpecial = () => { const cs = cands.filter((k) => k !== prev.lastSp && t - (prev.mvAt?.[k] ?? -1e9) > 30 && okMove(k)); return cs.length ? cs[Math.floor(rs * 7.3 * cs.length) % cs.length] : null; };
-        const fks = forced.filter((k) => (cands.includes(k) || !['perch', 'preen', 'coil', 'flick', 'tongue', 'hang', 'roll', 'roar', 'flower', 'mound', 'wag', 'stretch', 'tool'].includes(k)) && okMove(k) && (k !== 'bathe' || water || wtx != null)), fk = fks.find((k) => k !== prev.lastMv) || fks[0]; // 確かめ用は じゅんばんに
+        const fks = forced.filter((k) => (cands.includes(k) || !['perch', 'preen', 'coil', 'flick', 'tongue', 'hang', 'roll', 'roar', 'flower', 'mound', 'wag', 'stretch', 'tool', 'hide', 'ink', 'glow'].includes(k)) && okMove(k) && (k !== 'bathe' || water || wtx != null)), fk = fks.find((k) => k !== prev.lastMv) || fks[0]; // 確かめ用は じゅんばんに
         if (fk) { act = startMove(fk); prev.actNext = act.until + 0.5; } else if (forced.length) prev.actNext = t + 1; // 確かめ用：できない時は すぐ もう一度
         else if ((wx.rain ?? 0) > 0.3 && rs < 0.8) act = startMove('shelter');
         else if ((water || wtx != null) && hot && rs < 0.7 && inner()) act = startMove('bathe');
@@ -334,6 +336,7 @@ export function drawCritters(b, list, g, cam, model, v, L, t, info, h, quiet) {
       const mAt = (zz) => Math.max(6, Math.round(32 * scaleAt(zz)));
       const free = (x2, z2, r) => clearAround(walkers, prev, x2, z2, r), spot = k && cands.includes(k) ? spotFor(k, list, x0, z, m, mAt, free) || (k === 'hang' ? spotFor('perch', list, x0, z, m, mAt, free) : null) : null; // ぶら下がる所がない時、コウモリは 物の上で 翼をたたんで休む（side 0）
       if (spot) { act = startMove(k, { spot }); if (k === 'hang' && !fk) act.until = t + (dayBat ? 60 + rs * 60 : MOVE_SEC.hang); prev.actNext = act.until + 1; movers++; if (k !== 'hang') lastSpecial = t; }
+      else if (cands.includes('glow') && (forced.includes('glow') || (movers < 3 && rs < 0.35 + L.night * 0.3 && t - lastSpecial >= 4 && t - (prev.mvAt?.glow ?? -1e9) > 30))) { act = startMove('glow'); prev.actNext = act.until + 1; movers++; lastSpecial = t; } // ルール版21：クラゲが ひかる（夜は よく）
     }
     if (act && act.spot && !pidSet.has(act.spot.pid) && act.until - t > 1.6) act.until = t + 1.6; // とまっていた物が消えた：とび立つ
     if (act && act.k === 'hang' && L.day < 0.3 && act.until - t > 1.6) act.until = t + 1.6; // 夕方：コウモリは とび立つ
@@ -502,11 +505,11 @@ export function drawCritters(b, list, g, cam, model, v, L, t, info, h, quiet) {
       let pose = null;
       if (digF < 1) pose = 'dig';
       else if (act && still) pose = act.k === 'rest' ? 'rest' : act.k === 'drink' && (i === 0 || kid) ? 'drink' : act.k === 'eat' && l.traits.meat < 0.3 ? 'eat' : act.k === 'build' && i === 0 && act.at ? 'build' : act.k === 'mound' && i === 0 ? 'build' : act.k === 'bathe' && (i === 0 || i % 2) ? 'drink' : null; // 子どもは 親のまねをして飲む
-      let img = pose ? poseImg(memo, key, simg, pose, t, i, SIDE_BOW.includes(plan)) : simg;
+      let img = pose ? poseImg(memo, key, simg, pose, t, i, sideOf(l.dna)) : simg;
       // 12/12 いろいろな動き：体の形（moves.js）。もとの絵から作って とっておく
       let perched = 0, pinY = null;
       if (!pose && act && digF >= 1 && wp === 'out' && !ghost) {
-        const ak = act.k, lead = i === 0, side = SIDE_BOW.includes(plan), k1 = mi >= 18 ? 2 : 1, mk = (tag, fn) => memo(`mv:${key}:${mi}:${tag}`, fn);
+        const ak = act.k, lead = i === 0, side = sideOf(l.dna), k1 = mi >= 18 ? 2 : 1, mk = (tag, fn) => memo(`mv:${key}:${mi}:${tag}`, fn);
         if (ak === 'preen' && lead && still) { if (Math.floor(t * 2.5) % 2) img = mk(`pb${side ? 1 : 0}`, () => bowImg(simg, k1, side)); }
         else if (ak === 'tool' && lead) { const ph = ((age - 0.4) / 1.2) % 1; img = age < 0.4 ? simg : age > 4.0 ? (Math.floor(t * 3) % 2 ? mk(`pb${side ? 1 : 0}`, () => bowImg(simg, k1, side)) : simg) : ph < 0.55 ? mk('lift3', () => liftImg(simg, 3)) : ph < 0.75 ? mk(`pb2${side ? 1 : 0}`, () => bowImg(simg, 2, side)) : simg; } // 石を 頭より上へ → ふりおろす（コツン）→ 割れたら 食べる
         else if (ak === 'coil' && lead) img = mk('coil', () => coilImg(simg));
@@ -517,6 +520,8 @@ export function drawCritters(b, list, g, cam, model, v, L, t, info, h, quiet) {
         else if (ak === 'wag' && still && (lead || i % 2)) { const d = Math.floor(t * 5 + i) % 2 ? 1 : -1; img = mk(`wag${d}`, () => wagImg(simg, d, k1)); } // 12/12 大きい子は先が2ドット・少しゆっくり
         else if (ak === 'stretch' && lead && still) img = age < 1.2 ? mk('stf', () => bowImg(simg, 2, true)) : mk('stb', () => bowBackImg(simg, 2));
         else if (ak === 'shelter' && hold && still) img = mk('hud', () => squashImg(simg, 1));
+        else if (ak === 'hide' && still && (lead || i % 2) && age > 0.25 + i * 0.15 && age < MOVE_SEC.hide - 0.5) { const hk = `${key}:hide`; img = sized(hk, memo(hk, () => drawCreature(lookDna(l), 0, 'hide', LOOK)), mi, [ROLE.EYE, ROLE.GLOW]); } // ルール版21：殻に かくれる・まるくなる（目だけ のぞく）
+        else if (ak === 'ink' && lead && still && age < 0.8) img = mk('hud', () => squashImg(simg, 1)); // すみを はく前に ぎゅっと
         // とまる・花にとまる・ぶら下がる：近づく → とまる → とび立つ（位置は1回だけ丸める）
         if (lead && act.spot && (ak === 'perch' || ak === 'flower' || ak === 'hang')) {
           const sp2 = act.spot, R = inkCols(simg), n2 = R.n, fl = !dir, cc = fl ? n2 - 1 - (R.l + R.r) / 2 : (R.l + R.r) / 2;
@@ -586,6 +591,8 @@ export function drawCritters(b, list, g, cam, model, v, L, t, info, h, quiet) {
         }
         if (bathing && wyB < Infinity) { const wc2 = [244, 248, 255], cx2 = sx + Math.round(mi / 2); const wy2 = wyB; later.push(() => { if (age > 1.5 && age < 3.0) splashRingAt(b, cx2, wy2, (age - 1.5) / 1.5, mi, L, wc2); if (age > 3.2 && age < 4.4) puffAt(b, cx2, wy2, ((age - 3.2) % 0.6) / 0.6, mi * 2.6, L, wc2, 8); }); } // ぶるっ → 白いしぶきの輪・はねると しぶき // 体のまわりに しぶき・はねると 大きく
         if (ak === 'frolic' && moving && se && se.snow > 0.05 && Math.floor(t * 4 + i) % 3 === 0) puffAt(b, sx + mi / 2, ground, (t * 2 + i * 0.4) % 1, mi, L, [240, 244, 252], 3);
+        if (ak === 'ink' && i === 0 && age > 0.6) { const ix = sx + Math.round(dir ? R.l - mi * 0.05 : n2 - 1 - R.l + mi * 0.05), iy = top + Math.round((R.t + R.b) / 2); later.push(() => inkAt(b, ix, iy, age - 0.6, mi, L)); } // ルール版21：タコの すみ（体のうしろ）
+        if (ak === 'glow' && i <= 1) { const gc = img.palette?.[ROLE.GLOW] || [200, 240, 255], gx = sx + Math.round(mi / 2), gy = top + Math.round(R.t + (R.b - R.t) * 0.3); later.push(() => glowAt(b, gx, gy, age + i * 0.7, mi, gc)); } // ルール版21：クラゲの光
         if (ak === 'court' && i === 0 && age > 0.4) later.push(() => petalAt(b, sx + mi / 2, top + R.t - 1, age, L, [255, 196, 214]));
       }
       if (w.drip?.[i] != null && t - w.drip[i] < 1.6 && !bathing) { const dx0 = sx + Math.round(mi / 2), dy0 = top + Math.round(mi * 0.55), da = t - w.drip[i]; later.push(() => dripAt(b, dx0, dy0, ground, da, mi, L, model.water.col.map((c) => c * 0.3 + 255 * 0.7))); } // 体から しずく

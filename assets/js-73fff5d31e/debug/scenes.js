@@ -2,6 +2,7 @@ import{createUniverse,act,step,runFor,canAct,colonyOf}from '../sim/world.js';
 import{shownLineages,adaptLineage}from '../sim/pulse.js';
 import{COEF}from '../sim/params.js';
 import{syncDevs}from '../sim/body.js';
+import{FORM_BASE}from '../art/creature.js';
 export function prepare(seed,{gather=0,collectors=0,form=null,pick=null,first=null,spices=[],ticks=0,then=null,calm=false}={}){
 const s=createUniverse(seed);
 for(let i=0;i<gather;i++)act(s,'gather');
@@ -47,14 +48,16 @@ if(k==='lamp')for(const L of s.lineages.filter((x)=>!x.extinct&&((x.pops.r3||0)+
 if(what==='dormant')for(const c of s.civs)if(c.state==='alive'){c.dormant=s.tick;c.buildings=1;}
 return s;
 }
-const SCENE_PART={wing:{t:'wing',n:1,s:0.9,at:'back',sym:1},plate:{t:'plate',n:2,s:0.8,at:'top',sym:0},lamp:{t:'lamp',n:1,s:0.8,at:'head',sym:0},neck2:{t:'neck',n:2,s:0.8,at:'front',sym:0}};
+const SCENE_PART={shell:{t:'shell',n:1,s:0.7,at:'top',sym:0},tent:{t:'tentacle',n:3,s:0.7,at:'under',sym:1},fin:{t:'fin',n:1,s:0.7,at:'mid',sym:1},wing:{t:'wing',n:1,s:0.9,at:'back',sym:1},plate:{t:'plate',n:2,s:0.8,at:'top',sym:0},lamp:{t:'lamp',n:1,s:0.8,at:'head',sym:0},neck2:{t:'neck',n:2,s:0.8,at:'front',sym:0}};
 function sceneBody(g,tok){
-const[plan,...adds]=tok.split('+'),parts=(g.dna.parts||[]).filter((x)=>!(adds.includes('neck2')&&x.t==='neck')).map((x)=>({...x}));
+const[tok0,...adds]=tok.split('+'),fm=FORM_BASE[tok0]?tok0:null,plan=fm?FORM_BASE[fm][0]:tok0,parts=(g.dna.parts||[]).filter((x)=>!(adds.includes('neck2')&&x.t==='neck')).map((x)=>({...x}));
 if(!['blob','floater','plantoid','crystal','serpent','fish'].includes(plan)&&!parts.some((x)=>x.t==='leg'))parts.push({t:'leg',n:2,s:0.5,at:'under',sym:1});
 for(const k of adds)if(SCENE_PART[k])parts.push({...SCENE_PART[k],at:k==='lamp'&&plan==='insect'?'tail':SCENE_PART[k].at});
 const frog=plan==='hopper'&&!adds.includes('rabbit')?{headShape:'flat'}:{};
 if(frog.headShape)for(let i=parts.length - 1;i>=0;i--)if(parts[i].t==='fin')parts.splice(i,1);
-return{...g,...(frog.headShape?{herd:Math.min(g.herd??0,0.2)}:{}),dna:syncDevs({...g.dna,bodyPlan:plan,parts,ad:(g.dna.ad||0)+ 1,...frog})};
+const dna=syncDevs({...g.dna,bodyPlan:plan,parts,ad:(g.dna.ad||0)+ 1,...frog});
+if(fm)dna.form21=fm;else delete dna.form21;
+return{...g,...(frog.headShape?{herd:Math.min(g.herd??0,0.2)}:{}),dna};
 }
 export function crisisFlow(s,then){
 s.crisis={kind:'hot',stage:'peak',start:s.tick - 10,peakAt:s.tick - 5,end:s.tick + 2,defense:0};
@@ -232,4 +235,9 @@ sc('写す（町の多い星）','window','v6-5',{gather:300,form:'rock',ticks:1
 sc('すすの土地（けむりの町）','window','v6-2',{gather:300,form:'rock',ticks:16000,then:'v11:land:soot=0.8,smoke=5'},{time:0.4,season:1}),
 sc('すすの色の子','window','v6-2',{gather:300,form:'rock',ticks:16000,then:'v11:land:soot=0.8,darken=2'},{time:0.4,season:1}),
 sc('前の星の遺跡（生まれかわった星）','window','v6-2',{gather:300,form:'rock',ticks:16000,then:'reborn'},{time:0.4,season:1}),
+sc('新しい体型：カメ・カタツムリ・ヤドカリ','window','eco-3',{gather:300,form:'rock',ticks:12000,then:'v11:body:turtle+shell,snail+shell,hermit+shell'},{time:0.4,season:1,only:'turtle,snail,hermit'}),
+sc('新しい体型：ヒトデ・タコ・多足','window','eco-3',{gather:300,form:'rock',ticks:12000,then:'v11:body:starfish,octopus+tent,myriapod'},{time:0.4,season:1,only:'starfish,octopus,myriapod'}),
+sc('新しい体型：空の クラゲ（夜）','window','eco-3',{gather:300,form:'rock',ticks:12000,then:'v11:body:jelly+tent,jelly,jelly'},{time:0.85,season:1,moves:'glow',only:'jelly'}),
+sc('動き：殻に かくれる・まるくなる','window','eco-3',{gather:300,form:'rock',ticks:12000,then:'v11:body:turtle+shell,snail+shell,myriapod'},{time:0.4,season:1,moves:'hide',only:'turtle,snail,myriapod',wait0:2500}),
+sc('動き：タコの すみ・ヒトデ ころころ','window','eco-3',{gather:300,form:'rock',ticks:12000,then:'v11:body:octopus+tent,starfish,hermit+shell'},{time:0.4,season:1,moves:'ink,roll',only:'octopus,starfish',wait0:2500}),
 ];

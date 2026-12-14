@@ -5,6 +5,7 @@ import { createUniverse, act, step, runFor, canAct, colonyOf } from '../sim/worl
 import { shownLineages, adaptLineage } from '../sim/pulse.js';
 import { COEF } from '../sim/params.js';
 import { syncDevs } from '../sim/body.js';
+import { FORM_BASE } from '../art/creature.js';
 
 // すぐ終わる下ごしらえ（集める・引き寄せる・材料）。のこりの ticks は呼ぶ側が進める（デバッグでは少しずつ）
 export function prepare(seed, { gather = 0, collectors = 0, form = null, pick = null, first = null, spices = [], ticks = 0, then = null, calm = false } = {}) {
@@ -56,14 +57,17 @@ export function rule11Flow(s, then) {
   return s;
 }
 // 場面の体：'insect+wing'｜'bat+wing'｜'quad+plate'｜'fish+lamp'｜'quad+neck2'（体型＋足す部位）。歩く体型には脚も
-const SCENE_PART = { wing: { t: 'wing', n: 1, s: 0.9, at: 'back', sym: 1 }, plate: { t: 'plate', n: 2, s: 0.8, at: 'top', sym: 0 }, lamp: { t: 'lamp', n: 1, s: 0.8, at: 'head', sym: 0 }, neck2: { t: 'neck', n: 2, s: 0.8, at: 'front', sym: 0 } };
+const SCENE_PART = { shell: { t: 'shell', n: 1, s: 0.7, at: 'top', sym: 0 }, tent: { t: 'tentacle', n: 3, s: 0.7, at: 'under', sym: 1 }, fin: { t: 'fin', n: 1, s: 0.7, at: 'mid', sym: 1 }, wing: { t: 'wing', n: 1, s: 0.9, at: 'back', sym: 1 }, plate: { t: 'plate', n: 2, s: 0.8, at: 'top', sym: 0 }, lamp: { t: 'lamp', n: 1, s: 0.8, at: 'head', sym: 0 }, neck2: { t: 'neck', n: 2, s: 0.8, at: 'front', sym: 0 } };
+// ルール版21：新しい体型（見た目だけ）は 名前で（'jelly'・'turtle+fin' など）＝もとの体型と form21。ほかの体型の名前は form21 を けす
 function sceneBody(g, tok) {
-  const [plan, ...adds] = tok.split('+'), parts = (g.dna.parts || []).filter((x) => !(adds.includes('neck2') && x.t === 'neck')).map((x) => ({ ...x }));
+  const [tok0, ...adds] = tok.split('+'), fm = FORM_BASE[tok0] ? tok0 : null, plan = fm ? FORM_BASE[fm][0] : tok0, parts = (g.dna.parts || []).filter((x) => !(adds.includes('neck2') && x.t === 'neck')).map((x) => ({ ...x }));
   if (!['blob', 'floater', 'plantoid', 'crystal', 'serpent', 'fish'].includes(plan) && !parts.some((x) => x.t === 'leg')) parts.push({ t: 'leg', n: 2, s: 0.5, at: 'under', sym: 1 });
   for (const k of adds) if (SCENE_PART[k]) parts.push({ ...SCENE_PART[k], at: k === 'lamp' && plan === 'insect' ? 'tail' : SCENE_PART[k].at });
   const frog = plan === 'hopper' && !adds.includes('rabbit') ? { headShape: 'flat' } : {}; // 12/13：場面の はねる子は カエル（舌の得意技を見る・+rabbit でウサギ）
   if (frog.headShape) for (let i = parts.length - 1; i >= 0; i--) if (parts[i].t === 'fin') parts.splice(i, 1); // 陸の カエル（泳がない）
-  return { ...g, ...(frog.headShape ? { herd: Math.min(g.herd ?? 0, 0.2) } : {}), dna: syncDevs({ ...g.dna, bodyPlan: plan, parts, ad: (g.dna.ad || 0) + 1, ...frog }) }; // カエルは ひとりで（まわりが あいている時に舌）
+  const dna = syncDevs({ ...g.dna, bodyPlan: plan, parts, ad: (g.dna.ad || 0) + 1, ...frog });
+  if (fm) dna.form21 = fm; else delete dna.form21;
+  return { ...g, ...(frog.headShape ? { herd: Math.min(g.herd ?? 0, 0.2) } : {}), dna }; // カエルは ひとりで（まわりが あいている時に舌）
 }
 // ルール版9 の2回め：星の危機 → くだける → 星屑 → 生まれかけ → 生まれかわった星（then＝'shatter'｜'late'｜'dust'｜'forming'｜'reborn'）
 //   危機の山場の終わりにして、しくみをふつうに進めるだけ（しくみは変えない）。ルール版10：生きている町のある星で使う（町がないと危機は止まって待つ）
@@ -275,4 +279,10 @@ export const SCENES = [
   sc('すすの土地（けむりの町）', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000, then: 'v11:land:soot=0.8,smoke=5' }, { time: 0.4, season: 1 }),
   sc('すすの色の子', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000, then: 'v11:land:soot=0.8,darken=2' }, { time: 0.4, season: 1 }),
   sc('前の星の遺跡（生まれかわった星）', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000, then: 'reborn' }, { time: 0.4, season: 1 }),
+  // 169〜（12/14 ルール版21 しょーくん「生命の多様性」の③）：新しい体型（見た目だけ）と 得意技（moves＝すぐ・くり返し・only＝その体型だけ）
+  sc('新しい体型：カメ・カタツムリ・ヤドカリ', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000, then: 'v11:body:turtle+shell,snail+shell,hermit+shell' }, { time: 0.4, season: 1, only: 'turtle,snail,hermit' }),
+  sc('新しい体型：ヒトデ・タコ・多足', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000, then: 'v11:body:starfish,octopus+tent,myriapod' }, { time: 0.4, season: 1, only: 'starfish,octopus,myriapod' }),
+  sc('新しい体型：空の クラゲ（夜）', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000, then: 'v11:body:jelly+tent,jelly,jelly' }, { time: 0.85, season: 1, moves: 'glow', only: 'jelly' }),
+  sc('動き：殻に かくれる・まるくなる', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000, then: 'v11:body:turtle+shell,snail+shell,myriapod' }, { time: 0.4, season: 1, moves: 'hide', only: 'turtle,snail,myriapod', wait0: 2500 }),
+  sc('動き：タコの すみ・ヒトデ ころころ', 'window', 'eco-3', { gather: 300, form: 'rock', ticks: 12000, then: 'v11:body:octopus+tent,starfish,hermit+shell' }, { time: 0.4, season: 1, moves: 'ink,roll', only: 'octopus,starfish', wait0: 2500 }),
 ];
