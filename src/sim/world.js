@@ -327,8 +327,8 @@ function regionWet(p, g, d, life = true, raw = false) { // life：命と町の�
   return clamp(clamp(wet, 0, 1) * (raw ? 1 : 1.6), 0, 1);
 }
 // ルール版23（12/15 art-irai#849 の B2 を測って見つけた）：町の家の湿り気。前は regionWet/1.6 で 0.625 までしか とどかず「しめった家」が出なかった
-//   陸と岸は 1.6 倍する前の湿り気（0〜1）・海の町は 0.5（気温だけで 家を決める）
-export const townWet = (p, g, d) => { const k = regionKind(g); return k === 'sea' || k === 'deep' ? 0.5 : regionWet(p, g, d, true, true); };
+//   陸と岸は 1.6 倍する前の湿り気（0〜1）・海の町は 空気の湿り気（雨の星は しめった家に）
+export const townWet = (p, g, d) => { const k = regionKind(g); return k === 'sea' || k === 'deep' ? clamp(d.humidity ?? 0.5, 0, 1) : regionWet(p, g, d, true, true); };
 // ルール版17：その土地に合う命（系統ごと・歩のあいだ同じ）。畑のあと＝草を食べる小さめの子・ため池＝水の体・石の道＝小さい子（すき間）・草原＝群れて草を食べる子
 //   pb：水べのすみか作り（すみかを作る×半分水の体）＝ため池を作る力
 function landFitOf(t) {

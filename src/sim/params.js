@@ -1,6 +1,6 @@
 // パラメータの辞書（02 の 4 の最小セット）と仮の係数（03 の 4）。係数は試作で直す前提の「おすすめ」
 // 凡例：F 固有値・S 変動状態・G 遺伝・D 派生・T 閾値。scope は保存の単位（planet / region / lineage / civ / universe）
-export const RULE_VERSION = 23; // 23（12/15 しょーくん「押したごほうびは 星らしさの差」・art-irai#849 B2）：しめった家が出なかったのを直す（world.js townWet）・育むの草と陸へ・繁栄の町の出生を それぞれ約1.2倍（町の早さは足さない）・ 22（12/14 しょーくん「A と B を徹底的に」）：名前に体つき・部品・もよう（アシナガ・タレミミ・ブチ…）・大きく変わった子は新しい名前（naming.js・creature-look.js）。しくみは21と同じ（名前だけ）・ 21（12/14 しょーくん「生命の多様性」の③）：新しい体型（クラゲ・カタツムリ・多足・ヒトデ・タコ・カメ・ヤドカリ＝見た目だけ・進化でだけ）と星ごとの体型のくせ（src/sim/forms.js）。しくみは20と同じ
+export const RULE_VERSION = 23; // 23（12/15 しょーくん「押したごほうびは 星らしさの差」・art-irai#849 B2）：しめった家が出なかったのを直す（world.js townWet＝陸は 1.6 倍する前の湿り気・海の町は 空気の湿り気）・繁栄のしるしの間は 建物が多い大きな町（civ.js・prosperBuild）。町の早さは同じ・ 22（12/14 しょーくん「A と B を徹底的に」）：名前に体つき・部品・もよう（アシナガ・タレミミ・ブチ…）・大きく変わった子は新しい名前（naming.js・creature-look.js）。しくみは21と同じ（名前だけ）・ 21（12/14 しょーくん「生命の多様性」の③）：新しい体型（クラゲ・カタツムリ・多足・ヒトデ・タコ・カメ・ヤドカリ＝見た目だけ・進化でだけ）と星ごとの体型のくせ（src/sim/forms.js）。しくみは20と同じ
 // 20 → 20（12/14 しょーくん「生命の多様性」の②）：体の部品（耳・触角・目の数・口・しっぽの先・もよう・毛＝見た目だけ・すむ所に少し合う）と星ごとの部品のくせ（src/sim/body-parts.js）。前のセーブの系統は前の見た目のまま
 // 19（12/14 しょーくん「生命の多様性」の①）：体のつり合い（脚・首の長さ・手足の太さ・胴のかたち・頭の高さ＝見た目だけ）と星ごとの顔ぶれのくせ（src/sim/shape.js）。前のセーブの系統は前の見た目のまま
 // 18（12/14 しょーくん「1〜3をバランスよく」）：町のけむりで星があたたまる・すすの土地で暗い色の子がまぎれる・くだける前に保管庫が家畜と草の種を守る・前の星の遺跡が窓に
@@ -143,12 +143,11 @@ export const COEF = {
   // しるし：押した操作が効いている長さ（tick）
   markTicks: { nurture: 1200, spread: 600, wisdom: 1800, prosper: 1500, explore: 1500, warm: 900, cool: 900, rain: 900, mutate: 900 },
   // 育む（すぐに土と草・しるしの間は出生・草の育ち・陸へ上がりやすさ）・広げる（すぐに となりへ運ぶ割合・しるしの間は移る速さ）
-  nurtureSoil: 0.06, nurturePlant: 0.035, nurtureBirth: 0.25, nurtureGrow: 0.5, nurtureLand: 0.35, // ルール版23（B2）：草 0.03→0.035・陸へ 0.3→0.35
-  spreadMove: 0.2, spreadRate: 4,
+  nurtureSoil: 0.06, nurturePlant: 0.03, nurtureBirth: 0.25, nurtureGrow: 0.5, nurtureLand: 0.3, spreadMove: 0.2, spreadRate: 4,
   // 知恵（発明のこころみ・知識・危機の守り）・繁栄（町の系統の出生・町の芽のしきい・汚れ）・探求（出会い・交易・伝わる・遺跡を見つける・危機の守り）
   // ルール版12：かしこい命（知性 wiseSap 以上か、群れで考える強さが町のしきいの wiseSwarm 倍・一度なったら wiseHold 倍まで そのまま）→ 町の前の知恵。1回で lore を loreAdd（上限1）・町ができた時に 知識 loreKnow×lore と 伝える・考える・調べる の困りごと loreNeed×lore
   wiseSap: 0.4, wiseSwarm: 0.8, wiseHold: 0.75, loreAdd: 0.25, loreKnow: 6, loreNeed: 1.5,
-  wisdomInvent: 1.5, wisdomKnow: 0.5, wisdomDefend: 1.5, prosperBirth: 0.35, prosperSeed: 0.35, /* ルール版23（B2）：町の系統の出生 0.3→0.35（町のしきい prosperSeed は そのまま＝早さは足さない） */ prosperDirt: 0.02, exploreMeet: 2, exploreRuin: 3, exploreDefend: 0.6,
+  wisdomInvent: 1.5, wisdomKnow: 0.5, wisdomDefend: 1.5, prosperBirth: 0.3, prosperSeed: 0.35, prosperBuild: 0.25, /* ルール版23（B2）：繁栄のしるしの間は 同じ数でも建物が多い＝大きな町（町のしきい・出生は そのまま＝早さは足さない） */ prosperDirt: 0.02, exploreMeet: 2, exploreRuin: 3, exploreDefend: 0.6,
   // 星の危機（町ができてから）：1 tick あたりの起きやすさ・時間で上がる長さ・予兆と山場の長さ（tick）・守りの速さ・前と同じ方法の効きにくさ
   crisisGrace: 7200, // 前のセーブ（町のある星）をルール版9へ移しかえてから、危機が始まらない長さ（tick＝遊ぶ時間で2時間）
   crisisRate: 0.000005, crisisRamp: 100000, omenMin: 2400, omenMax: 6000, peakMin: 900, peakMax: 1800, defendRate: 0.0000045, crisisMemory: 0.8,

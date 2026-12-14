@@ -287,7 +287,7 @@ const wet=d.humidity + st.hN*0.4 - st.above*0.1 +(k==='coast'?0.12:0)+(k==='rare
 +(life?COEF.forestWet*(g.plantBiomass||0)+ COEF.pondWet*(g.pond||0)- COEF.cutDry*(g.cut||0):0);
 return clamp(clamp(wet,0,1)*(raw?1:1.6),0,1);
 }
-export const townWet=(p,g,d)=>{const k=regionKind(g);return k==='sea'||k==='deep'?0.5:regionWet(p,g,d,true,true);};
+export const townWet=(p,g,d)=>{const k=regionKind(g);return k==='sea'||k==='deep'?clamp(d.humidity??0.5,0,1):regionWet(p,g,d,true,true);};
 function landFitOf(t){
 const herb=clamp((0.4 - t.meat)/ 0.4,0,1);
 return{xf:herb*clamp(1.2 - t.size,0,1),xp:clamp(t.aquatic*2,0,1),xr:clamp(1 - t.size*1.6,0,1),xm:herb*(t.herd??0),pb:t.builder*clamp(1 - Math.abs(t.aquatic - 0.5)*3,0,1)};
