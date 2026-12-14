@@ -22,7 +22,7 @@
     color-scheme: dark;
     --ip: 2px;    /* ゲームの1ピクセル（JS が画面に合わせて入れる） */
     --px: 1px;    /* ボタンの小さな絵の1ピクセル */
-    --rowh: 30px; --gap: 6px; --dock-r: 24px; --dock-b: 24px; --corner-t: 16px; --toast-t: 16px; --colw: 132px;
+    --rowh: 30px; --gap: 6px; --pitch: 36px; --dock-r: 24px; --dock-b: 24px; --corner-t: 16px; --toast-t: 16px; --colw: 132px;
     --ink: #eef0ff; --ink-off: #8a90c0; --rule: #dfe4ff; --glow: #8fa2ff; --spark: #cdd6ff;
   }
   html, body { margin: 0; height: 100%; background: #1e1e40; color: var(--ink); overflow: hidden; overscroll-behavior: none;
@@ -34,13 +34,14 @@
     padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
 
   /* 1行：左のはしは全部の行でそろう（--colw）。光の線は画面の右はしまで */
-  .pb { position: absolute; right: 0; box-sizing: border-box; height: var(--rowh); width: calc(var(--dock-r) + var(--colw));
-    bottom: calc(var(--dock-b) + var(--slot, 0) * (var(--rowh) + var(--gap)));
-    display: flex; align-items: center; justify-content: flex-start; padding: 0 var(--dock-r) var(--ip) 0;
+  /* 12/14：押せる高さは行の間（--pitch・44px まで）。上に足した すき間（--hit）は見えない。線と文字は --rowh のまま */
+  .pb { --hit: calc(var(--pitch) - var(--rowh)); position: absolute; right: 0; box-sizing: border-box; height: var(--pitch); width: calc(var(--dock-r) + var(--colw));
+    bottom: calc(var(--dock-b) + var(--slot, 0) * var(--pitch));
+    display: flex; align-items: center; justify-content: flex-start; padding: var(--hit) var(--dock-r) var(--ip) 0;
     border: 0; background: none; color: inherit; font: normal 17px/1 'Stick Hoshi', 'Hiragino Sans', system-ui, sans-serif;
     font-synthesis: none; letter-spacing: .14em; pointer-events: none; touch-action: manipulation; }
   .pb.in { pointer-events: auto; }
-  .pb.corner { top: var(--corner-t); bottom: auto; }
+  .pb.corner { --hit: 0px; height: var(--rowh); top: var(--corner-t); bottom: auto; }
   /* シェア画像を大きく見せる（端末の共有がないとき）。長押しで保存・さわると閉じる */
   #shot { position: fixed; inset: 0; display: none; place-items: center; background: #04050bf2; z-index: 6; }
   #shot.on { display: grid; }
@@ -84,7 +85,7 @@
   .pb.ready .rule::after { animation: shimmer 4.2s linear calc(var(--slot, 0) * -1.3s) infinite; }
   @keyframes shimmer { 0% { transform: translateX(400%); opacity: 0; } 8%, 32% { opacity: .85; } 46%, 100% { transform: translateX(-110%); opacity: 0; } }
   /* 光の粒：はばのちがう3つの並び（30・45・18px）を重ねて、規則的に見えないように。90px で元の形にもどる */
-  .spark { position: absolute; top: calc(var(--ip) * -1.5); bottom: calc(var(--ip) * -1.5); left: 30%; right: -90px;
+  .spark { position: absolute; top: calc(var(--hit, 0px) - var(--ip) * 1.5); bottom: calc(var(--ip) * -1.5); left: 30%; right: -90px;
     background-image: radial-gradient(circle, #fff 0 .7px, transparent 1.4px), radial-gradient(circle, var(--spark) 0 .6px, transparent 1.2px),
       radial-gradient(circle, #ffffffc0 0 .45px, transparent 1px);
     background-size: 30px 60%, 45px 55%, 18px 40%; background-position: 3px 0, 27px 100%, 11px 50%; background-repeat: repeat-x;

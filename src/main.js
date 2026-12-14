@@ -4,10 +4,11 @@
 // セーブのキーは hoshikuzu.v1（前の形 {dust, auto} から移しかえる）
 import { makeRng } from './core/rng.js';
 import { createUniverse, act, step, view, canAct, spiceOpen, beginCatchUp, advance, jobTicksLeft } from './sim/world.js';
+import { usableUniverse } from './sim/save-check.js';
 import { makeBuffer, clear, clearT } from './view/pixels.js';
 import { makeSpace, drawSpaceScene, drawSpaceGlow, prepSpaceSteps, spaceReady } from './view/space.js';
 import { drawWindow, drawWindowGlow, windowBooting, windowSettling, windowThings } from './view/scene.js';
-import { roomLayout, ROOM, drawRoomBack, drawRoomFront, drawRoomGlow, drawRoomShade } from './view/room.js';
+import { roomLayout, dockPitch, ROOM, drawRoomBack, drawRoomFront, drawRoomGlow, drawRoomShade } from './view/room.js';
 import { roomLight, tintRoom, drawRoomLamp, drawRoomDay } from './view/room-light.js';
 import { makeDock, makeToast, eventIcon } from './view/ui.js';
 import { drawIcon } from './view/icons.js';
@@ -53,9 +54,13 @@ function load() {
   let raw = null;
   try { raw = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch { raw = null; }
   if (raw && raw.universe && raw.universe.schemaVersion === 1) {
-    s = raw.universe; mode = raw.mode || 'space'; last = raw.last || Date.now();
-    revealed = raw.revealed ?? Boolean(s.planet); // 前の版のセーブで惑星があれば、もう部屋を知っている
-    return;
+    if (usableUniverse(raw.universe)) {
+      s = raw.universe; mode = raw.mode || 'space'; last = Number.isFinite(raw.last) ? raw.last : Date.now();
+      revealed = raw.revealed ?? Boolean(s.planet); // 前の版のセーブで惑星があれば、もう部屋を知っている
+      return;
+    }
+    // 12/14（Codex の報告 art-irai#843 の 2）：形のこわれたセーブは 別のキーにとっておいて、新しい宇宙から（起動のたびに止まらないように）
+    try { localStorage.setItem(`${SAVE_KEY}.broken`, localStorage.getItem(SAVE_KEY)); } catch { /* とっておけなくても遊びは止めない */ }
   }
   s = createUniverse(`u${Date.now().toString(36)}`);
   if (raw && typeof raw.dust === 'number') { // 前の形からの移しかえ
@@ -96,7 +101,9 @@ function resize() {
   st.setProperty('--win-t', `${(L.oy + L.win.y0 * L.scale) / dpr}px`); // 窓の上のはし（年表の板）
   st.setProperty('--win-b', `${(L.oy + (L.win.y0 + L.win.h) * L.scale) / dpr}px`); // 窓の下のはし（生き物のホログラムが少しかかる）
   const winB = (L.oy + (L.win.y0 + L.win.h + 3) * L.scale) / dpr; // 窓わくの下のはしまで
-  dockRows = Math.max(3, Math.floor((innerHeight - winB - ui.dockB + ui.gap) / (ui.rowh + ui.gap))); // 窓の下に入るボタンの行の数（12/10）
+  const pitch = dockPitch({ space: innerHeight - winB - ui.dockB, rowh: ui.rowh, gap: ui.gap }); // 12/14：行の間＝押せる高さ（room.js）
+  st.setProperty('--pitch', `${pitch}px`);
+  dockRows = Math.max(3, Math.floor((innerHeight - winB - ui.dockB + pitch - ui.rowh) / pitch)); // 窓の下に入るボタンの行の数（12/10）
 }
 addEventListener('resize', resize); resize();
 
@@ -537,7 +544,7 @@ function frame(now) {
 // 起動：保存した景色を先に出し、留守のあいだの時間はそのあとで進める（上限あり・時計の逆行は無視）
 requestAnimationFrame((now) => { prev = now; frame(now); setTimeout(resume, 50); });
 setInterval(save, 15000); // 15秒ごと（12/9：セーブは 150〜300KB で、書くたびに小さな山。ほかのアプリへ行く時・閉じる時にも書く）
-addEventListener('pagehide', () => { if (!document.hidden) save(); });
+addEventListener('pagehide', save); // 12/14（Codex の報告 art-irai#843 の 1）：隠れていても保存する（隠れている間は save が last を動かさない）
 // ほかのアプリへ行って戻ったときも、留守のあいだを進める（開きなおさなくても世界が変わっている）
 // 長い留守はまとめて近似（src/sim/world.js の catchUpPlan・およそ1日まで）。進めるのは frame の中で少しずつ
 function resume() {

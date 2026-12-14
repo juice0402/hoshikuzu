@@ -1,9 +1,10 @@
 import{makeRng}from './core/rng.js';
 import{createUniverse,act,step,view,canAct,spiceOpen,beginCatchUp,advance,jobTicksLeft}from './sim/world.js';
+import{usableUniverse}from './sim/save-check.js';
 import{makeBuffer,clear,clearT}from './view/pixels.js';
 import{makeSpace,drawSpaceScene,drawSpaceGlow,prepSpaceSteps,spaceReady}from './view/space.js';
 import{drawWindow,drawWindowGlow,windowBooting,windowSettling,windowThings}from './view/scene.js';
-import{roomLayout,ROOM,drawRoomBack,drawRoomFront,drawRoomGlow,drawRoomShade}from './view/room.js';
+import{roomLayout,dockPitch,ROOM,drawRoomBack,drawRoomFront,drawRoomGlow,drawRoomShade}from './view/room.js';
 import{roomLight,tintRoom,drawRoomLamp,drawRoomDay}from './view/room-light.js';
 import{makeDock,makeToast,eventIcon}from './view/ui.js';
 import{drawIcon}from './view/icons.js';
@@ -38,9 +39,12 @@ function load(){
 let raw=null;
 try{raw=JSON.parse(localStorage.getItem(SAVE_KEY)||'null');}catch{raw=null;}
 if(raw&&raw.universe&&raw.universe.schemaVersion===1){
-s=raw.universe;mode=raw.mode||'space';last=raw.last||Date.now();
+if(usableUniverse(raw.universe)){
+s=raw.universe;mode=raw.mode||'space';last=Number.isFinite(raw.last)?raw.last:Date.now();
 revealed=raw.revealed??Boolean(s.planet);
 return;
+}
+try{localStorage.setItem(`${SAVE_KEY}.broken`,localStorage.getItem(SAVE_KEY));}catch{}
 }
 s=createUniverse(`u${Date.now().toString(36)}`);
 if(raw&&typeof raw.dust==='number'){
@@ -77,7 +81,9 @@ for(const[k2,val]of[['--ip',ui.ip],['--px',ui.px],['--rowh',ui.rowh],['--gap',ui
 st.setProperty('--win-t',`${(L.oy + L.win.y0*L.scale)/ dpr}px`);
 st.setProperty('--win-b',`${(L.oy +(L.win.y0 + L.win.h)*L.scale)/ dpr}px`);
 const winB=(L.oy +(L.win.y0 + L.win.h + 3)*L.scale)/ dpr;
-dockRows=Math.max(3,Math.floor((innerHeight - winB - ui.dockB + ui.gap)/(ui.rowh + ui.gap)));
+const pitch=dockPitch({space:innerHeight - winB - ui.dockB,rowh:ui.rowh,gap:ui.gap});
+st.setProperty('--pitch',`${pitch}px`);
+dockRows=Math.max(3,Math.floor((innerHeight - winB - ui.dockB + pitch - ui.rowh)/ pitch));
 }
 addEventListener('resize',resize);resize();
 const parts=[];
@@ -463,7 +469,7 @@ const w=performance.now()- w0;perf.drawn++;perf.work +=w;if(w>perf.max){perf.max
 }
 requestAnimationFrame((now)=>{prev=now;frame(now);setTimeout(resume,50);});
 setInterval(save,15000);
-addEventListener('pagehide',()=>{if(!document.hidden)save();});
+addEventListener('pagehide',save);
 function resume(){
 if(job)return;
 const away=Date.now()- last;

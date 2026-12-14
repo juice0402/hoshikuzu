@@ -1,6 +1,9 @@
 import{makeRng}from '../core/rng.js';
 import{px,rectFill,mix}from './pixels.js';
 export const FRAME=4;
+export function dockPitch({space,rowh,gap,rows=5,max=44}){
+return Math.max(rowh + gap,Math.min(max,Math.floor((space - rowh)/ Math.max(1,rows - 1))));
+}
 export function roomLayout({cssW,cssH,dpr,safeTop=0,safeBottom=0}){
 const cvW=Math.round(cssW*dpr),cvH=Math.round(cssH*dpr);
 let scale=Math.max(1,Math.floor(cvW / 180));

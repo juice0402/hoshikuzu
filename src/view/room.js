@@ -11,6 +11,11 @@ import { px, rectFill, mix } from './pixels.js';
 export const FRAME = 4; // 窓わくの太さ（ゲームの1ピクセル）
 
 // ---- 割りつけ ----
+// 12/14（Codex の報告 art-irai#843 の 3）：ボタンの行の間（下のはしから次の行の下のはしまで CSS px）。押せる高さもこれ（.pb の上に すき間ぶん足す・
+// 見える線と文字は rowh のまま）。行が rows こ窓の下におさまる中で 44px まで広げる。せまい画面でも rowh＋gap より小さくしない（となりと重ならない）
+export function dockPitch({ space, rowh, gap, rows = 5, max = 44 }) {
+  return Math.max(rowh + gap, Math.min(max, Math.floor((space - rowh) / Math.max(1, rows - 1))));
+}
 // css：画面の大きさ（CSS px）・dpr・safe（上と下の安全な余白 CSS px）・ui（ボタンの行の高さ・すき間 CSS px）
 export function roomLayout({ cssW, cssH, dpr, safeTop = 0, safeBottom = 0 }) {
   const cvW = Math.round(cssW * dpr), cvH = Math.round(cssH * dpr);
