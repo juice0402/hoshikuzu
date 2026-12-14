@@ -2,9 +2,10 @@ import{makeRng,clamp}from '../core/rng.js';
 import{ROLE,makePalette,hsl as hsl0}from './palette.js';
 import{SIZE,GROUND,VISIBLE,PLANS as PLANS1,grid,put,line,ellipse,poly,finish,spread,rim}from './creature-plans.js';
 import{PLANS2,frogOf,butterflyOf}from './creature-plans2.js';
+import{PLANS3}from './creature-plans3.js';
 import{plateX,lampX,headsX}from './creature-parts2.js';
 import{PART20_KEYS,look20Of,DRAW20,oneEye,pattern20,palette20,LOOK20}from './creature-parts3.js';
-const PLANS={...PLANS1,...PLANS2};
+const PLANS={...PLANS1,...PLANS2,...PLANS3};
 export{frogOf,butterflyOf};
 export{SIZE,GROUND,VISIBLE};
 export const LEAF_MIN=0.35,MEMBRANE_MIN=0.6,WARN_MIN=0.35;
@@ -12,23 +13,30 @@ export const C_ROLE={LEAF:8,LEAF_L:9,SHELL:10,ACC_D:11};
 export const BODY_PLANS=['biped','quad','blob','floater','plantoid','crystal'];
 export const NEW_PLANS=['serpent','avian','fish','insect','theropod','hopper','digger','bat','fluff'];
 export const ALL_PLANS=[...BODY_PLANS,...NEW_PLANS];
+export const FORM_BASE={jelly:['floater'],snail:['blob'],myriapod:['serpent','insect','quad'],starfish:['blob'],octopus:['blob'],turtle:['quad','fish'],hermit:['blob','insect']};
+export const FORMS=Object.keys(FORM_BASE);
+export const formOf=(dna)=>(dna&&FORM_BASE[dna.form21]?.includes(dna.bodyPlan)?dna.form21:null);
+const OWN_SHELL=['snail','turtle','hermit','starfish'];
 export const PATTERNS=['none','spots','stripe'];
 export const HEAD_SHAPES=['round','long','flat','crest'];
 const ORGANS=['armDev','legDev','eyeDev','wingDev','tailDev','tentacleDev','finDev','hornDev'];
 const LEGLESS=['blob','floater','plantoid','crystal','serpent','fish'];
 const NEW_KEYS={finDev:0,hornDev:0,headShape:'round',armCount:2};
 export const FRAMES=4;
-export const MOTIONS=['walk','crawl','float','sway','pulse','swim','slither','flap','hop'];
+export const MOTIONS=['walk','crawl','float','sway','pulse','swim','slither','flap','hop','hide'];
 const MOTION_OF={biped:'walk',quad:'walk',blob:'crawl',floater:'float',plantoid:'sway',crystal:'pulse',serpent:'slither',avian:'walk',fish:'swim',
-insect:'walk',theropod:'walk',hopper:'hop',digger:'walk',bat:'walk',fluff:'crawl'};
-const planOf=(dna)=>(PLANS[dna?.bodyPlan]?dna.bodyPlan:'floater');
+insect:'walk',theropod:'walk',hopper:'hop',digger:'walk',bat:'walk',fluff:'crawl',
+jelly:'float',snail:'crawl',myriapod:'walk',starfish:'crawl',octopus:'crawl',turtle:'walk',hermit:'walk'};
+const baseOf=(dna)=>(PLANS[dna?.bodyPlan]&&!FORM_BASE[dna.bodyPlan]?dna.bodyPlan:'floater');
+const planOf=(dna)=>formOf(dna)||baseOf(dna);
 export function motionOf(dna){return MOTION_OF[planOf(dna)];}
-export function isGrounded(dna){return planOf(dna)!=='floater';}
+export function isGrounded(dna){return baseOf(dna)!=='floater';}
 function poseOf(motion,f){
 const w=[0,1,0,-1][f];
 if(motion==='swim')return{bob:0,step:w,squash:0,sway:w,flap:w,lean:0,glow:1,swim:w,ph:f};
 if(motion==='slither')return{bob:0,step:0,squash:0,sway:w,flap:0,lean:0,glow:1,ph:f};
 if(motion==='flap')return{bob:0,step:0,squash:0,sway:w,flap:w,lean:0,glow:1,air:1,ph:f};
+if(motion==='hide')return{bob:0,step:0,squash:0,sway:0,flap:0,lean:0,glow:1,hide:1,ph:f};
 if(motion==='hop')return{bob:0,step:0,squash:0,sway:0,flap:0,lean:0,glow:1,hop:f,ph:f};
 return{
 ph:f,
@@ -82,7 +90,7 @@ else if(c.bodyPlan!==parent.bodyPlan&&c.legDev<VISIBLE)c.legDev=0.3;
 return c;
 }
 export const SHAPE_KEYS=['legK','neckK','bodyK','limbW','taper','poise'];
-const LOOK_KEYS=[...SHAPE_KEYS,...PART20_KEYS];
+const LOOK_KEYS=[...SHAPE_KEYS,...PART20_KEYS,'form21'];
 export const plainDna=(dna)=>{if(!dna||!LOOK_KEYS.some((k)=>k in dna))return dna;const o={...dna};for(const k of LOOK_KEYS)delete o[k];return o;};
 function shapeOf(dna){
 const k=(key)=>(typeof dna[key]==='number'?clamp(dna[key],0,1):0.5),lw=k('limbW'),t=k('taper')- 0.5;
@@ -407,7 +415,7 @@ const[hx,hy,hrx,hry]=a.head,len=(1.5 + q.s*3.5)*SC[k];
 if(a.side){const x0=Math.round(hx + hrx)- 1,y0=Math.round(hy);poly(ly.front,[[x0,y0 - 1],[x0,y0 + 1],[x0 + len,y0 +(q.s>0.6?1:0)]],AC);}
 else{const y0=Math.round(hy + hry*0.35);poly(ly.front,[[hx - 1.5,y0],[hx + 1.5,y0],[hx,y0 + len]],AC);}
 }
-const H2={rowPts,surf,SC,EYE_AT:null,NECKY:['quad','biped','avian','serpent','theropod']};
+const H2={rowPts,surf,SC,EYE_AT:null,NECKY:['quad','biped','avian','serpent','theropod','turtle','myriapod']};
 const PART_DRAW=[['tentacle',tentX],['antenna',antX],['horn',hornX],['spike',spikeX],['leg',legX],['tail',tailX],['wing',wingX],['frill',frillX],['beak',beakX],
 ['plate',(ly,c)=>plateX(ly,c,H2)],['neck',(ly,c)=>headsX(ly,c,H2)],['lamp',(ly,c)=>lampX(ly,c,H2)],
 ...DRAW20.map(([t,fn])=>[t,(ly,c)=>fn(ly,c,H2)])];
@@ -491,7 +499,7 @@ pal[C_ROLE.SHELL]=mix(pal[ROLE.MAIN],pal[ROLE.SHADOW],0.5);
 pal[C_ROLE.ACC_D]=mix(pal[ROLE.ACCENT],pal[ROLE.OUTLINE],0.35);
 }
 function drawPlan(dna,plan,d,f,motion=null){
-const g=grid(plan==='floater'?SIZE - 1:GROUND),p=poseOf(motion||MOTION_OF[plan],f);
+const g=grid(plan==='floater'||plan==='jelly'?SIZE - 1:GROUND),p=poseOf(motion||MOTION_OF[plan],f);
 return{g,p,...PLANS[plan]({g,dna,d,p})};
 }
 export function drawCreature(dna,frame=0,motion=null,opt=null){
@@ -501,6 +509,7 @@ if(opt?.look)d.look=true;
 const soft=opt?.look&&plan==='avian';
 if(P?.tentacle)d.tentN=Math.min(6,P.tentacle.k);
 if(P?.leg)d.legN=Math.min(8,P.leg.k);
+if(P?.shell&&OWN_SHELL.includes(plan))d.shellS=P.shell.s;
 const L20=look20Of(dna,plan,P),PP=L20?.parts?{...(P||{}),...L20.parts}:P;
 if(PP?.ant20?.replace)delete PP.antenna;
 const shots=PP&&Array.from({length:FRAMES},(_,i)=>drawPlan(dna,plan,d,i,motion));
@@ -508,7 +517,7 @@ const{g,eye,area,sprout,an}=shots?shots[f]:drawPlan(dna,plan,d,f,motion);
 const box=area.map((v)=>Math.round(v)),wk=(warn - WARN_MIN)/(1 - WARN_MIN);
 if(PP)addParts(g,PP,shots,f,plan);
 if(leaf>=LEAF_MIN)leaves(g,lk?lk.sprout(an):sprout,leafLens(dna,plan,d,leaf,lk));
-if(P?.shell)shellOn(g,P.shell,an,eye,plan,dna);
+if(P?.shell&&!OWN_SHELL.includes(plan))shellOn(g,P.shell,an,eye,plan,dna);
 if(warn>=WARN_MIN)warnPattern(g,dna,box,wk);
 else if(!(L20?.pat&&pattern20(g,L20.pat,an,dna)))pattern(g,dna,makeRng('creature-draw',dna.seed),box,soft?C_ROLE.ACC_D:ROLE.ACCENT);
 if(leaf>=MEMBRANE_MIN)membrane(g,dna,box,f,leaf);
@@ -518,7 +527,7 @@ if(L20?.eye==='many'&&(dna.eyeDev??0)>=VISIBLE)moreEyes(g,{list:[{at:'head',n:3 
 const palette=makePalette(dna);
 if(warn>=WARN_MIN)warnPalette(palette,dna,wk);
 if(leaf>=LEAF_MIN)leafPalette(palette,dna);
-if(P||PLANS2[plan]||soft||L20)partsPalette(palette);
+if(P||PLANS2[plan]||PLANS3[plan]||soft||L20)partsPalette(palette);
 if(L20)palette20(palette);
 return{pixels:finish(g),palette};
 }

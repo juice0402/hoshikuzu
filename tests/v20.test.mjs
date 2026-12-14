@@ -10,7 +10,7 @@ import { randomDNA, drawCreature, inspect, plainDna, ALL_PLANS, FRAMES, GROUND, 
 import { PART20_KEYS, LOOK20 } from '../src/art/creature-parts3.js';
 import { makeRng } from '../src/core/rng.js';
 
-test('ルール版は20', () => assert.equal(RULE_VERSION, 20));
+test('ルール版は20 から（③ は v21.test.mjs）', () => assert.ok(RULE_VERSION >= 20));
 
 const dnas = ALL_PLANS.flatMap((p) => [0, 1].map((k) => withParts({ ...randomDNA(`v20-${p}-${k}`), bodyPlan: p })));
 const pix = (d, f = 0, m = null, o = null) => JSON.stringify(drawCreature(d, f, m, o).pixels);

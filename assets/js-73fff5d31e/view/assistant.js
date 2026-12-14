@@ -2,6 +2,7 @@ import{eventIcon}from './ui.js';
 import{causeOf,eraOf,nocturnal}from './land/life.js';
 import{ACT_COL}from './land/touch.js';
 import{INFO_KANJI}from './creature-info.js';
+import{formOf}from '../art/creature.js';
 import{WELCOME,CONNECT,ERA,LAND_SAY,TAME_SAY,NORA_SAY,CRISIS_SAY,CRISIS_PEAK,CRISIS_AVERT,CRISIS_LEAVE,RETURN_VAULT,RETURN_WILD,RETURN_STOCK,SEEDS_SAY,REDISCOVER,DUST_SAY,WISE_SAY,
 ADAPT_SAY,BEHAVE_SAY,PLANT_SAY,RESTYLE_SAY,TOWN_SAY,ARRIVE_SAY,INHERIT_SAY,PLAN_LIKE,NEWBODY_SAY,MURMUR}from './talk-lines.js';
 export{CRISIS_SAY,DUST_SAY,WISE_SAY,ADAPT_SAY,BEHAVE_SAY,PLANT_SAY,RESTYLE_SAY,TOWN_SAY,MURMUR};
@@ -79,7 +80,9 @@ default:return null;
 }
 }
 export const PLAN_TL={serpent:'ヘビのような 命が わかれた',avian:'とりのような 命が わかれた',fish:'さかなのような 命が わかれた',
-insect:'むしのような 命が わかれた',theropod:'きょうりゅうのような 命が わかれた',hopper:'ぴょんと はねる 命が わかれた',digger:'つちに もぐる 命が わかれた',bat:'こうもりのような 命が わかれた',fluff:'けだまのような 命が わかれた'};
+insect:'むしのような 命が わかれた',theropod:'きょうりゅうのような 命が わかれた',hopper:'ぴょんと はねる 命が わかれた',digger:'つちに もぐる 命が わかれた',bat:'こうもりのような 命が わかれた',fluff:'けだまのような 命が わかれた',
+jelly:'クラゲのような 命が わかれた',snail:'カタツムリのような 命が わかれた',myriapod:'あしの たくさんある 命が わかれた',starfish:'ヒトデのような 命が わかれた',octopus:'タコのような 命が わかれた',turtle:'カメのような 命が わかれた',hermit:'ヤドカリのような 命が わかれた'};
+const planKey=(dna)=>formOf(dna)||dna?.bodyPlan;
 export const NEW_PLANS=new Set(Object.keys(PLAN_TL));
 export function changeLine(ev,v,pick=first){
 const g=ev.tags||{},nm=(v?.lineages||[]).find((l)=>l.id===(ev.type==='inherit'?g.to:ev.target))?.name;
@@ -100,9 +103,9 @@ default:return null;
 }
 }
 export function newBodyLine(l,pick=first){
-const plan=l?.dna?.bodyPlan,nm=l?.name;
+const plan=planKey(l?.dna),nm=l?.name;
 if(!nm||!NEW_PLANS.has(plan))return null;
-if(plan==='hopper'||plan==='digger')return fill(pick(NEWBODY_SAY[plan]),{nm});
+if(NEWBODY_SAY[plan])return fill(pick(NEWBODY_SAY[plan]),{nm});
 return fill(pick(NEWBODY_SAY.like),{nm,like:PLAN_LIKE[plan]});
 }
 export function eraLine(prev,next,pick=first){
@@ -162,7 +165,7 @@ return out;
 }
 const TL={
 planet:()=>'星が うまれた',life:(g)=>(g.deep?'深い海の そこで はじめての 命':'海で はじめての 命'),revival:()=>'ふたたび 命が うまれた',
-speciation:(g)=>PLAN_TL[g?.plan]||'あたらしい 命が わかれた',
+speciation:(g)=>PLAN_TL[g?.form]||PLAN_TL[g?.plan]||'あたらしい 命が わかれた',
 extinct:()=>'いなくなった 命が いた',climate:(g)=>(g.dir>0?'星が あたたかく なった':'星が ひえて いった'),
 civ:()=>'町が できた',tech:()=>'町が あたらしい ものを 作った',float:()=>'町が 空に うかんだ',ruin:()=>'町が 遺跡に なった',
 oxygen:()=>'空気に 酸素が ふえた',comet:()=>'彗星の 水が ふりそそいだ',impact:(g)=>(g.natural?'星の かけらが ぶつかった':'大きな 星が ぶつかり 月が うまれた'),
@@ -226,7 +229,7 @@ let toldEra=null,eraAt=-1e12,lastChange=-1e12,pendingChange=null;
 let calmFrom=-1e12,murmurWait=MURMUR_QUIET,lastBody=-1e12;
 const said=new Map(),plans=new Set(),mumbled=new Map();
 const say=(title,lines,now)=>{if(holo.busy)return false;holo.talk(title,lines,TALK_MS);lastTalk=now;return true;};
-const knowPlans=(v,cy)=>{for(const l of v.lineages||[])if(NEW_PLANS.has(l.dna?.bodyPlan))plans.add(`${cy}:${l.dna.bodyPlan}`);};
+const knowPlans=(v,cy)=>{for(const l of v.lineages||[])if(NEW_PLANS.has(planKey(l.dna)))plans.add(`${cy}:${planKey(l.dna)}`);};
 return{
 tick(v,quiet=false,inWindow=true){
 const now=clock(),e=eraOf(v),H=v.history||[],cy=v.cycle||0,wr=!!v.wreck;
@@ -251,8 +254,8 @@ for(const ev of[...freshE].reverse()){if(!ev.tags?.watch||!inWindow)continue;con
 if(look&&inWindow&&now - lastBody>BODY_CHECK){
 lastBody=now;const lk=look();
 for(const id of lk?.cast||[]){
-const l=(v.lineages||[]).find((x)=>x.id===id),k=`${cy}:${l?.dna?.bodyPlan}`;
-if(!l||!NEW_PLANS.has(l.dna?.bodyPlan)||plans.has(k))continue;
+const l=(v.lineages||[]).find((x)=>x.id===id),k=`${cy}:${planKey(l?.dna)}`;
+if(!l||!NEW_PLANS.has(planKey(l.dna))||plans.has(k))continue;
 plans.add(k);const line=newBodyLine(l,pick);if(line)pendingChange={line,at:now,cause:false,type:'body'};
 break;
 }

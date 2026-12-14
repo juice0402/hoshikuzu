@@ -5,9 +5,10 @@ import { makeRng, clamp } from '../core/rng.js';
 import { ROLE, makePalette, hsl as hsl0 } from './palette.js';
 import { SIZE, GROUND, VISIBLE, PLANS as PLANS1, grid, put, line, ellipse, poly, finish, spread, rim } from './creature-plans.js';
 import { PLANS2, frogOf, butterflyOf } from './creature-plans2.js';
+import { PLANS3 } from './creature-plans3.js';
 import { plateX, lampX, headsX } from './creature-parts2.js';
 import { PART20_KEYS, look20Of, DRAW20, oneEye, pattern20, palette20, LOOK20 } from './creature-parts3.js';
-const PLANS = { ...PLANS1, ...PLANS2 }; // ルール版14：体型 その2（creature-plans2.js）
+const PLANS = { ...PLANS1, ...PLANS2, ...PLANS3 }; // ルール版14：体型 その2（creature-plans2.js）・ルール版21：その3（creature-plans3.js）
 export { frogOf, butterflyOf };
 
 export { SIZE, GROUND, VISIBLE };
@@ -18,6 +19,11 @@ export const C_ROLE = { LEAF: 8, LEAF_L: 9, SHELL: 10, ACC_D: 11 };
 export const BODY_PLANS = ['biped', 'quad', 'blob', 'floater', 'plantoid', 'crystal']; // 1から作る時（randomDNA）の体型
 export const NEW_PLANS = ['serpent', 'avian', 'fish', 'insect', 'theropod', 'hopper', 'digger', 'bat', 'fluff']; // 進化でだけ出る体型：ルール版13 ヘビ・鳥・魚／ルール版14 虫・恐竜の二足・はねる子・もぐる子・コウモリ・けだま
 export const ALL_PLANS = [...BODY_PLANS, ...NEW_PLANS];
+// ルール版21：体型 その3（見た目だけ）。dna.form21 が もとの体型（bodyPlan）に合う時だけ その絵で描く。しくみの体は もとの体型のまま（plainDna で のぞく）
+export const FORM_BASE = { jelly: ['floater'], snail: ['blob'], myriapod: ['serpent', 'insect', 'quad'], starfish: ['blob'], octopus: ['blob'], turtle: ['quad', 'fish'], hermit: ['blob', 'insect'] };
+export const FORMS = Object.keys(FORM_BASE);
+export const formOf = (dna) => (dna && FORM_BASE[dna.form21]?.includes(dna.bodyPlan) ? dna.form21 : null);
+const OWN_SHELL = ['snail', 'turtle', 'hermit', 'starfish']; // 殻を体型が描く（部位の殻は大きさ d.shellS で）
 export const PATTERNS = ['none', 'spots', 'stripe'];
 export const HEAD_SHAPES = ['round', 'long', 'flat', 'crest'];
 const ORGANS = ['armDev', 'legDev', 'eyeDev', 'wingDev', 'tailDev', 'tentacleDev', 'finDev', 'hornDev'];
@@ -27,12 +33,14 @@ const NEW_KEYS = { finDev: 0, hornDev: 0, headShape: 'round', armCount: 2 };
 
 // ---- 動き（体型ごとに共通のモーション。同じ DNA・同じこまなら同じ絵） ----
 export const FRAMES = 4;
-export const MOTIONS = ['walk', 'crawl', 'float', 'sway', 'pulse', 'swim', 'slither', 'flap', 'hop']; // hop：ルール版14 はねる子
+export const MOTIONS = ['walk', 'crawl', 'float', 'sway', 'pulse', 'swim', 'slither', 'flap', 'hop', 'hide']; // hop：ルール版14 はねる子・hide：ルール版21 殻に かくれる（窓の得意技）
 const MOTION_OF = { biped: 'walk', quad: 'walk', blob: 'crawl', floater: 'float', plantoid: 'sway', crystal: 'pulse', serpent: 'slither', avian: 'walk', fish: 'swim',
-  insect: 'walk', theropod: 'walk', hopper: 'hop', digger: 'walk', bat: 'walk', fluff: 'crawl' };
-const planOf = (dna) => (PLANS[dna?.bodyPlan] ? dna.bodyPlan : 'floater');
+  insect: 'walk', theropod: 'walk', hopper: 'hop', digger: 'walk', bat: 'walk', fluff: 'crawl',
+  jelly: 'float', snail: 'crawl', myriapod: 'walk', starfish: 'crawl', octopus: 'crawl', turtle: 'walk', hermit: 'walk' }; // ルール版21
+const baseOf = (dna) => (PLANS[dna?.bodyPlan] && !FORM_BASE[dna.bodyPlan] ? dna.bodyPlan : 'floater');
+const planOf = (dna) => formOf(dna) || baseOf(dna);
 export function motionOf(dna) { return MOTION_OF[planOf(dna)]; }
-export function isGrounded(dna) { return planOf(dna) !== 'floater'; }
+export function isGrounded(dna) { return baseOf(dna) !== 'floater'; } // ルール版21：クラゲは 浮く体（もとの体型）のまま
 
 // こま（0〜3）→ 動きの量。こま 0 は止まった姿
 function poseOf(motion, f) {
@@ -42,6 +50,7 @@ function poseOf(motion, f) {
   // ルール版13：くねる（ヘビ・波がうしろへ流れる）・はばたく（鳥が空を飛ぶ時：脚をたたむ）
   if (motion === 'slither') return { bob: 0, step: 0, squash: 0, sway: w, flap: 0, lean: 0, glow: 1, ph: f };
   if (motion === 'flap') return { bob: 0, step: 0, squash: 0, sway: w, flap: w, lean: 0, glow: 1, air: 1, ph: f };
+  if (motion === 'hide') return { bob: 0, step: 0, squash: 0, sway: 0, flap: 0, lean: 0, glow: 1, hide: 1, ph: f }; // ルール版21：殻に かくれる・まるくなる（カタツムリ・カメ・ヤドカリ・多足。ほかの体型は ふだんの絵）
   if (motion === 'hop') return { bob: 0, step: 0, squash: 0, sway: 0, flap: 0, lean: 0, glow: 1, hop: f, ph: f }; // ルール版14：0 すわる・1 かがむ・2 けりだす・3 着地（とぶ高さは窓）
   return {
     ph: f,
@@ -102,7 +111,7 @@ export function mutate(parent, childKey, rate = 1) {
 // ルール版19：体のつり合い（見た目だけ・しくみの働きには入れない）。どれも 0〜1・ないときは 0.5＝前と同じ絵
 //   legK 脚の長さ・neckK 首の長さ・bodyK 胴の長さ・limbW 手足の太さ（ヘビは体の太さ）・taper 胴のかたち（0 前・上が太い … 1 うしろ・下が太い）・poise 頭の高さ（0 低い … 1 高い）
 export const SHAPE_KEYS = ['legK', 'neckK', 'bodyK', 'limbW', 'taper', 'poise'];
-const LOOK_KEYS = [...SHAPE_KEYS, ...PART20_KEYS]; // ルール版20：部品（creature-parts3.js）も見た目だけ
+const LOOK_KEYS = [...SHAPE_KEYS, ...PART20_KEYS, 'form21']; // ルール版20：部品（creature-parts3.js）も見た目だけ・ルール版21：体型 その3（form21）も
 export const plainDna = (dna) => { if (!dna || !LOOK_KEYS.some((k) => k in dna)) return dna; const o = { ...dna }; for (const k of LOOK_KEYS) delete o[k]; return o; }; // つり合いと部品をのぞいた DNA（しくみが絵をくらべる時）
 function shapeOf(dna) {
   const k = (key) => (typeof dna[key] === 'number' ? clamp(dna[key], 0, 1) : 0.5), lw = k('limbW'), t = k('taper') - 0.5;
@@ -482,7 +491,7 @@ function beakX(ly, { a, k, q, plan }) {
   if (a.side) { const x0 = Math.round(hx + hrx) - 1, y0 = Math.round(hy); poly(ly.front, [[x0, y0 - 1], [x0, y0 + 1], [x0 + len, y0 + (q.s > 0.6 ? 1 : 0)]], AC); }
   else { const y0 = Math.round(hy + hry * 0.35); poly(ly.front, [[hx - 1.5, y0], [hx + 1.5, y0], [hx, y0 + len]], AC); }
 }
-const H2 = { rowPts, surf, SC, EYE_AT: null, NECKY: ['quad', 'biped', 'avian', 'serpent', 'theropod'] }; // creature-parts2.js へわたす道具（EYE_AT は下で）
+const H2 = { rowPts, surf, SC, EYE_AT: null, NECKY: ['quad', 'biped', 'avian', 'serpent', 'theropod', 'turtle', 'myriapod'] }; // creature-parts2.js へわたす道具（EYE_AT は下で）
 const PART_DRAW = [['tentacle', tentX], ['antenna', antX], ['horn', hornX], ['spike', spikeX], ['leg', legX], ['tail', tailX], ['wing', wingX], ['frill', frillX], ['beak', beakX],
   ['plate', (ly, c) => plateX(ly, c, H2)], ['neck', (ly, c) => headsX(ly, c, H2)], ['lamp', (ly, c) => lampX(ly, c, H2)], // ルール版14：背中の板・頭2つ・光る器官
   ...DRAW20.map(([t, fn]) => [t, (ly, c) => fn(ly, c, H2)])]; // ルール版20：耳・触角・しっぽの先・口・毛（遺伝子がなければ P に出ない）
@@ -575,7 +584,7 @@ function partsPalette(pal) {
 }
 
 function drawPlan(dna, plan, d, f, motion = null) {
-  const g = grid(plan === 'floater' ? SIZE - 1 : GROUND), p = poseOf(motion || MOTION_OF[plan], f);
+  const g = grid(plan === 'floater' || plan === 'jelly' ? SIZE - 1 : GROUND), p = poseOf(motion || MOTION_OF[plan], f);
   return { g, p, ...PLANS[plan]({ g, dna, d, p }) };
 }
 
@@ -590,6 +599,7 @@ export function drawCreature(dna, frame = 0, motion = null, opt = null) {
   const soft = opt?.look && plan === 'avian'; // 12/12 窓の鳥：体のもようは こい差し色（差し色が緑の星で、しまもようと翼で 葉っぱの塊に見えた）
   if (P?.tentacle) d.tentN = Math.min(6, P.tentacle.k);
   if (P?.leg) d.legN = Math.min(8, P.leg.k); // ルール版13：脚のある ヘビ・魚は体を少し上げる（脚が見える）
+  if (P?.shell && OWN_SHELL.includes(plan)) d.shellS = P.shell.s; // ルール版21：殻を描く体型は 殻の大きさで
   const L20 = look20Of(dna, plan, P), PP = L20?.parts ? { ...(P || {}), ...L20.parts } : P; // ルール版20：部品 その3（なければ前と同じ）
   if (PP?.ant20?.replace) delete PP.antenna; // 部位の触角を 部品の形で描きなおす
   const shots = PP && Array.from({ length: FRAMES }, (_, i) => drawPlan(dna, plan, d, i, motion));
@@ -597,7 +607,7 @@ export function drawCreature(dna, frame = 0, motion = null, opt = null) {
   const box = area.map((v) => Math.round(v)), wk = (warn - WARN_MIN) / (1 - WARN_MIN);
   if (PP) addParts(g, PP, shots, f, plan);
   if (leaf >= LEAF_MIN) leaves(g, lk ? lk.sprout(an) : sprout, leafLens(dna, plan, d, leaf, lk));
-  if (P?.shell) shellOn(g, P.shell, an, eye, plan, dna);
+  if (P?.shell && !OWN_SHELL.includes(plan)) shellOn(g, P.shell, an, eye, plan, dna);
   if (warn >= WARN_MIN) warnPattern(g, dna, box, wk);
   else if (!(L20?.pat && pattern20(g, L20.pat, an, dna))) pattern(g, dna, makeRng('creature-draw', dna.seed), box, soft ? C_ROLE.ACC_D : ROLE.ACCENT);
   if (leaf >= MEMBRANE_MIN) membrane(g, dna, box, f, leaf);
@@ -607,7 +617,7 @@ export function drawCreature(dna, frame = 0, motion = null, opt = null) {
   const palette = makePalette(dna);
   if (warn >= WARN_MIN) warnPalette(palette, dna, wk);
   if (leaf >= LEAF_MIN) leafPalette(palette, dna);
-  if (P || PLANS2[plan] || soft || L20) partsPalette(palette);
+  if (P || PLANS2[plan] || PLANS3[plan] || soft || L20) partsPalette(palette);
   if (L20) palette20(palette); // ルール版20：おなかの色 // ルール版14：体型 その2 も奥の差し色を使う（部位のない前の絵の色の表は前と同じ）
   return { pixels: finish(g), palette };
 }

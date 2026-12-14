@@ -5,7 +5,7 @@
 // 名前はしくみに使わない（見た目だけ）。乱数は使わず seed のハッシュだけ（ほかの乱数の並びを変えない）
 import { hashString } from '../core/rng.js';
 import { traits } from './genome.js';
-import { frogOf, butterflyOf } from '../art/creature.js';
+import { frogOf, butterflyOf, formOf } from '../art/creature.js';
 const NECKY = ['quad', 'biped', 'avian', 'serpent', 'theropod'];
 const syncDevsLite = (d) => ({ wing: (d.wingDev ?? 0) >= 0.15 ? Math.round(3 + d.wingDev * 6) : 0 }); // 絵の dims の翼の大きさ（creature.js と同じ式）
 
@@ -36,7 +36,11 @@ function whereOf(pops, rare) {
   return best === 'r8' ? RARE_W[rare] || '' : WHERE[best] || '';
 }
 // 体のつくり（名前のおしまい）：草・石・クラゲ・鳥・魚・貝・虫・歩く物・けもの
+// ルール版21：新しい体型（見た目だけ）は その体型の名前
+const FORM_STEM = { jelly: 'クラゲ', snail: 'マイマイ', myriapod: 'ヤスデ', starfish: 'ヒトデ', octopus: 'ダコ', turtle: 'ガメ', hermit: 'ヤドカリ' };
 function stemOf(d, t) {
+  const fm = formOf(d);
+  if (fm) return fm === 'myriapod' && (d.bodyW ?? 0.5) >= 0.55 ? 'ダンゴ' : FORM_STEM[fm];
   const shell = (d.parts || []).filter((x) => x.t === 'shell').reduce((a, x) => a + x.s * x.n, 0);
   if (d.bodyPlan === 'plantoid') return 'グサ';
   if (d.bodyPlan === 'crystal') return 'イシ';
@@ -65,12 +69,12 @@ function featOf(d, stem) {
   const all = (k) => P.filter((x) => x.t === k).reduce((a, x) => a + x.n * (x.sym ? 2 : 1), 0);
   let best = '', v = 0.25;
   for (const [k, w] of Object.entries(FEAT_W)) {
-    if ((k === 'fin' && stem === 'ウオ') || (k === 'wing' && (stem === 'ドリ' || stem === 'チョウ' || stem === 'コウモリ')) || (k === 'shell' && stem === 'ガイ') || (k === 'plate' && stem === 'ケンリュウ') || (k === 'lamp' && stem === 'ホタル')) continue;
+    if ((k === 'fin' && stem === 'ウオ') || (k === 'wing' && (stem === 'ドリ' || stem === 'チョウ' || stem === 'コウモリ')) || (k === 'shell' && stem === 'ガイ') || (k === 'plate' && stem === 'ケンリュウ') || (k === 'lamp' && stem === 'ホタル') || (k === 'shell' && ['マイマイ', 'ガメ', 'ヤドカリ'].includes(stem)) || (k === 'tentacle' && ['クラゲ', 'ダコ'].includes(stem))) continue;
     if ((sc[k] || 0) * w > v) { v = (sc[k] || 0) * w; best = FEAT[k]; }
   }
   const eyes = all('eye');
   if (eyes >= 3 && v < 0.9) best = eyes >= 4 ? 'ヨツメ' : 'ミツメ';
-  if (all('leg') >= 6 && v < 0.6 && stem !== 'コガネ' && stem !== 'ホタル') best = 'タアシ';
+  if (all('leg') >= 6 && v < 0.6 && stem !== 'コガネ' && stem !== 'ホタル' && stem !== 'ヤスデ' && stem !== 'ダンゴ') best = 'タアシ';
   if (best === 'ホタル' && P.some((x) => x.t === 'lamp' && x.at === 'head' && x.s >= sc.lamp / 2)) best = 'チョウチン'; // 頭の光は ちょうちん
   if (P.filter((x) => x.t === 'neck').reduce((a, x) => a + x.n, 0) >= 2 && NECKY.includes(d.bodyPlan)) best = 'フタクビ'; // 頭が2つ（ルール版14）
   return best;

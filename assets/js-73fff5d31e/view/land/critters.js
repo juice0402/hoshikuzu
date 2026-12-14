@@ -1,4 +1,4 @@
-import{drawCreature,FRAMES,isGrounded}from '../../art/creature.js';
+import{drawCreature,FRAMES,isGrounded,formOf}from '../../art/creature.js';
 const LOOK={look:true};
 import{frogOf,butterflyOf}from '../../art/creature-plans2.js';
 import{ROLE}from '../../art/palette.js';
@@ -6,11 +6,13 @@ import{hashString}from '../../core/rng.js';
 import{K}from './terrain.js';
 import{lifeOf,nocturnal,movesDebug,onlyDebug}from './life.js';
 import{poseImg,grassAt,dustAt,sparkleAt,holeAt,printsAt,wakeAt,ringAt,splashAt,bubblesAt,bowImg,squashImg}from './acts.js';
-import{inkCols,kickAt,liftImg,bowBackImg,mouthImg,wagImg,rollImg,flipVImg,coilImg,tongueAt,bugAt,roarAt,puffAt,toolAt,moundAt,petalAt,splashRingAt,dripAt,movesOf,MOVE_SEC,MOVE_WALK}from './moves.js';
+import{inkCols,kickAt,inkAt,glowAt,liftImg,bowBackImg,mouthImg,wagImg,rollImg,flipVImg,coilImg,tongueAt,bugAt,roarAt,puffAt,toolAt,moundAt,petalAt,splashRingAt,dripAt,movesOf,MOVE_SEC,MOVE_WALK}from './moves.js';
 import{causeColor}from './touch.js';
 import{drawCrossings}from './crossing.js';
 const cl=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 const FLAPPERS=['avian','bat','insect'],SIDE_BOW=['quad','theropod','hopper','digger','insect'];
+const SIDE_FORMS=['snail','myriapod','turtle','hermit'];
+const sideOf=(dna)=>{const f=formOf(dna);return f?SIDE_FORMS.includes(f):SIDE_BOW.includes(dna.bodyPlan);};
 const MOLE_D=0.9,MOLE_H=2.6,MOLE_U=0.7;
 const LEAD_SLEEP=0.07,LEAD_MIG=0.1,WAKE_Y=0.03;
 export function winterPhase(life,se){
@@ -138,7 +140,7 @@ for(const l of hereAll)if(!known.has(l.id)){known.add(l.id);if(!quiet)arrivals.s
 for(const[lid,t0]of arrivals)if(t - t0>60)arrivals.delete(lid);
 const here=hereAll.filter((l)=>lifeAt(l).wp!=='gone');
 const only=onlyDebug();
-const picks=only.length?here.filter((l)=>only.includes(l.dna.bodyPlan)||only.includes(l.id)).slice(0,3):here.slice(0,2),hunter=only.length?null:here.find((l)=>l.traits.meat>0.55&&!picks.includes(l));
+const picks=only.length?here.filter((l)=>only.includes(formOf(l.dna)||l.dna.bodyPlan)||only.includes(l.id)).slice(0,3):here.slice(0,2),hunter=only.length?null:here.find((l)=>l.traits.meat>0.55&&!picks.includes(l));
 if(hunter)picks.push(hunter);
 const rest=here.filter((l)=>!picks.includes(l));
 if(rest.length&&!only.length)picks.push(rest[Math.floor(t / 40)%rest.length]);
@@ -224,14 +226,14 @@ if(chase&&!prev.chase&&want!==(l.traits.meat>0.55))prev.fleeAt=t;
 prev.chase=chase;
 }
 let act=prev&&prev.act&&t<prev.act.until&&!chase&&!ghost&&wp==='out'?prev.act:null;
-const frog=plan==='hopper'&&frogOf(l.dna),cands=ghost?[]:movesOf(l.dna,l.traits,{fly,swim,frog,butterfly:plan==='insect'&&butterflyOf(l.dna)});
+const frog=plan==='hopper'&&frogOf(l.dna),form=formOf(l.dna),cands=ghost?[]:movesOf(l.dna,l.traits,{fly,swim,frog,butterfly:plan==='insect'&&butterflyOf(l.dna),form});
 const front0=prev?Math.round(prev.x +(prev.dir?m*0.9:m*0.1)):0;
 const moleIdle=(tt)=>{const C=15,ph=(tt + rnd(id,'mo0')*C)%C;return ph<C - MOLE_D - MOLE_H - MOLE_U - 0.3;};
 const free=(x2,z2,r)=>clearAround(walkers,prev,x2,z2,r),roomy=()=>!prev||clearAround(walkers,prev,prev.x,z,m*1.4);
 const sx0=prev?cam.x(prev.x,z):0,inView=(r=0)=>!!prev&&sx0>=2 + r&&sx0 + m<=b.W - 2 - r;
 const pad=Math.round(b.W*0.1),visW=Math.min(b.W,cam.x(hi + m,z))- Math.max(0,cam.x(lo,z));
 const inner=(r=0)=>(visW<pad*2 + m + 4?inView(r):inView(Math.max(r,pad)));
-const okMove=(k)=>(fly||k==='perch'||k==='flower'||k==='hang'||inner(k==='court'?m*1.3:k==='tag'?m:0))&&(k==='mound'?moleIdle(t)&&moleIdle(t + MOVE_SEC.mound)&&roomy():k==='perch'||k==='flower'||k==='hang'?!!spotFor(k,list,front0,z,m,fly?(zz)=>Math.max(6,Math.round(32*scaleAt(zz))):null,free):['roar','tool','coil','tongue','preen','wag','stretch','flick'].includes(k)?roomy():k==='court'||k==='tag'?n>=2:true);
+const okMove=(k)=>(fly||k==='perch'||k==='flower'||k==='hang'||inner(k==='court'?m*1.3:k==='tag'?m:0))&&(k==='mound'?moleIdle(t)&&moleIdle(t + MOVE_SEC.mound)&&roomy():k==='perch'||k==='flower'||k==='hang'?!!spotFor(k,list,front0,z,m,fly?(zz)=>Math.max(6,Math.round(32*scaleAt(zz))):null,free):['roar','tool','coil','tongue','preen','wag','stretch','flick','hide','ink'].includes(k)?roomy():k==='court'||k==='tag'?n>=2:true);
 const startMove=(k,extra={})=>{const dur=MOVE_SEC[k];prev.lastMv=k;if(cands.includes(k))prev.lastSp=k;prev.mvAt=prev.mvAt||{};prev.mvAt[k]=t;return{k,t0:t,until:t + dur,mv:cands.includes(k),...extra};};
 const qNew=quakeAt>(prev?.qk??-1e9)&&t - quakeAt<2,qAgain=qk>0.25&&prev&&prev.qk!=null&&t - prev.qkT>6 + rnd(id,`qa${Math.floor(prev.qkT)}`)*3;
 if(prev&&!ghost&&wp==='out'&&!swim&&!fly&&(qNew||qAgain||(qk>0.25&&prev.qk==null&&!quiet))){prev.qk=quakeAt;prev.qkT=t;const d0=rnd(id,`qd${Math.round(t*10)}`)*0.4;act={k:'startle',t0:t + d0,until:t + d0 + MOVE_SEC.startle,run:(()=>{const nr=prev.x + m / 2>(lo0 + hi0 + m)/ 2;return(nr?edge.r:edge.l)?nr:!nr;})()};}
@@ -252,7 +254,7 @@ const wtx=waterTx();
 const hot=(wx.heat??0)>0.4||(se&&se.summer>0.55&&L.day>0.7&&(model.temp??15)>22),snowy=se&&se.snow>0.3&&snowAt(front,row),spring=se&&(se.spring>0.35||(se.kid!=null&&se.kid<0.35));
 const skyEv=info.aurora>0.25||(wx.mutate??0)>0.3||(info.crisis?.kind==='asteroid'&&L.night>0.4)?0.8:L.night>0.6&&(info.moons||[]).length?0.2:0;
 const pickSpecial=()=>{const cs=cands.filter((k)=>k!==prev.lastSp&&t -(prev.mvAt?.[k]??-1e9)>30&&okMove(k));return cs.length?cs[Math.floor(rs*7.3*cs.length)%cs.length]:null;};
-const fks=forced.filter((k)=>(cands.includes(k)||!['perch','preen','coil','flick','tongue','hang','roll','roar','flower','mound','wag','stretch','tool'].includes(k))&&okMove(k)&&(k!=='bathe'||water||wtx!=null)),fk=fks.find((k)=>k!==prev.lastMv)||fks[0];
+const fks=forced.filter((k)=>(cands.includes(k)||!['perch','preen','coil','flick','tongue','hang','roll','roar','flower','mound','wag','stretch','tool','hide','ink','glow'].includes(k))&&okMove(k)&&(k!=='bathe'||water||wtx!=null)),fk=fks.find((k)=>k!==prev.lastMv)||fks[0];
 if(fk){act=startMove(fk);prev.actNext=act.until + 0.5;}else if(forced.length)prev.actNext=t + 1;
 else if((wx.rain??0)>0.3&&rs<0.8)act=startMove('shelter');
 else if((water||wtx!=null)&&hot&&rs<0.7&&inner())act=startMove('bathe');
@@ -280,6 +282,7 @@ const pf=cands.find((c)=>c==='perch'||c==='flower'),k=fk||(dayBat&&rs<0.85?'hang
 const mAt=(zz)=>Math.max(6,Math.round(32*scaleAt(zz)));
 const free=(x2,z2,r)=>clearAround(walkers,prev,x2,z2,r),spot=k&&cands.includes(k)?spotFor(k,list,x0,z,m,mAt,free)||(k==='hang'?spotFor('perch',list,x0,z,m,mAt,free):null):null;
 if(spot){act=startMove(k,{spot});if(k==='hang'&&!fk)act.until=t +(dayBat?60 + rs*60:MOVE_SEC.hang);prev.actNext=act.until + 1;movers++;if(k!=='hang')lastSpecial=t;}
+else if(cands.includes('glow')&&(forced.includes('glow')||(movers<3&&rs<0.35 + L.night*0.3&&t - lastSpecial>=4&&t -(prev.mvAt?.glow??-1e9)>30))){act=startMove('glow');prev.actNext=act.until + 1;movers++;lastSpecial=t;}
 }
 if(act&&act.spot&&!pidSet.has(act.spot.pid)&&act.until - t>1.6)act.until=t + 1.6;
 if(act&&act.k==='hang'&&L.day<0.3&&act.until - t>1.6)act.until=t + 1.6;
@@ -432,10 +435,10 @@ const key=`cr:${l.dna.seed}:${l.dna.ad||0}:${f}${paddle?'s':flap?'f':''}`,base=m
 let pose=null;
 if(digF<1)pose='dig';
 else if(act&&still)pose=act.k==='rest'?'rest':act.k==='drink'&&(i===0||kid)?'drink':act.k==='eat'&&l.traits.meat<0.3?'eat':act.k==='build'&&i===0&&act.at?'build':act.k==='mound'&&i===0?'build':act.k==='bathe'&&(i===0||i%2)?'drink':null;
-let img=pose?poseImg(memo,key,simg,pose,t,i,SIDE_BOW.includes(plan)):simg;
+let img=pose?poseImg(memo,key,simg,pose,t,i,sideOf(l.dna)):simg;
 let perched=0,pinY=null;
 if(!pose&&act&&digF>=1&&wp==='out'&&!ghost){
-const ak=act.k,lead=i===0,side=SIDE_BOW.includes(plan),k1=mi>=18?2:1,mk=(tag,fn)=>memo(`mv:${key}:${mi}:${tag}`,fn);
+const ak=act.k,lead=i===0,side=sideOf(l.dna),k1=mi>=18?2:1,mk=(tag,fn)=>memo(`mv:${key}:${mi}:${tag}`,fn);
 if(ak==='preen'&&lead&&still){if(Math.floor(t*2.5)%2)img=mk(`pb${side?1:0}`,()=>bowImg(simg,k1,side));}
 else if(ak==='tool'&&lead){const ph=((age - 0.4)/ 1.2)%1;img=age<0.4?simg:age>4.0?(Math.floor(t*3)%2?mk(`pb${side?1:0}`,()=>bowImg(simg,k1,side)):simg):ph<0.55?mk('lift3',()=>liftImg(simg,3)):ph<0.75?mk(`pb2${side?1:0}`,()=>bowImg(simg,2,side)):simg;}
 else if(ak==='coil'&&lead)img=mk('coil',()=>coilImg(simg));
@@ -446,6 +449,8 @@ else if(ak==='gaze'&&still&&age>rnd(id,`gz${i}`)*0.8)img=mk('lift3',()=>liftImg(
 else if(ak==='wag'&&still&&(lead||i%2)){const d=Math.floor(t*5 + i)%2?1:-1;img=mk(`wag${d}`,()=>wagImg(simg,d,k1));}
 else if(ak==='stretch'&&lead&&still)img=age<1.2?mk('stf',()=>bowImg(simg,2,true)):mk('stb',()=>bowBackImg(simg,2));
 else if(ak==='shelter'&&hold&&still)img=mk('hud',()=>squashImg(simg,1));
+else if(ak==='hide'&&still&&(lead||i%2)&&age>0.25 + i*0.15&&age<MOVE_SEC.hide - 0.5){const hk=`${key}:hide`;img=sized(hk,memo(hk,()=>drawCreature(lookDna(l),0,'hide',LOOK)),mi,[ROLE.EYE,ROLE.GLOW]);}
+else if(ak==='ink'&&lead&&still&&age<0.8)img=mk('hud',()=>squashImg(simg,1));
 if(lead&&act.spot&&(ak==='perch'||ak==='flower'||ak==='hang')){
 const sp2=act.spot,R=inkCols(simg),n2=R.n,fl=!dir,cc=fl?n2 - 1 -(R.l + R.r)/ 2:(R.l + R.r)/ 2;
 const hangs=ak==='hang'&&sp2.side!==0,tx2=hangs?sp2.x -(sp2.side>0?(fl?n2 - 1 - R.r:R.l):(fl?n2 - 1 - R.l:R.r)):sp2.x - cc,ty2=hangs?sp2.y + 1 -(n2 - 1 - R.b):sp2.y - 1 - R.b;
@@ -512,6 +517,8 @@ if(age>=2.6&&!act.made){act.made=true;mounds.push({gx:x +(mx - sx),z:zi,y:ground
 }
 if(bathing&&wyB<Infinity){const wc2=[244,248,255],cx2=sx + Math.round(mi / 2);const wy2=wyB;later.push(()=>{if(age>1.5&&age<3.0)splashRingAt(b,cx2,wy2,(age - 1.5)/ 1.5,mi,L,wc2);if(age>3.2&&age<4.4)puffAt(b,cx2,wy2,((age - 3.2)%0.6)/ 0.6,mi*2.6,L,wc2,8);});}
 if(ak==='frolic'&&moving&&se&&se.snow>0.05&&Math.floor(t*4 + i)%3===0)puffAt(b,sx + mi / 2,ground,(t*2 + i*0.4)%1,mi,L,[240,244,252],3);
+if(ak==='ink'&&i===0&&age>0.6){const ix=sx + Math.round(dir?R.l - mi*0.05:n2 - 1 - R.l + mi*0.05),iy=top + Math.round((R.t + R.b)/ 2);later.push(()=>inkAt(b,ix,iy,age - 0.6,mi,L));}
+if(ak==='glow'&&i<=1){const gc=img.palette?.[ROLE.GLOW]||[200,240,255],gx=sx + Math.round(mi / 2),gy=top + Math.round(R.t +(R.b - R.t)*0.3);later.push(()=>glowAt(b,gx,gy,age + i*0.7,mi,gc));}
 if(ak==='court'&&i===0&&age>0.4)later.push(()=>petalAt(b,sx + mi / 2,top + R.t - 1,age,L,[255,196,214]));
 }
 if(w.drip?.[i]!=null&&t - w.drip[i]<1.6&&!bathing){const dx0=sx + Math.round(mi / 2),dy0=top + Math.round(mi*0.55),da=t - w.drip[i];later.push(()=>dripAt(b,dx0,dy0,ground,da,mi,L,model.water.col.map((c)=>c*0.3 + 255*0.7)));}

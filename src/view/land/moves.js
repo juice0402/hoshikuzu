@@ -193,9 +193,22 @@ export function petalAt(b, x, y, age, L, col) {
   for (let k = 0; k < 2; k++) { const ph = (age * 0.7 + k * 0.5) % 1; if (Math.sin(age * 8 + k * 3) > 0) put(b, x + (k ? 2 : -2) + Math.sin(ph * 6) , y - ph * 6, c, 0.8 * (1 - ph)); }
 }
 
+// ルール版21：タコの すみ（体のうしろに こい色の けむりが ふわっと ひろがって うすれる）
+export function inkAt(b, x, y, age, m, L, col = [30, 22, 44]) {
+  const c = litC(col, L), u = Math.min(1, age / 2.2);
+  for (let k = 0; k < 14; k++) { const a = (k / 14) * Math.PI * 2 + hash(k, 5), r = m * (0.12 + 0.32 * u) * (0.6 + 0.4 * hash(k, 7)); put(b, x + Math.cos(a) * r, y + Math.sin(a) * r * 0.6 - u * m * 0.15, c, 0.9 * (1 - u * 0.75)); put(b, x + Math.cos(a) * r * 0.6, y + Math.sin(a) * r * 0.35 - u * m * 0.1, c, 0.8 * (1 - u * 0.7)); }
+}
+// ルール版21：クラゲの光（かさの まわりに 光の粒が ふわっと ともって 上へ・夜は よく見える＝明かりに よらない光）
+export function glowAt(b, x, y, age, m, col) {
+  for (let k = 0; k < 6; k++) { const ph = (age * 0.5 + k / 6) % 1, a = (k / 6) * Math.PI * 2 + age * 0.6, r = m * (0.32 + 0.12 * Math.sin(age * 3 + k)); put(b, x + Math.cos(a) * r, y + Math.sin(a) * r * 0.7 - ph * m * 0.35, col, 0.95 * Math.sin(ph * Math.PI)); }
+}
+
 // ---- えらび方の表 ----
 // 体型ごとの得意技（いま描いている部位と体型でできる物）。sap＝かしこい命は 石を使う
+// ルール版21：新しい体型（見た目だけ）の得意技：殻に かくれる・まるくなる（hide）・ヒトデは くるっと ころがる（roll）・タコの すみ（ink）・クラゲの光（glow）・カメの ひなたぼっこ（stretch）・ヤドカリの そうじ（preen）
+const FORM_MOVES = { snail: ['hide'], turtle: ['hide', 'stretch'], hermit: ['hide', 'preen'], myriapod: ['hide'], starfish: ['roll'], octopus: ['ink'], jelly: ['glow'] };
 export function movesOf(dna, traits, opt = {}) {
+  if (opt.form && FORM_MOVES[opt.form]) return [...FORM_MOVES[opt.form], ...((traits.sapience ?? 0) >= 0.55 && !opt.fly && !opt.swim && ['octopus', 'turtle', 'hermit'].includes(opt.form) ? ['tool'] : [])];
   const p = dna.bodyPlan, out = [];
   if (p === 'avian') out.push('perch', 'preen');
   if (p === 'serpent') out.push('coil', 'flick');
@@ -210,7 +223,7 @@ export function movesOf(dna, traits, opt = {}) {
   return out;
 }
 // 動きの長さ（秒）
-export const MOVE_SEC = { perch: 11, preen: 3, coil: 8, flick: 2.6, tongue: 2.6, hang: 30, roll: 4, roar: 2.6, flower: 14, mound: 4, wag: 2.6, stretch: 2.4, tool: 5.5,
+export const MOVE_SEC = { hide: 5, ink: 3, glow: 6, perch: 11, preen: 3, coil: 8, flick: 2.6, tongue: 2.6, hang: 30, roll: 4, roar: 2.6, flower: 14, mound: 4, wag: 2.6, stretch: 2.4, tool: 5.5,
   shelter: 14, bathe: 6, frolic: 4, gaze: 6, startle: 3.6, tag: 5, court: 6.4 };
 // 歩きながらする物（ほかは止まって）
 export const MOVE_WALK = new Set(['roll', 'frolic', 'tag', 'startle', 'shelter']);

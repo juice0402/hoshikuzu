@@ -16,7 +16,7 @@ const R=Math.round;
 const OK={
 ear:new Set(['biped','quad','blob','floater','serpent','theropod','digger','fluff']),
 ant:new Set(['biped','quad','blob','floater','serpent','fish','theropod','digger','fluff']),
-mouth:new Set(['biped','quad','blob','serpent','fish','theropod','digger','hopper','fluff','bat']),
+mouth:new Set(['biped','quad','blob','serpent','fish','theropod','digger','hopper','fluff','bat','snail','starfish','octopus','turtle']),
 fur:new Set(['biped','quad','blob','floater','serpent','theropod','digger','bat']),
 };
 const amt=(v)=>(typeof v!=='number'||v<SHOW?0:0.15 +(0.85*(Math.min(1,v)- SHOW))/(1 - SHOW));

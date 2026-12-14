@@ -10,6 +10,7 @@ import{rootName,childName,lineageName,uniqueNames}from './naming.js';
 import{adaptAll,pulseStep}from './pulse.js';
 import{lifeBias,shapeChild}from './shape.js';
 import{partsBias,partsChild}from './body-parts.js';
+import{formsBias,formChild}from './forms.js';
 export{eventText};
 const r3=(v)=>Math.round(v*1000)/ 1000;
 const r6=(v)=>Math.round(v*1e6)/ 1e6;
@@ -417,7 +418,8 @@ return true;
 function newLineage(s,genome,parent,pops,mate=null,how='',boost=1){
 const id=`L${s.nextLineage++}`;
 const dna0=shapeChild(genome.dna,{root:!parent,mate:how==='fusion'&&mate?mate.genome.dna:null,bias:s.planet?.key?lifeBias(s.planet.key):null,r:makeRng('shape19',s.seed,id),boost});
-const dna=partsChild(dna0,{root:!parent,mate:how==='fusion'&&mate?mate.genome.dna:null,bias:s.planet?.key?partsBias(s.planet.key):null,r:makeRng('parts20',s.seed,id),boost,genome,t:traits(genome)});
+const dna1=partsChild(dna0,{root:!parent,mate:how==='fusion'&&mate?mate.genome.dna:null,bias:s.planet?.key?partsBias(s.planet.key):null,r:makeRng('parts20',s.seed,id),boost,genome,t:traits(genome)});
+const dna=formChild(dna1,{root:!parent,bias:s.planet?.key?formsBias(s.planet.key):null,r:makeRng('form21',s.seed,id),boost,genome,t:traits(genome)});
 genome={...genome,dna:{...dna,seed:`${s.seed}-${id}`,parentIds:parent?[parent.genome.dna.seed,...(mate?[mate.genome.dna.seed]:[])]:[]}};
 const L={id,parentId:parent?parent.id:null,gen:parent?parent.gen + 1:0,born:s.tick,extinct:null,genome,pops,low:0,peak:0,why:null};
 L.name=parent?childName(parent,genome,pops,mate,s.planet?.rare,how):rootName(genome,pops,s.planet?.rare);
@@ -716,7 +718,7 @@ else if(L.genome.parasite>=0.5&&fr.chance(COEF.takeoverChance*sym*L.genome.paras
 }
 const child=newLineage(s,genome||mutateGenome(L.genome,key,boost),L,{[where]:r3(share)},kind?H:null,kind,boost);
 if(kind){child.mix={kind,with:H.id};addEvent(s,kind,child.id,{parent:L.id,host:H.id},!s.eco.seen[kind]);s.eco.seen[kind]=s.eco.seen[kind]||s.tick;}
-else addEvent(s,'speciation',child.id,{parent:L.id,plan:child.genome.dna.bodyPlan!==L.genome.dna.bodyPlan?child.genome.dna.bodyPlan:''},false);
+else addEvent(s,'speciation',child.id,{parent:L.id,plan:child.genome.dna.bodyPlan!==L.genome.dna.bodyPlan?child.genome.dna.bodyPlan:'',...(child.genome.dna.form21&&child.genome.dna.form21!==L.genome.dna.form21?{form:child.genome.dna.form21}:{})},false);
 }
 }
 const col11=colonyOf(p,d),g11=col11&&p.regions.find((x)=>x.id===col11.region),W11=g11?{id:g11.id,kind:regionKind(g11),band:g11.band||null}:null;
