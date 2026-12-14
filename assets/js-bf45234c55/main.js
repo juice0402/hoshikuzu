@@ -15,7 +15,7 @@ import{makeHolo}from './view/holo.js';
 import{setLifeDebug,setContractDebug,eraOf,costsOf}from './view/land/life.js';
 import{makeAssistant,snapOf,histMark,freshSince,windowLook,makeBag}from './view/assistant.js';
 import{WAIT_SAY}from './view/talk-lines.js';
-import{windowButtons,makeMenu,syncMode}from './view/buttons.js';
+import{windowButtons,makeMenu,syncMode,GROUPS}from './view/buttons.js';
 import{makeSound}from './audio/sound.js';
 import{makeVolume}from './view/volume.js';
 const SAVE_KEY='hoshikuzu.v1';
@@ -98,6 +98,12 @@ if(!act(s,'pick',choice))return;
 if(!firstPick&&!s.firstPick){firstPick=choice;burst(10);}else{firstPick=null;formAt=performance.now();}
 save();
 };
+let taught=[],teach=null;
+try{taught=JSON.parse(localStorage.getItem('hoshikuzu.taught')||'[]');if(!Array.isArray(taught))taught=[];}catch{taught=[];}
+const openGroup=(g)=>{
+menu.toggle(g,performance.now());
+if(!taught.includes(g)&&menu.openNow(performance.now())===g)teach={g,from:dock.slotOf(g)};
+};
 const ACTIONS={
 gather:{label:'集める',icon:'gather',run:()=>{act(s,'gather');burst(8);}},
 gravity:{label:'引力を生む',icon:'collector',run:()=>act(s,'collector')},
@@ -109,9 +115,9 @@ mystic:{label:'ふしぎな石',icon:'mystic',kind:'gold',run:()=>pick('mystic')
 rock2:{label:'岩',icon:'rock',kind:'gold',run:()=>pick('rock')},
 ice2:{label:'氷',icon:'ice',kind:'gold',run:()=>pick('ice')},
 mystic2:{label:'ふしぎな石',icon:'mystic',kind:'gold',run:()=>pick('mystic')},
-atmos:{label:'大気',icon:'sky',run:()=>menu.toggle('atmos',performance.now())},
-life:{label:'生命',icon:'life',run:()=>menu.toggle('life',performance.now())},
-civ:{label:'文明',icon:'civ',run:()=>menu.toggle('civ',performance.now())},
+atmos:{label:'大気',icon:'sky',run:()=>openGroup('atmos')},
+life:{label:'生命',icon:'life',run:()=>openGroup('life')},
+civ:{label:'文明',icon:'civ',run:()=>openGroup('civ')},
 close:{label:'もどる',icon:'ret',run:()=>menu.set(null,performance.now())},
 warm:{label:'温める',icon:'warm',run:()=>press('warm')},
 cool:{label:'冷やす',icon:'cool',run:()=>press('cool')},
@@ -153,6 +159,11 @@ if(s.collectors>0||canAct(s,'collector'))want.push([s.collectors?'collector':'gr
 }
 if(v.planet&&v.planet.forming==null&&!v.planet.shatter&&cam.z===1&&!job&&!settleAt)want.push(['share',0,1]);
 dock.update(want);
+if(teach){
+const slots=menu.openNow(performance.now())===teach.g?want.filter(([k])=>GROUPS[teach.g].includes(k)).map(([,sl])=>sl):[];
+if(slots.length){dock.branch(teach.from,slots);taught.push(teach.g);try{localStorage.setItem('hoshikuzu.taught',JSON.stringify(taught));}catch{}}
+teach=null;
+}
 }
 const REVEAL_MS=3400;
 let revealAt=0,descendAt=0;

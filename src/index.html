@@ -107,6 +107,18 @@
   .pb.pop .rule::before { animation: flash .45s ease-out; }
   /* 12/10：手ごたえは translate（transform とは別）で。transform だと、押したボタンが抜ける時に -100vw から nudge が始まり「カクッ」ともどってから消えていた */
   @keyframes nudge { 40% { translate: -6px 0; } 100% { translate: 0 0; } }
+  /* 12/14（U1）：親のボタンを はじめて押した時だけ、光の幹が中のボタンの線へ枝分かれ（src/view/ui.js の branch） */
+  .branch { position: absolute; right: 0; top: 0; bottom: 0; width: calc(var(--dock-r) + var(--colw)); pointer-events: none; }
+  .branch .trunk { position: absolute; left: 0; width: 1px; bottom: calc(var(--dock-b) + var(--s) * var(--pitch) + var(--ip) * .5);
+    height: calc(var(--n) * var(--pitch)); background: linear-gradient(to top, var(--rule), var(--glow)); box-shadow: 0 0 6px 1px var(--glow);
+    transform-origin: bottom; animation: trunkGrow .55s cubic-bezier(.2, .8, .2, 1) 320ms both, branchFade .7s ease-in 1.6s forwards; }
+  .branch .twig { position: absolute; left: 0; right: 0; height: 1px; bottom: calc(var(--dock-b) + var(--s) * var(--pitch) + var(--ip) * .5 - .5px);
+    background: linear-gradient(to right, var(--spark), var(--glow) 40%, transparent); box-shadow: 0 0 8px 1px var(--glow);
+    transform-origin: left; animation: twigGrow .5s cubic-bezier(.2, .8, .2, 1) var(--d) both, branchFade .7s ease-in calc(var(--d) + .8s) forwards; }
+  .branch .twig::before { content: ''; position: absolute; left: -2px; top: -2px; width: 5px; height: 5px; border-radius: 50%; background: var(--spark); box-shadow: 0 0 6px 2px var(--glow); }
+  @keyframes trunkGrow { from { transform: scaleY(0); opacity: 0; } 20% { opacity: 1; } to { transform: scaleY(1); opacity: 1; } }
+  @keyframes twigGrow { from { transform: scaleX(0); opacity: 0; } 15% { opacity: 1; } to { transform: scaleX(1); opacity: 1; } }
+  @keyframes branchFade { to { opacity: 0; } }
   @keyframes flash { 0% { opacity: 1; box-shadow: 0 0 14px #fff; } }
 
   /* できごとの知らせ：絵だけ。右から流れてきて、光の線といっしょに左へ抜ける */
@@ -203,6 +215,7 @@
   @media (prefers-reduced-motion: reduce) {
     .txt, .rule { transition-duration: .01s !important; }
     .pb.sweep::after, .rule::after, .spark, #turn canvas { animation: none; }
+    .branch { display: none; }
     #toast.go { animation-duration: 2s; }
     #holo.on, #holo .screen::after, #holo .beam { animation: none; }
   }
