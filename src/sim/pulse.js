@@ -49,11 +49,13 @@ export function envOf(L, g, ctx) {
     T, cold: clamp((tc - T) / 14 + W * 0.6, 0, 1.5), hot: clamp((T - tc) / 14, 0, 1.5), dry: g.ocean ? 0 : clamp(1 - wet, 0, 1),
     dark: clamp(1 - light, 0, 1), prey: clamp(((ctx.hunted?.get(L.id) || 0) / pop) * 25, 0, 1), hunter: t.meat > 0.55 ? 1 : 0,
     water: g.ocean ? 1 : 0, land: g.ocean ? 0 : 1, snow: T < -3 ? 1 : 0,
+    // ルール版18：すすの土地（暗い子がまぎれる）・すすが流れたあと（すすで暗くなった子が明るくもどる）
+    soot: g.ocean ? 0 : clamp(((g.soot || 0) - 0.1) / 0.4, 0, 1), clear: !g.ocean && (g.soot || 0) < 0.06 && (L.genome.dna.sootN || 0) > 0 ? 1 : 0,
     // ルール版13：草を食べる命にとって、とどかない高い木・食べにくい とげの草（首とくちばしの向きに）
     tall: !g.ocean && t.meat < 0.5 ? clamp((g.tall || 0) * (1 - reachOf(t)) * 1.6, 0, 1) : 0, thorn: !g.ocean && t.meat < 0.5 ? clamp((g.thorn || 0) * (1 - thornOk(t)) * 1.6, 0, 1) : 0,
   };
 }
-const PRESSED = ['plates', 'lamp'];
+const PRESSED = ['plates', 'lamp', 'soot', 'fair']; // ルール版18：すすの色は すすが ある時・もどるのは 流れたあとだけ
 // どの向きに変わりやすいか（余地のない物は 0）
 export function adaptWeights(L, e) {
   const w = {
@@ -61,12 +63,13 @@ export function adaptWeights(L, e) {
     shell: e.dry * 0.5 + e.prey * 0.6, spikes: e.prey * 0.8, horns: e.prey * 0.4, camo: e.prey * 0.6, eyes: e.dark * 1.0 + e.hunter * 0.4,
     fins: e.water * 0.8, legs: e.land * (e.hunter * 0.6 + e.prey * 0.4 + 0.1), neck: e.tall * 1.2, beak: e.thorn * 0.9 + e.hunter * e.land * 0.15,
     plates: e.land * (e.hot * 0.7 + e.prey * 0.3), lamp: e.dark * (e.water ? 0.9 : 0.35), // ルール版14：暑い陸は背中の板・暗い海は光る器官
+    soot: e.soot * (0.5 + e.prey) * 2.5, fair: e.clear * (0.5 + e.prey) * 2,
   };
   for (const k of ADAPT_KINDS) w[k] = adaptRoom(L.genome, k) ? w[k] + (PRESSED.includes(k) ? 0 : 0.04) : 0; // ルール版14：板と光る器官は 暑さ・暗さが ある時だけ
   return w;
 }
 const pickW = (r, w) => { let x = r.next() * Object.values(w).reduce((a, v) => a + v, 0); for (const k of Object.keys(w)) { x -= w[k]; if (x <= 0 && w[k] > 0) return k; } return Object.keys(w).find((k) => w[k] > 0) || null; };
-const pressureOf = (e) => Math.max(e.cold, e.hot, e.dry * 0.5, e.dark, e.prey, e.water * 0.4, e.tall, e.thorn * 0.8);
+const pressureOf = (e) => Math.max(e.cold, e.hot, e.dry * 0.5, e.dark, e.prey, e.water * 0.4, e.tall, e.thorn * 0.8, e.soot, e.clear * 0.8);
 
 export function adaptLineage(s, L, g, kind, watch, why = 'law') {
   L.genome = adaptGenome(L.genome, kind, g.temperature);
@@ -81,11 +84,27 @@ export function adaptAll(s, p, alive, gens, ctx, W) {
     let home = null, hp = 0; for (const k in L.pops) if (L.pops[k] > hp) { hp = L.pops[k]; home = k; }
     if (hp < 15) continue;
     const g = p.regions.find((x) => x.id === home); if (!g) continue;
+    sootLook(s, p, L, hp, gens, ctx, W); // ルール版18
     const e = envOf(L, g, ctx), c1 = COEF.adaptChance * pressureOf(e), r = makeRng('adapt', s.seed, s.tick, L.id);
     if (!r.chance(gens === 1 ? c1 : 1 - (1 - Math.min(1, c1)) ** gens)) continue;
     const kind = pickW(r, adaptWeights(L, e));
     if (kind) adaptLineage(s, L, g, kind, W && shownLineages(s, W).includes(L));
   }
+}
+
+// ルール版18（工業暗化）：すすの土地（陸と岸・sootLand より多い）に まとまって すむ子たち（家の地域の1/5より多く・10より多い）は、
+//   世代ごとに sootAdapt×すす×(0.5＋かられる) の確率で すすの色に（明るさ −12）。すすが流れた土地（sootClear より少ない）では、すすの色だった子が もとの明るさへ もどる
+function sootLook(s, p, L, hp, gens, ctx, W) {
+  let at = null, bv = 0, clear = null;
+  for (const x of p.regions) {
+    if (x.ocean || (L.pops[x.id] || 0) < Math.max(10, hp * 0.2)) continue;
+    const v = x.soot || 0;
+    if (v > COEF.sootLand && v > bv) { at = x; bv = v; } else if (v < COEF.sootClear && !clear) clear = x;
+  }
+  const d = L.genome.dna, kind = at && adaptRoom(L.genome, 'soot') ? 'soot' : !at && clear && (d.sootN || 0) > 0 ? 'fair' : null;
+  if (!kind) return;
+  const g = at || clear, e = envOf(L, g, ctx), c1 = COEF.sootAdapt * (kind === 'soot' ? e.soot : 0.6) * (0.5 + e.prey), r = makeRng('adapt-soot', s.seed, s.tick, L.id);
+  if (r.chance(gens === 1 ? c1 : 1 - (1 - Math.min(1, c1)) ** gens)) adaptLineage(s, L, g, kind, W && shownLineages(s, W).includes(L), 'soot');
 }
 
 // 見える変化の脈：窓の景色がしずかなほど変わりやすく

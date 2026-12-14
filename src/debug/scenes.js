@@ -44,7 +44,10 @@ export function rule11Flow(s, then) {
     const lg = g.ocean ? p.regions.find((x) => x.id === 'r1') : g;
     for (const kv of arg.split(',')) {
       const [k, v] = kv.split('=');
-      if (['field', 'pond', 'road', 'cut', 'meadow'].includes(k)) lg[k] = Number(v);
+      if (['field', 'pond', 'road', 'cut', 'meadow', 'soot'].includes(k)) lg[k] = Number(v);
+      if (k === 'soot') for (const id of ['r1', 'r4', 'r5', 'r6']) { const x = p.regions.find((y) => y.id === id); if (x && x !== lg) x.soot = Number(v) * 0.6; } // ルール版18：すすは となりの陸にも
+      if (k === 'smoke') p.smoke = Number(v); // ルール版18：空にたまった けむり
+      if (k === 'darken') for (const L of shownLineages(s, W).slice(0, 2)) for (let i = 0; i < Number(v); i++) adaptLineage(s, L, lg, 'soot', true, 'scene'); // すすの色の子
       if (k === 'nociv') for (const c of s.civs) if (c.state === 'alive') { c.state = 'ruin'; c.ended = s.tick; }
       if (k === 'lamp') for (const L of s.lineages.filter((x) => !x.extinct && ((x.pops.r3 || 0) + (x.pops.r7 || 0)) > 0)) L.genome = sceneBody(L.genome, `${L.genome.dna.bodyPlan}+lamp`);
     }
@@ -165,7 +168,7 @@ export const SCENES = [
   sc('地下の町の入り口・夕方', 'window', 'v6-4', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.66 }),
   sc('深い海の町の明かり', 'window', 'v6i-6', { gather: 300, form: 'ice', ticks: 16000 }, { time: 0.74 }),
   sc('発明に合わせた建物・昼', 'window', 'v6-8', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.4 }),
-  sc('発明の町（石）・昼', 'window', 'v6-16', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.35 }),
+  sc('発明の町（石）・昼', 'window', 'v6-9', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.35 }),
   // 70〜：季節（12/9 夜：季節の形は星から＝sim/nature.js の seasonCurve）。season＝0〜3 → 1年の 0・0.25・0.5・0.75・year＝1年の中の位置 0〜1
   //   tilt・ecc・peri・lat＝星と窓の季節の形を仮に（しくみの値がまだ無い所の確かめ用・URL と同じ）・life＝生き物のくらしを仮に
   // 季節の強い窓：time は それぞれの季節の昼ごろ（冬は昼が短い）
@@ -268,4 +271,8 @@ export const SCENES = [
   sc('写す（遺跡と浮く島）', 'window', 'land-mystic-5', { gather: 300, form: 'mystic', ticks: 16000, calm: true }, { time: 0.45, tap: '写す', wait: 4500, card: true }),
   sc('写す（光る湖・夜）', 'window', 'rare-18', { gather: 300, form: 'rock', ticks: 3000 }, { time: 0.82, tap: '写す', wait: 4500, card: true }),
   sc('写す（町の多い星）', 'window', 'v6-5', { gather: 300, form: 'rock', ticks: 16000 }, { time: 0.4, tap: '写す', wait: 4500, card: true }),
+  // 166〜（12/14・ルール版18 しょーくん「1〜3をバランスよく」）：町のけむりとすす・すすの色の子・前の星の遺跡
+  sc('すすの土地（けむりの町）', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000, then: 'v11:land:soot=0.8,smoke=5' }, { time: 0.4, season: 1 }),
+  sc('すすの色の子', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000, then: 'v11:land:soot=0.8,darken=2' }, { time: 0.4, season: 1 }),
+  sc('前の星の遺跡（生まれかわった星）', 'window', 'v6-2', { gather: 300, form: 'rock', ticks: 16000, then: 'reborn' }, { time: 0.4, season: 1 }),
 ];

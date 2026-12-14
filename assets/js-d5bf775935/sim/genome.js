@@ -192,7 +192,7 @@ detect,defense,speed,colorful,camo:1 - colorful,meat:g.meat,toxin:g.toxin,photo:
 }
 export const reachOf=(t)=>clamp(t.size*1.1 + t.buoyancy*0.9 +(t.legs>0.6?0.15:0)+(t.neck||0)*0.8,0,1);
 export const thornOk=(t)=>clamp(t.defense*1.3 +(t.beak||0)*0.8,0,1);
-export const ADAPT_KINDS=['big','frill','pale','slim','bright','shell','spikes','horns','camo','eyes','fins','legs','neck','beak','plates','lamp'];
+export const ADAPT_KINDS=['big','frill','pale','slim','bright','shell','spikes','horns','camo','eyes','fins','legs','neck','beak','plates','lamp','soot','fair'];
 const ADAPT_PART={frill:'frill',shell:'shell',spikes:'spike',horns:'horn',eyes:'eye',fins:'fin',legs:'leg',neck:'neck',beak:'beak',plates:'plate',lamp:'lamp'};
 export const adaptRoom=(g,kind)=>{
 const d=g.dna;
@@ -203,6 +203,8 @@ case 'eyes':return(partSize(d.parts||[],'eye')<0.95||(d.parts||[]).filter((x)=>x
 case 'pale':return(d.light??50)<62||(d.sat??50)>25;
 case 'bright':return(d.sat??50)<80;
 case 'camo':return(d.sat??50)>25;
+case 'soot':return(d.light??50)>42;
+case 'fair':return(d.sootN||0)>0&&(d.light??50)<62;
 case 'legs':return!LEGLESS.includes(d.bodyPlan)&&partSize(d.parts||[],'leg')<1&&seen(g,kind);
 default:return partSize(d.parts||[],ADAPT_PART[kind])<0.95&&seen(g,kind);
 }
@@ -228,6 +230,8 @@ case 'slim':d.bodyW=r2(clamp((d.bodyW??0.5)- 0.25,0.08,1));d.bodyH=r2(clamp((d.b
 case 'pale':d.light=Math.round(clamp((d.light??50)+ 14,20,84));d.sat=Math.round(clamp((d.sat??50)- 16,8,95));toward(COEF.adaptTemp*0.5);break;
 case 'bright':d.sat=Math.round(clamp((d.sat??50)+ 20,8,95));d.light=Math.round(clamp((d.light??50)+ 4,20,84));break;
 case 'camo':d.sat=Math.round(clamp((d.sat??50)- 20,8,95));d.light=Math.round(clamp((d.light??50)+(50 -(d.light??50))*0.5,20,84));break;
+case 'soot':d.light=Math.round(clamp((d.light??50)- 12,20,84));d.sat=Math.round(clamp((d.sat??50)- 8,8,95));d.sootN=(d.sootN||0)+ 1;break;
+case 'fair':d.light=Math.round(clamp((d.light??50)+ 12,20,84));d.sat=Math.round(clamp((d.sat??50)+ 8,8,95));d.sootN=(d.sootN||0)- 1;break;
 case 'frill':d.parts=growPart(d.parts,'frill',0.4);toward(COEF.adaptTemp*0.5);break;
 case 'eyes':{const e=(d.parts||[]).filter((x)=>x.t==='eye'&&x.at==='head').reduce((a,x)=>a + x.n,0);d.parts=partSize(d.parts,'eye')>=0.6&&e<3?addEye(d.parts):growPart(d.parts,'eye',0.4);break;}
 case 'lamp':if(d.bodyPlan==='insect'&&!d.parts.some((x)=>x.t==='lamp'))d.parts.push({t:'lamp',n:1,s:0.5,at:'tail',sym:0});else d.parts=growPart(d.parts,'lamp',0.45);break;

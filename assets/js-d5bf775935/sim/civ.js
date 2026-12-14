@@ -111,8 +111,11 @@ const fly=(d.gravity<0.8&&p.floatMineral>0.3&&(t.buoyancy>0.4||eff.fly||lv>=3))|
 if(fly&&!c.floatTech)addEvent(s,'float',c.id,{},true);
 c.floatTech=fly;
 const dirty=c.techs.length?dsum / c.techs.length:DIRTY[c.energy]??1;
-p.pollution +=COEF.pollutionRate*Math.min(6,lv)*(pop / 1000)*dirty*k;
+const emit=COEF.pollutionRate*Math.min(6,lv)*(pop / 1000)*dirty*k;
+p.pollution +=emit;
 if(eff.clean)p.pollution*=(1 - eff.clean)**k;
+const sm=emit*dirty*(1 - Math.min(0.8,(eff.clean||0)*COEF.cleanSmoke));
+if(sm>0)p.smoke=Math.round(((p.smoke||0)+ COEF.smokeUp*sm)*1e6)/ 1e6;
 s.civBoost=s.civBoost||{};s.civBoost[L.id]=eff.births + COEF.prosperBirth*pr;
 if(r.chance(Math.min(1,0.0015*k*(1 + eff.rediscover)*(1 + COEF.exploreRuin*ex)))){
 const near=s.civs.filter((o)=>o.state==='ruin'&&(o.home===c.home||(NEIGHBORS[c.home]||[]).includes(o.home))&&[...(o.techs||[]),...(o.lost||[])].length);
@@ -139,6 +142,10 @@ up('field',hasFn(c,'grow')?1:hasFn(c,'food')?0.6:0);
 up('pond',hasFn(c,'water')?0.7:0);
 up('road',hasFn(c,'carry')||hasFn(c,'move')?0.6:0);
 up('cut',lr.plantBiomass>0.05&&(c.material==='wood'||c.energy==='fire'||(c.energies||[]).includes('fire'))?0.8:0);
+if(sm>0){
+const so=(g,w)=>{if(g&&!g.ocean)g.soot=Math.round(clamp((g.soot||0)+ COEF.sootUp*sm*w*(1 -(g.soot||0)),0,1)*1e6)/ 1e6;};
+so(lr,1);for(const id of NEIGHBORS[lr.id]||[])so(RG.get(id),0.5);
+}
 if(hasFn(c,'grow')||hasFn(c,'food'))tameOf(s,c,ctx,LID,lr.id);else if(c.tame)freeTame(s,c);
 if(c.tame)(s.tameB||(s.tameB={}))[c.tame]=c.tameAt;
 }

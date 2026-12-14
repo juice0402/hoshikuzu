@@ -21,15 +21,16 @@ const up=Math.max(0,p.heatBias||0),tSnow=tT - up,tempSnow=p.temperature - up;
 const under=colonyOf(v).under;
 const whereId=under?(under==='deep'?'r7':'r3'):p.oceanFrac!=null?regionAt(M,look.spot,p.oceanFrac,rare):'r1';
 const wr=(p.regions||[]).find((g)=>g.id===whereId)||{},fungi=(wr.detritus||0)>0.12,evo={thorn:qz(wr.thorn||0,10),toxin:qz(wr.toxin||0,10),tall:qz(wr.tall||0,10)};
-const raw=[look.mk,rare,p.name,qz(p.o2ratio),qz(p.co2),qz(p.pressure),qz(p.humidity),qz(p.pollution),qz(p.liquidCover,40),qz(p.iceCover),
+const soot=under?0:qz(Math.max(0,...(p.regions||[]).filter((g)=>!g.ocean).map((g)=>g.soot||0)),10);
+const raw=[look.mk,rare,p.name,qz(p.o2ratio),qz(p.co2),qz(p.pressure),qz(p.humidity),qz(p.pollution),qz(p.smoke||0,5),qz(p.liquidCover,40),qz(p.iceCover),
 Math.round(tP / 4),Math.round(tT / 4),Math.round(tE / 4),Math.round(tSnow / 4),qz(reg.pP),qz(w.plant),qz(reg.pE),
-qz(p.floatMineral),qz(p.light),qz(p.gravity),Math.round(p.temperature / 8),qz(p.rugged||0),whereId,evo.thorn,evo.toxin,evo.tall,fungi,under||''];
+qz(p.floatMineral),qz(p.light),qz(p.gravity),Math.round(p.temperature / 8),qz(p.rugged||0),whereId,evo.thorn,evo.toxin,evo.tall,fungi,under||'',soot];
 const key=`${seed}|${raw.join('|')}`;
 if(key===memoKey){if(memo.landT!==v.tick){memo.land=landNow(v);memo.landT=v.tick;}return memo;}
 const r=makeRng('land',seed,p.name);
 const fixed={terrainSeed:`${seed}:${p.name}:t`,floraSeed:`${seed}:${p.name}:f`,waterSeed:`${seed}:${p.name}:w`,dayOffset:r.next(),wind:r.range(0.6,1.4)*(r.next()<0.5?-1:1)};
 const o2=cl((p.o2ratio - 0.04)/ 0.16),co2=cl((p.co2 - 0.2)/ 0.5)*(1 - o2*0.7);
-const thin=cl(1 - p.pressure / 0.12),smog=cl(p.pollution*0.45);
+const thin=cl(1 - p.pressure / 0.12),smog=cl(p.pollution*0.45 +(p.smoke||0)*0.04);
 let zen=mix(hsl(258,30,44),hsl(26,50,46),co2);zen=mix(zen,hsl(214,64,50),o2);
 let hor=mix(hsl(292,36,76),hsl(38,70,74),co2);hor=mix(hor,hsl(198,62,82),o2);
 const tint=C.skyK*(1 - thin);
@@ -78,6 +79,11 @@ weather:{rain:cl((w.hum - 0.3)*1.8)*(tT>1?1:0),snow:cl((w.hum - 0.2)*1.6)*cl((4 
 flora:{hue:vegHue,water:p.liquidCover,temp:cl(tT / 40,-1,1),light:cl(p.light / 1.2),alien:choice==='mystic'?0.75:choice==='ice'?0.4:0.15,near:vegNear,...(evo.thorn + evo.toxin + evo.tall>0?{evo}:{})},
 giant:{glowH:C.glow,glow:C.glowCol,cap:C.capH,stone:C.stone,pale:mix(C.sand,[255,255,255],0.4)},
 };
+if(soot>0.05){
+const k=Math.min(0.72,soot*0.9),S=[44,40,38],G=model.ground,T=model.terrain;
+G.soil=mix(G.soil,S,k*0.8);G.sand=mix(G.sand,S,k*0.7);G.grass=mix(G.grass,S,k*0.6);G.grassLo=mix(G.grassLo,S,k*0.7);
+T.stone=mix(T.stone,S,k*0.75);T.far=mix(T.far,S,k*0.35);model.flora.soot=k;model.soot=soot;
+}
 if(under){model.sky.haze=under==='deep'?0.95:0.75;model.sky.clouds=0;model.ground.vegNear=model.sea.veg;}
 model.land=landNow(v);model.landT=v.tick;
 memoKey=key;memo=model;

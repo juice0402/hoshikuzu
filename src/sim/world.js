@@ -285,9 +285,11 @@ const latOff = (lat) => (lat < 0.45 ? 16 * (1 - lat / 0.45) : -34 * Math.min(1, 
 const RARE_T = { mushroomValley: 3, crystalForest: -2, glowLake: 1, floatRocks: -3 };
 // 生まれかけの熱：はじめ formHeat、できあがりで0（どろどろ → 海ができる）
 export function formProgress(p, tick) { return p && p.formStart != null && !p.cooled ? clamp((tick - p.formStart) / Math.max(1, p.formedAt - p.formStart), 0, 1) : null; }
+// ルール版18：町のけむり（civ.js が p.smoke にためる）で星があたたまる（上限 smokeMax 度）
+export const smokeHeat = (p) => Math.min(COEF.smokeMax, COEF.smokeHeat * (p.smoke || 0));
 function targetTemp(p, d, tick) {
   const fp = formProgress(p, tick), molten = fp == null ? 0 : COEF.formHeat * (1 - fp) ** 1.6;
-  return COEF.tempBase + COEF.tempLight * d.light + COEF.tempGreenhouse * d.greenhouse + COEF.tempInternal * p.internalHeat + p.heatBias + (p.crisisHeat || 0) + molten; // ルール版9：星の危機の暑さ・寒さ
+  return COEF.tempBase + COEF.tempLight * d.light + COEF.tempGreenhouse * d.greenhouse + COEF.tempInternal * p.internalHeat + p.heatBias + (p.crisisHeat || 0) + smokeHeat(p) + molten; // ルール版9：星の危機の暑さ・寒さ・ルール版18：町のけむり
 }
 // 軸の傾き（ルール版3・傾きのない星は前と同じ）：極は夏に照らされて温まり、赤道は少し涼しい。できあがってからは陸の気温がゆっくりうねる
 function seasonSwing(p, g, tick) {
@@ -351,6 +353,23 @@ function landBack(s, g, per, watch = true) {
       delete seen[key];
     }
   }
+}
+// ルール版18：すすが窓に見えるほど（SOOT_SHOW）になった時・雨で流れてもどった時のできごと（窓は いちばん すすの多い陸を描く＝marks.js の landNow と同じ考え）
+const SOOT_SHOW = 0.3;
+function sootWatch(s, g, watch) {
+  if (g.ocean) return;
+  const seen = (s.eco.land = s.eco.land || {}), key = `${g.id}:soot`, v = g.soot || 0;
+  if (v >= SOOT_SHOW && !seen[key]) {
+    seen[key] = s.tick;
+    addEvent(s, 'land', 'p0', { kind: 'soot', region: g.id, watch }, !s.eco.seen.land_soot);
+    s.eco.seen.land_soot = s.eco.seen.land_soot || s.tick;
+  } else if (v < 0.08 && seen[key]) { delete seen[key]; addEvent(s, 'land', 'p0', { kind: 'sootClear', region: g.id, watch }, false); }
+}
+// ルール版18：町のけむりで星があたたまった（smokeShow 度より上）・はれた（1度より下）時（空のもやと雪の線で窓に見える）
+function smokeWatch(s, p, watch) {
+  const h = smokeHeat(p), e = s.eco;
+  if (h >= COEF.smokeShow && !e.smokeW) { e.smokeW = s.tick; addEvent(s, 'land', 'p0', { kind: 'smokeWarm', watch }, !e.seen.land_smokeWarm); e.seen.land_smokeWarm = e.seen.land_smokeWarm || s.tick; }
+  else if (h < 1 && e.smokeW) { delete e.smokeW; addEvent(s, 'land', 'p0', { kind: 'smokeCool', watch }, false); }
 }
 // 地域の光：深い海はほとんど届かない・キノコの谷は暗い・結晶の森は光が増える
 const regionLight = (p, g) => (g.kind === 'deep' ? 0.12 : g.kind === 'rare' ? { mushroomValley: 0.45, crystalForest: 1.15, glowLake: 1.1 }[p.rare] || 1 : 1);
@@ -521,6 +540,7 @@ export function step(s, k = 1) {
       if (s.lineages.some((L) => !L.extinct && LANDISH.some((r) => (L.pops[r] || 0) > 5))) s.landAt = s.tick;
       s.era = eraOf(s);
     }
+    if ((s.ruleVersion || 0) < 18 && s.milestones) s.milestones = s.milestones.filter((m) => !(m.type === 'land' && m.tags?.kind)); // ルール版18：景色の変化が「命が陸へ」の節目になっていた分をのぞく
     s.ruleVersion = RULE_VERSION;
   }
   if (p.formStart != null && !p.cooled) { // 生まれかけ（ルール版3）：熱が冷えていくだけ（命・植物・大気の収支はまだ）
@@ -565,6 +585,8 @@ export function step(s, k = 1) {
   p.nitrogen = r6(p.nitrogen * (1 - per((1 - d.retention) * COEF.atmosLoss * 0.5)) + p.internalHeat * COEF.outgasN2 * k);
   p.internalHeat = r6(Math.max(0.15, p.internalHeat * (k === 1 ? 0.99997 : 0.99997 ** k)));
   p.pollution = r6(Math.max(0, p.pollution * (k === 1 ? 0.999 : 0.999 ** k)));
+  // ルール版18：けむりは ゆっくり空からぬける（smokeBack）・草木が吸う（smokeSink×星の草木の量）
+  if (p.smoke) { const pl = p.regions.reduce((a, g) => a + g.plantBiomass * d.area[g.id], 0); p.smoke = p.smoke < 1e-4 ? 0 : r6(p.smoke * (1 - per(COEF.smokeBack + COEF.smokeSink * pl))); }
   p.water = r6(Math.min(2, Math.max(0, p.water - (k === 1 ? p.water * (1 - d.retention) * 0.0008 * (p.temperature > 70 ? 3 : 1) : p.water * per((1 - d.retention) * 0.0008 * (p.temperature > 70 ? 3 : 1)))) + p.internalHeat * COEF.outgasWater * k));
 
   // 3. 気温（目標へ少しずつ）・地域の気温
@@ -620,7 +642,8 @@ export function step(s, k = 1) {
     const cost = (1 - t.organCost * COEF.organCost) * (1 - 0.1 * g.brainPotential) * (1 - 0.25 * t.toxin) * (1 - 0.2 * t.photo * t.mobility); // 器官・脳・毒・動く光合成は重い
     // 系統ごとに、この歩のあいだ同じ値（前は地域ごとに計算していた・同じ式）
     const moveK = 1 + COEF.spreadRate * MK.spread + (civL.has(L.id) ? COEF.exploreMeet * 0.5 * MK.explore : 0); // 広げる・探求（町の系統は遠くへ）
-    return { L, g, t, F, fv, fw, cost, P0: cur0[i], moveK, c09: 0.9 + 0.2 * g.cooperation, civB: 1 + (s.civBoost?.[L.id] || 0), scK: g.cooperation * 0.5 + t.builder * 0.5 - 0.25, ...landFitOf(t), tameR: TAME[L.id] ?? -1, om: 1 - t.meat, ot: 1 - t.toxin, mig: t.winter === 'migrate', WF: t.winter === 'migrate' ? null : new Array(RN) };
+    return { L, g, t, F, fv, fw, cost, P0: cur0[i], moveK, c09: 0.9 + 0.2 * g.cooperation, civB: 1 + (s.civBoost?.[L.id] || 0), scK: g.cooperation * 0.5 + t.builder * 0.5 - 0.25, ...landFitOf(t), tameR: TAME[L.id] ?? -1, lt: clamp(((g.dna.light ?? 50) - 38) / 24, 0, 1), // ルール版18：明るい色ほど すすの土地で見つかりやすい（窓の絵の明るさの はば 38〜62）
+      om: 1 - t.meat, ot: 1 - t.toxin, mig: t.winter === 'migrate', WF: t.winter === 'migrate' ? null : new Array(RN) };
   });
   const sumOf = (P) => { const o = zeros(RN); for (let ri = 0; ri < RN; ri++) { let a = 0; for (let i = 0; i < nA; i++) a = a + (P[i][ri] || 0); o[ri] = a; } return o; };
   let tot0 = sumOf(cur0);
@@ -633,7 +656,7 @@ export function step(s, k = 1) {
   const REGI = REGIONS.map((g) => IX.get(g.id)).filter((x) => x !== undefined); // 地域の順に足す（表にない地域は 0）
   // 地域ごとに、この歩のあいだ同じ値（急な気温の変化の死・陸の育む・冬と乾季）
   const SHOCK = regs.map((reg, ri) => clamp((Math.abs(reg.temperature - prevRegT[ri]) / k) * COEF.shockDeath, 0, 0.5));
-  const landV = (key) => regs.map((reg) => (reg.ocean ? 0 : reg[key] || 0)), FLD = landV('field'), PND = landV('pond'), RD = landV('road'), MDW = landV('meadow'); // ルール版17：その土地に合う命（歩のあいだ同じ）
+  const landV = (key) => regs.map((reg) => (reg.ocean ? 0 : reg[key] || 0)), FLD = landV('field'), PND = landV('pond'), RD = landV('road'), MDW = landV('meadow'), SOOT = landV('soot'); // ルール版17：その土地に合う命（歩のあいだ同じ）
   const LANDF = regs.map((reg) => (reg.ocean ? 1 : 1 + COEF.nurtureLand * MK.nurture)), SR = regIds.map((id) => SEA.S[id]), SEAR = regIds.map((id) => SEA.r[id]);
   const thr = 0.06 * (1 - 0.6 * MK.spread), nurtB = 1 + COEF.nurtureBirth * MK.nurture, nurtG = 1 + COEF.nurtureGrow * MK.nurture, rainG = 1 + COEF.rainGrow * markOf(s, 'rain'); // ルール版16：雨のあとしばらく 陸の草がよく育つ
   const ROOM = zeros(RN), SC = zeros(RN), WFm = new Array(RN); // 系統ごとの覚え（NaN＝まだ）
@@ -707,7 +730,7 @@ export function step(s, k = 1) {
         const births = P * g.birthRate * f * roomOf(ri) * cost * c09 * symB[o + ri] * civB * (1 + scar * 0.6) * (wf.birth + nurtB - 1) * (1 + COEF.landFit * (FLD[ri] * x.xf + PND[ri] * x.xp + RD[ri] * x.xr + MDW[ri] * x.xm)) * (ri === x.tameR ? 1 + COEF.tameBirth : 1); // 町の発明（食べ物・育てる・すみか・治す）でふえやすい・ねむる命は少ない・ルール版16：育むでふえる分は ねむる命にも同じだけ（前はかけ算で、育むの連打で ねむる命が損をした＝季節の差が小さくなった）
         const shock = SHOCK[ri];
         const poison = TOXP[ri] * om * ot * PLB[ri]; // 毒の草：毒に強い体（毒をもつ系統）は平気
-        const deaths = P * (COEF.baseDeath + COEF.misfitDeath * (1 - f) ** 2 + shock + poison + wf.die) + (kill[o + ri] * hr + hurt[o + ri] + symD[o + ri]) * rel;
+        const deaths = P * (COEF.baseDeath + COEF.misfitDeath * (1 - f) ** 2 + shock + poison + wf.die) + (kill[o + ri] * hr * (SOOT[ri] ? 1 + COEF.sootSeen * SOOT[ri] * (2 * x.lt - 1) : 1) + hurt[o + ri] + symD[o + ri]) * rel; // ルール版18：すすの土地は 暗い子がまぎれる
         nx[ri] = (nx[ri] || 0) + (births - deaths) * dt;
         died[ri] = (died[ri] || 0) + deaths * dt;
         if (wf.to) { const out = P * wf.out * dt, ti = IX.get(wf.to); nx[ri] -= out; if (!hs[ti]) { hs[ti] = 1; od.push(ti); } nx[ti] = (nx[ti] || 0) + out; } // 渡る：数の一部がおだやかなとなりへ（すむ所が広がる）
@@ -729,9 +752,12 @@ export function step(s, k = 1) {
     const g = regs[ri];
     if (g.scar) g.scar = g.scar < 0.001 ? 0 : Math.round(g.scar * (1 - per(0.00005)) * 1e5) / 1e5; // 町のあった土地は、ゆっくりもとにもどる
     landBack(s, g, per, landSeen); // ルール版17：畑・ため池・木を切ったあと・石の道は、町がなくても ゆっくりもどる
+    if (g.soot) g.soot = g.soot < 1e-4 ? 0 : r6(g.soot * (1 - per(COEF.sootBack * (0.5 + clamp(regionWet(p, g, d) / 1.6, 0, 1))))); // ルール版18：すすは雨で少しずつ流れる
+    if (g.soot || s.eco.land?.[`${g.id}:soot`]) sootWatch(s, g, landSeen);
     g.plantCenter = r3(g.plantCenter + (g.temperature - g.plantCenter) * per(COEF.plantAdapt));
     if (gens0 > 0 && g.plantBiomass > 0.02) plantEvolve(s, g, press[ri] || 0, d, gens0);
   }
+  if (p.smoke || s.eco.smokeW) smokeWatch(s, p, landSeen);
   const totLo = new Map(), totHi = new Map();
   FX.forEach((x, i) => {
     const L = x.L;
@@ -818,6 +844,7 @@ export function step(s, k = 1) {
   if (gens > 0) adaptAll(s, p, living(s), gens, ctx11, W11);
   // ルール版9：生まれ変わりの星が住めるようになったら、前の星を生きのびた命 → コロニーの保管庫 の順にもどる（系統の id・名前・遺伝子はそのまま）
   if (s.ark?.length) releaseArk(s, p, d);
+  if (s.seeds && (s.seeds.open || !s.ark?.length) && p.cooled) plantSeeds(s, p, d); // ルール版18：保管庫をあけたら（もどる子が いない時は 星が冷えたら）草の種をまく
   if (!living(s).length && !s.ark?.length) {
     // 命の発生：ふつうは浅い海で。底の熱が強い星では、ときどき深い海の熱水のそばで（空気を使わない命から）
     const deepStart = p.key && makeRng('origin', s.seed, s.tick).chance(p.internalHeat * 0.4);
@@ -938,7 +965,15 @@ function decideUnder(s, p) {
 }
 // 崩壊：生きのびる系統と保管庫を選び、町の知識と発明は地層の下の「古い遺跡」に、化石の地層に崩壊の層を1つ。星はくだけはじめる（shatterTicks）
 function collapse(s, p) {
-  const kind = s.crisis?.kind || 'asteroid', col = colonyOf(p), ark = arkOf(s, col?.region || 'r1'), keep = new Set(ark.map((a) => a.id));
+  const kind = s.crisis?.kind || 'asteroid', col = colonyOf(p), ark = arkOf(s, col?.region || 'r1');
+  // ルール版18：保管庫は 町の家畜と ノラの子も 守る（数の多い順に stockMax まで・stock）・草の種も（前の星の陸の草木が多いほど 多い）
+  const LIVE = new Map(s.lineages.filter((L) => !L.extinct).map((L) => [L.id, L])), tot = (L) => Object.values(L.pops).reduce((a, b) => a + b, 0);
+  const stock = [...new Set([...s.civs.filter((c) => c.state === 'alive' && c.tame).map((c) => c.tame), ...[...LIVE.values()].filter((L) => L.nora).map((L) => L.id)])]
+    .filter((id) => LIVE.has(id) && !ark.some((a) => a.id === id)).sort((x, y) => tot(LIVE.get(y)) - tot(LIVE.get(x)) || (x < y ? -1 : 1)).slice(0, COEF.stockMax);
+  for (const id of stock) ark.push({ id, how: 'stock' });
+  const landG = p.regions.filter((g) => !g.ocean), landPlant = landG.reduce((a, g) => a + g.plantBiomass, 0) / Math.max(1, landG.length);
+  s.seeds = landPlant > 0.02 ? { amt: r3(clamp(0.4 + landPlant, 0.4, 1)), from: s.cycle || 0 } : null;
+  const keep = new Set(ark.map((a) => a.id));
   s.ark = ark.map((a) => { const L = s.lineages.find((x) => x.id === a.id); return { how: a.how, L: { ...L, pops: {} } }; });
   s.lineages = s.lineages.filter((L) => !keep.has(L.id));
   let top = null;
@@ -948,7 +983,10 @@ function collapse(s, p) {
     for (const c of s.civs) for (const x of [...(c.techs || []), ...(c.lost || [])]) if (!techs.some((y) => y.sig === x.sig)) techs.push(x);
     techs.sort((a, b) => b.lv - a.lv);
     const old = s.oldRuins || (s.oldRuins = []);
-    old.push({ cycle: s.cycle || 0, name: p.name, n: s.civs.length, knowledge: r3(s.civs.reduce((a, c) => a + (c.knowledge || 0), 0) * 0.3), techs: techs.slice(0, 12).map((x) => ({ ...x })) });
+    // ルール版18：前の星の遺跡が窓に出るよう、いちばん大きかった町の見た目のもと（look）も のこす（窓の town.js が 半分うもれた家に）
+    const big = [...s.civs].sort((x, y) => (y.buildings || 0) - (x.buildings || 0) || (x.id < y.id ? -1 : 1))[0];
+    const look = big ? { id: big.id, cultureSeed: big.cultureSeed, material: big.material, energy: big.energy, habitat: big.habitat || null, hands: big.hands, floatTech: !!big.floatTech, techLevel: Math.min(6, big.techLevel || 0), clim: big.clim || null, techs: (big.techs || []).slice(-6).map((x) => ({ ...x })) } : null;
+    old.push({ cycle: s.cycle || 0, name: p.name, n: s.civs.length, knowledge: r3(s.civs.reduce((a, c) => a + (c.knowledge || 0), 0) * 0.3), techs: techs.slice(0, 12).map((x) => ({ ...x })), ...(look ? { look } : {}) });
     if (old.length > COEF.oldRuinsMax) old.splice(0, old.length - COEF.oldRuinsMax);
   }
   bury(s, s.lineages.filter((L) => L.extinct));
@@ -973,14 +1011,14 @@ function finishCollapse(s, p) {
 function releaseArk(s, p, d) {
   const sea = p.regions.find((g) => g.id === 'r3') || p.regions.find((g) => g.ocean);
   if (!(sea && d.liquidCover > 0.05 && sea.temperature > -5 && sea.temperature < 75 && sea.nutrient > 0.08)) return;
-  const wild = s.ark.filter((a) => a.how !== 'vault');
+  const wild = s.ark.filter((a) => a.how !== 'vault' && a.how !== 'stock'); // ルール版18：家畜とノラ（stock）は 保管庫と いっしょに
   const list = wild.length ? wild : s.arkAt == null || s.tick - s.arkAt >= COEF.vaultDelay ? s.ark : [];
   if (!list.length) return;
   const col = colonyOf(p, d), RG = Object.fromEntries(p.regions.map((g) => [g.id, g]));
   for (const a of list) {
     const t = traits(a.L.genome);
     let rid = a.how === 'deep' && RG.r7 && d.area.r7 > 0.002 ? 'r7' : null;
-    if (!rid && a.how === 'vault' && RG[col?.region] && habitatFit(t, RG[col.region], a.L.genome, p) >= 0.4) rid = col.region;
+    if (!rid && (a.how === 'vault' || a.how === 'stock') && RG[col?.region] && habitatFit(t, RG[col.region], a.L.genome, p) >= 0.4) rid = col.region;
     if (!rid) rid = ['r3', 'r5', 'r1'].filter((id) => RG[id]).sort((x, y) => habitatFit(t, RG[y], a.L.genome, p) - habitatFit(t, RG[x], a.L.genome, p))[0] || 'r3';
     s.lineages.push({ ...a.L, pops: { [rid]: 20 }, extinct: null, low: 0, why: null, back: s.cycle || 0 });
   }
@@ -988,8 +1026,21 @@ function releaseArk(s, p, d) {
   if (s.arkAt == null) s.arkAt = s.tick;
   if (!s.ark.length) s.arkAt = null;
   for (const g of p.regions) if (g.id === 'r3' || g.id === 'r7') g.plantBiomass = Math.max(g.plantBiomass, 0.05);
-  addEvent(s, 'return', 'p0', { how: list[0].how === 'vault' ? 'vault' : 'wild', n: list.length }, true);
+  const nStock = list.filter((a) => a.how === 'stock').length, vault = list.some((a) => a.how === 'vault' || a.how === 'stock');
+  addEvent(s, 'return', 'p0', { how: vault ? 'vault' : 'wild', n: list.length, ...(nStock ? { stock: nStock } : {}) }, true);
+  if (vault && s.seeds) s.seeds.open = true; // ルール版18：保管庫をあけたら、草の種もまく（plantSeeds）
   s.phase = 'life';
+}
+// ルール版18：保管庫の草の種：コロニーのまわり（コロニーの地域と となり）の 陸と岸のうち、草が育てる気温と水のある所に まく（まけなければ待つ）
+function plantSeeds(s, p, d) {
+  const col = colonyOf(p, d), near = new Set([col?.region, ...(NEIGHBORS[col?.region] || [])]);
+  let at = p.regions.filter((g) => !g.ocean && (near.has(g.id) || col?.under) && g.temperature > -8 && g.temperature < 48 && d.liquidCover > 0.05);
+  if (!at.length) at = p.regions.filter((g) => !g.ocean && g.temperature > -8 && g.temperature < 48 && d.liquidCover > 0.05);
+  if (!at.length) return;
+  const amt = s.seeds.amt;
+  for (const g of at) { g.plantBiomass = Math.max(g.plantBiomass, r6(COEF.seedPlant * amt)); g.nutrient = Math.max(g.nutrient, 0.2); }
+  addEvent(s, 'seeds', 'p0', { n: at.length, from: s.seeds.from, watch: !col?.under }, true);
+  s.seeds = null;
 }
 // できごとの目じるし（ルール版9）：時代のかわり目・はじめて陸に・絶滅をまぬがれた（育む・広げるのしるしの間）・その回のはじめての町
 function milestones(s, totLo) {
@@ -1110,11 +1161,11 @@ export function view(s) {
     planet: p && {
       name: p.name, choice: p.choice, age: s.tick - p.formedAt, temperature: p.temperature, gravity: d.gravity, light: d.light,
       o2ratio: d.o2ratio, pressure: d.pressure, co2: p.co2, liquidCover: d.liquidCover, iceCover: d.iceCover, humidity: d.humidity,
-      pollution: p.pollution, floatMineral: p.floatMineral, heatBias: p.heatBias, accent: p.accent || null, hue: p.hue || 0, mutagen: p.mutagen || 0,
+      pollution: p.pollution, smoke: p.smoke || 0, smokeHeat: r3(smokeHeat(p)), floatMineral: p.floatMineral, heatBias: p.heatBias, accent: p.accent || null, hue: p.hue || 0, mutagen: p.mutagen || 0,
       // ルール版3：生まれかけ（forming＝0..1・できあがったら null）・できあがった星か（cooled）・スパイスの結果
       forming: formProgress(p, s.tick), born3: p.formStart != null, tilt: po.tilt ?? null, rugged: p.rugged || 0, steam: p.steam || 0, moons: p.moons || [], spices: p.spices || [],
       plant: p.regions.reduce((a, g) => a + g.plantBiomass * d.area[g.id], 0),
-      regions: p.regions.map((g) => ({ id: g.id, name: g.name, ocean: g.ocean, kind: regionKind(g), band: g.band || null, temperature: g.temperature, plant: g.plantBiomass, nutrient: g.nutrient, area: d.area[g.id] ?? 0, thorn: g.thorn || 0, toxin: g.toxin || 0, tall: g.tall || 0, detritus: g.detritus || 0, scar: g.scar || 0, field: g.field || 0, pond: g.pond || 0, road: g.road || 0, cut: g.cut || 0, meadow: g.meadow || 0, wet: r3(regionWet(p, g, d) / 1.6), season: SEA.r[g.id].amp, lat: SEA.r[g.id].lat, seasonShape: { ...SEA.r[g.id].shape } })),
+      regions: p.regions.map((g) => ({ id: g.id, name: g.name, ocean: g.ocean, kind: regionKind(g), band: g.band || null, temperature: g.temperature, plant: g.plantBiomass, nutrient: g.nutrient, area: d.area[g.id] ?? 0, thorn: g.thorn || 0, toxin: g.toxin || 0, tall: g.tall || 0, detritus: g.detritus || 0, scar: g.scar || 0, field: g.field || 0, pond: g.pond || 0, road: g.road || 0, cut: g.cut || 0, meadow: g.meadow || 0, soot: g.soot || 0, wet: r3(regionWet(p, g, d) / 1.6), season: SEA.r[g.id].amp, lat: SEA.r[g.id].lat, seasonShape: { ...SEA.r[g.id].shape } })),
       oceanFrac: d.oceanFrac, rare: p.rare ?? null, // ルール版5：地域を決めた水の高さ・めったに出ない地形（しくみの値）
       seasonAmp: planetSeason(po, d.area, SEA), // ルール版8：季節の強さ（0〜1）。regions[].season は地域ごと・lat 緯度・seasonShape 季節の形のまとめ（窓の担当との約束）
       ecc: po.ecc, peri: po.peri, seasonKind: seasonKindOf(po, d.area, SEA),
@@ -1123,6 +1174,7 @@ export function view(s) {
       terra: p.terra ? { v: p.terra.v, d: p.terra.d } : null, // ルール版6：地形の変わった分（見た目も同じ地図を使う）
     },
     lineages: alive, fossils, strata: strataLayers(s),
+    oldRuins: (s.oldRuins || []).filter((o) => o.look).map((o) => ({ cycle: o.cycle, name: o.name, look: { ...o.look } })), // ルール版18：前の星の遺跡の見た目のもと（窓の town.js）
     extinctCount: s.lineages.filter((L) => L.extinct).length,
     civs: s.civs.map((c) => ({ ...c })),
     events: s.events.slice(-20).map((e) => ({ ...e, text: eventText(e) })),

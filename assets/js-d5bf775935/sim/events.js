@@ -6,7 +6,7 @@ civ:['prosper','nurture'],tech:['wisdom','explore'],invent:['wisdom'],fuseTech:[
 rediscover:['explore','wisdom'],contact:['explore'],trade:['explore'],migrate:['explore','spread'],float:['wisdom','prosper'],
 avert:['wisdom','explore'],climate:['warm','cool'],oxygen:['nurture','rain'],
 };
-const CAUSE_DIR={climate:(g)=>(g.dir>0?['warm']:['cool'])};
+const CAUSE_DIR={climate:(g)=>(g.dir>0?['warm']:['cool']),land:(g)=>(g.kind?[]:CAUSE_OF.land)};
 export const markPower=(m,t)=>(t<m.tick||t>=m.until?0:(m.power*(m.until - t))/ Math.max(1,m.until - m.tick));
 export function markOf(s,act){
 let q=1;
@@ -37,7 +37,9 @@ const MILE_MAX=150,MILE_REPEAT=5,REPEAT=['crisis','avert','rediscover','era'];
 function isMilestone(list,ev,cycle){
 const g=ev.tags||{},here=(f)=>{for(let i=list.length - 1;i>=0&&list[i].cycle===cycle;i--)if(f(list[i]))return true;return false;};
 switch(ev.type){
-case 'planet':case 'reborn':case 'land':case 'avert':case 'collapse':case 'return':return true;
+case 'planet':case 'reborn':case 'avert':case 'collapse':case 'return':return true;
+case 'seeds':return true;
+case 'land':return!g.kind;
 case 'life':case 'revival':return!here((m)=>['life','revival','return'].includes(m.type));
 case 'civ':return!here((m)=>m.type==='civ');
 case 'crisis':return g.stage==='omen';
@@ -86,6 +88,12 @@ const CRISIS_N={sun:'太陽がまぶしくなる危機',asteroid:'大きな小�
 const ENERGYN={fire:'火',electric:'電気',bio:'命の力',crystal:'結晶の共鳴',geo:'地熱',sun:'光'};
 const ADAPTN={big:'大きな体',slim:'ほっそりした体',frill:'えりのある体',pale:'白っぽい色',bright:'あざやかな色',camo:'まわりにとけこむ色',shell:'殻のある体',spikes:'とげのある体',horns:'角のある体',eyes:'大きな目',fins:'ヒレの長い体',legs:'脚の長い体',neck:'ながい くび',beak:'くちばし'};
 const MAT={stone:'石の',shell:'殻の',fungus:'菌の',crystal:'結晶の',machine:'機械の'};
+const SCAPE_TEXT={
+field:'町のまわりに はたけができた',pond:'町が ためいけを作った',pondLife:'水べの命が いけを作った',road:'町から 石のみちが のびた',
+cut:'町が きを きりはじめた',meadow:'群れが 草を食べて、草原になった',regrow:'森が もどってきた',
+soot:'町のけむりで、まわりが すすで くろくなった',sootClear:'すすが ながれて、けしきが あかるく もどった',
+smokeWarm:'町のけむりで、星が あたたまってきた',smokeCool:'けむりが はれて、星が すずしく もどってきた',
+};
 export function eventText(ev){
 const g=ev.tags||{};
 switch(ev.type){
@@ -127,7 +135,8 @@ case 'thorns':return 'とげのある草が広がった';
 case 'poisonPlant':return '毒のある草が広がった';
 case 'tallTrees':return '背の高い木がのびた';
 case 'era':return{planet:'命のない時代になった',life:g.from==='civ'?'町がなくなり、命の時代にもどった':'命の時代がはじまった',civ:'文明の時代がはじまった'}[g.to]||'時代がかわった';
-case 'land':return '命が海から陸へ上がった';
+case 'seeds':return 'まもっていた草のたねから、めがでた';
+case 'land':return g.kind?SCAPE_TEXT[g.kind==='pond'&&g.by==='life'?'pondLife':g.kind]||'景色がかわった':'命が海から陸へ上がった';
 case 'rescue':return `系統 ${ev.target} が、絶滅をまぬがれた`;
 case 'crisis':return g.stage==='peak'?`${CRISIS_N[g.kind]||'星の危機'}が、いよいよせまる`:`${CRISIS_N[g.kind]||'星の危機'}の予兆があらわれた`;
 case 'avert':return `町の知恵で、${CRISIS_N[g.kind]||'星の危機'}を食い止めた`;
