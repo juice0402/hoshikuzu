@@ -1,4 +1,4 @@
-export const RULE_VERSION=21;
+export const RULE_VERSION=22;
 export const SCHEMA_VERSION=1;
 export const PARAMS=[
 {id:'A01',key:'mass',name:'質量',kind:'F',scope:'planet',min:0.3,max:3},

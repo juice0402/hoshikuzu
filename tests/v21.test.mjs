@@ -16,7 +16,7 @@ import { NEWBODY_SAY } from '../src/view/talk-lines.js';
 import { FORM_INFO } from '../src/view/creature-info.js';
 import { movesOf } from '../src/view/land/moves.js';
 
-test('ルール版は21', () => assert.equal(RULE_VERSION, 21));
+test('ルール版は21 から（名前とホログラムの言葉は v22.test.mjs）', () => assert.ok(RULE_VERSION >= 21));
 
 const LEGLESS = ['blob', 'floater', 'plantoid', 'crystal', 'serpent', 'fish'];
 const P = (t, o = {}) => ({ t, n: 1, s: 0.7, at: { leg: 'under', horn: 'head', spike: 'top', wing: 'back', tentacle: 'under', plate: 'top', lamp: 'head', neck: 'front', beak: 'head', eye: 'head' }[t] || 'mid', sym: ['leg', 'wing', 'fin', 'arm', 'tentacle'].includes(t) ? 1 : 0, ...o });

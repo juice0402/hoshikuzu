@@ -112,6 +112,7 @@ export function mutate(parent, childKey, rate = 1) {
 //   legK 脚の長さ・neckK 首の長さ・bodyK 胴の長さ・limbW 手足の太さ（ヘビは体の太さ）・taper 胴のかたち（0 前・上が太い … 1 うしろ・下が太い）・poise 頭の高さ（0 低い … 1 高い）
 export const SHAPE_KEYS = ['legK', 'neckK', 'bodyK', 'limbW', 'taper', 'poise'];
 const LOOK_KEYS = [...SHAPE_KEYS, ...PART20_KEYS, 'form21']; // ルール版20：部品（creature-parts3.js）も見た目だけ・ルール版21：体型 その3（form21）も
+export const drawBits = (dna) => ({ plan: planOf(dna), d: dims(dna), P: partsOf(dna) }); // ルール版22：絵と同じ 体型・大きさ・部位（creature-look.js が 見えている所を決める）
 export const plainDna = (dna) => { if (!dna || !LOOK_KEYS.some((k) => k in dna)) return dna; const o = { ...dna }; for (const k of LOOK_KEYS) delete o[k]; return o; }; // つり合いと部品をのぞいた DNA（しくみが絵をくらべる時）
 function shapeOf(dna) {
   const k = (key) => (typeof dna[key] === 'number' ? clamp(dna[key], 0, 1) : 0.5), lw = k('limbW'), t = k('taper') - 0.5;

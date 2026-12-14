@@ -6,7 +6,7 @@ import{makeSpace,drawSpaceScene,drawSpaceGlow,prepSpaceSteps,spaceReady}from './
 import{drawWindow,drawWindowGlow,windowBooting,windowSettling,windowThings}from './view/scene.js';
 import{roomLayout,dockPitch,ROOM,drawRoomBack,drawRoomFront,drawRoomGlow,drawRoomShade}from './view/room.js';
 import{roomLight,tintRoom,drawRoomLamp,drawRoomDay}from './view/room-light.js';
-import{makeDock,makeToast,eventIcon}from './view/ui.js';
+import{makeDock,makeToast,eventIcon,gatherStepOf}from './view/ui.js';
 import{drawIcon}from './view/icons.js';
 import{makeShareCard}from './view/share.js';
 import{pickCreature,focus,castNow,ghostOf}from './view/land/things.js';
@@ -18,6 +18,7 @@ import{WAIT_SAY}from './view/talk-lines.js';
 import{windowButtons,makeMenu,syncMode,GROUPS}from './view/buttons.js';
 import{makeSound}from './audio/sound.js';
 import{makeVolume}from './view/volume.js';
+import{COEF}from './sim/params.js';
 const SAVE_KEY='hoshikuzu.v1';
 const QS=new URLSearchParams(location.search);
 let debugTime=QS.get('time')==null?undefined:Number(QS.get('time'));
@@ -92,6 +93,15 @@ function burst(n){
 const r=makeRng('burst',s.totalGathered,n);
 for(let i=0;i<n;i++)parts.push({a:r.range(0,Math.PI*2),d:r.range(50,85),t:0});
 }
+const GSTEP_SE=['gstep1','gstep2','gstep3'],GSTEP_MS=900;
+let gStep=-1,gStepAt=-1e9;
+function gatherStep(){
+const k=gatherStepOf(s.planet,s.totalGathered + s.queue.filter((q)=>q.type==='gather').length,COEF.formAt);
+if(gStep<0||k<=gStep){gStep=k;dock.glint('gather',k,false);return;}
+gStep=k;gStepAt=performance.now();
+burst(6 + 6*k);dock.glint('gather',k,true);sound.se(GSTEP_SE[k - 1]);
+}
+const gatherSwell=()=>{const p=1 -(performance.now()- gStepAt)/ GSTEP_MS;return p>0&&gStep>0?p*p*(0.4 + 0.2*gStep):0;};
 let firstPick=s.firstPick||null;
 const pick=(choice)=>{
 if(!act(s,'pick',choice))return;
@@ -105,7 +115,7 @@ menu.toggle(g,performance.now());
 if(!taught.includes(g)&&menu.openNow(performance.now())===g)teach={g,from:dock.slotOf(g)};
 };
 const ACTIONS={
-gather:{label:'集める',icon:'gather',run:()=>{act(s,'gather');burst(8);}},
+gather:{label:'集める',icon:'gather',run:()=>{act(s,'gather');burst(8);gatherStep();}},
 gravity:{label:'引力を生む',icon:'collector',run:()=>act(s,'collector')},
 collector:{label:'引力を強める',icon:'collector',run:()=>act(s,'collector')},
 down:{label:'降りる',icon:'down',run:()=>{mode='window';if(!revealed){revealed=true;revealAt=performance.now();}else descendAt=performance.now();save();}},
@@ -275,6 +285,7 @@ act(s,'gather');sound.se('tap');
 const r=makeRng('tap',s.totalGathered,s.queue.length);
 const a=Math.atan2(by - CY,bx - CX),d=Math.hypot(bx - CX,by - CY);
 for(let i=0;i<5;i++)parts.push({a:a + r.range(-0.25,0.25),d:Math.max(20,d + r.range(-6,6)),t:0});
+gatherStep();
 });
 const SHARE_TEXT='星屑テラリウム';
 const appShare=()=>typeof window.APP_SHARE_IMAGE==='function';
@@ -356,6 +367,7 @@ cityEnergy:(v.civs.filter((c)=>c.state==='alive').sort((a,b)=>b.buildings - a.bu
 heat:!v.planet?0:v.planet.forming!=null?Math.min(1,Math.max(0,1 - v.planet.forming*1.1)+ flare()):v.planet.born3?0:Math.max(0,1 - v.planet.age / 60),
 spice:spiceAges(),tilt:tiltShown,moons:v.planet?v.planet.moons:[],rugged:v.planet?v.planet.rugged:0,
 sunK:v.planet?1:0.55 + 0.45*Math.min(1,v.totalGathered / v.formAt),
+swell:v.planet?0:gatherSwell(),
 };
 }
 let prep=null,wasSpace=null,roomStage=0;
@@ -426,6 +438,7 @@ while(parts.length&&parts[0].t>=1)parts.shift();
 const v=view(s),t=now / 1000;
 if(syncMode(mode,v)!==mode){mode='space';descendAt=0;setTimeout(save,60);if(!job&&!settleAt)sound.cue('space');}
 {const fm=!!v.planet&&v.planet.forming!=null;if(wasForming&&!fm&&v.planet&&!job&&!settleAt)sound.cue('born');wasForming=fm;}
+if(gStep>0&&v.planet){gStep=0;dock.glint('gather',0,false);}
 mark('sim');
 shownTilt(v,dt);
 prepSpace(v,t);

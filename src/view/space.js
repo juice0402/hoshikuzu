@@ -167,7 +167,7 @@ export function drawSpaceScene(b, sp, v, t, st) {
   const [cx, cy] = sp.center, info = { sats: [], planet: null, core: null };
   const collapse = v.planet ? Math.min(1, st.grow * 1.6) : 0;
   wreckClock(v, t, st.calm); // くだけた星（wreck.js）：くだける途中を見ていた時だけ、とび散る
-  if (collapse < 1) info.core = drawDust(b, sp, v.totalGathered * 150 / (v.formAt || 150), t, collapse, /* 12/14：集める回数を 60 にしても、えらべる時の雲の大きさは前と同じ */ TINT[v.firstPick] || (v.wreck ? wreckTint(v.wreck) : null));
+  if (collapse < 1) info.core = drawDust(b, sp, v.totalGathered * 150 / (v.formAt || 150), t, collapse, /* 12/14：集める回数を 60 にしても、えらべる時の雲の大きさは前と同じ */ TINT[v.firstPick] || (v.wreck ? wreckTint(v.wreck) : null), st.swell || 0);
   if (!v.planet && v.wreck) info.wreck = drawWreck(b, sp, v, t, add);
   if (v.planet) {
     const ex = extras(sp, st.key, v.planet.choice, st.tilt ?? null, st.moons || []), full = st.grow >= 1;
@@ -201,16 +201,16 @@ export function drawSpaceScene(b, sp, v, t, st) {
 // 1つめの材料をえらんだあと、円盤がその色にそまる（2つめをえらぶまで）
 const TINT = { rock: [236, 168, 104], ice: [150, 212, 255], mystic: [204, 140, 255] };
 // 星屑の円盤：まんなかのかたまり（集めるほど大きい）と、まわりをまわるつぶ（内がわほど速い）
-function drawDust(b, sp, g, t, collapse, tint) {
-  const [cx, cy] = sp.center, rc = Math.min(9, 1.4 + Math.sqrt(g) * 0.5) * (1 - collapse);
-  const n = Math.min(sp.dust.length, 70 + Math.floor(g * 1.3)), outer = (rc * 3.4 + 16) * (1 - collapse * 0.85);
+function drawDust(b, sp, g, t, collapse, tint, swell = 0) { // swell：12/15 U2 はじめの集めるの段が上がった時の ふくらみ（0〜1・すぐ消える）
+  const [cx, cy] = sp.center, rc = Math.min(9, 1.4 + Math.sqrt(g) * 0.5) * (1 - collapse) * (1 + 0.35 * swell);
+  const n = Math.min(sp.dust.length, 70 + Math.floor(g * 1.3)), outer = (rc * 3.4 + 16) * (1 - collapse * 0.85) * (1 + 0.12 * swell);
   const ca = Math.cos(DUST_TILT), sa = Math.sin(DUST_TILT), back = [], front = [];
   for (let i = 0; i < n; i++) {
     const p = sp.dust[i], r = rc * 1.5 + p.u * outer, w = 0.7 * (12 / Math.max(4, r)) ** 1.5, a = p.a + t * w;
     const x = Math.cos(a) * r, y = Math.sin(a) * r * 0.32 + p.j;
     const k = p.u, c0 = k < 0.35 ? mix([255, 230, 176], [246, 156, 128], k / 0.35) : mix([246, 156, 128], [140, 136, 236], Math.min(1, (k - 0.35) / 0.5));
     const col = tint ? mix(c0, tint, 0.8) : c0;
-    (Math.sin(a) < 0 ? back : front).push([cx + x * ca - y * sa, cy + x * sa + y * ca, col, p.b * (0.7 + 0.5 * (1 - k))]);
+    (Math.sin(a) < 0 ? back : front).push([cx + x * ca - y * sa, cy + x * sa + y * ca, col, p.b * (0.7 + 0.5 * (1 - k)) * (1 + 0.7 * swell)]);
   }
   for (const [x, y, c, a] of back) add(b, x, y, c, a);
   if (rc >= 1.5) drawBall(b, cx, cy, Math.round(rc), sp.L, tint ? mix([255, 206, 150], tint, 0.6) : [255, 206, 150], 0.25);

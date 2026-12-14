@@ -1,4 +1,4 @@
-// 生き物のホログラムの中身（12/9 しょーくん）：名前と、生態の箇条書き（数字なし・3〜5行）
+// 生き物のホログラムの中身（12/9 しょーくん）：名前と、生態の箇条書き（数字なし・3〜7行）
 //   \u200b は行を折り返してよい所（名前のあと「を・に・と」の次。ホログラムは word-break: keep-all）
 //   裏の数値（すむ所・食べ方・気温の好み・群れ・身の守り方・共生・町）から、なぜこの体なのかが伝わる行を選ぶ
 //   漢字はフォント（src/fonts/stick-hoshi.woff2）に入っている物だけ。足したら tools/font_subset.py の INFO
@@ -7,6 +7,10 @@ import { RARE } from '../sim/geo.js';
 import { lifeOf } from './land/life.js';
 import { lastSeason } from './land/season.js';
 import { formOf } from '../art/creature.js';
+import { lookFacts, shapeSay, partSay } from '../art/creature-look.js';
+import { lifeBias } from '../sim/shape.js';
+import { partsBias } from '../sim/body-parts.js';
+import { formsBias } from '../sim/forms.js';
 
 const HOME = { r0: '寒い陸にくらす', r1: '陸にくらす', r2: '暑い陸にくらす', r3: '浅い海にくらす', r4: '寒い水べにくらす', r5: '水べにくらす', r6: '暑い水べにくらす', r7: '深い海の底にくらす' };
 const hueGap = (a, b) => { const d = Math.abs(((a ?? 0) - (b ?? 0)) % 360); return Math.min(d, 360 - d); };
@@ -26,6 +30,34 @@ export const FORM_INFO = {
   turtle: () => 'こうらに あたまを\u200bひっこめる',
   hermit: () => 'ひろった 殻を\u200bせおって くらす',
 };
+// ルール版22（12/14 しょーくん「A と B を徹底的に」）：体つき・部品・星に多い すがた（絵で見えている物だけ＝art/creature-look.js）
+const FORM_NOUN = { jelly: 'クラゲ', snail: 'カタツムリ', myriapod: 'ムカデ', starfish: 'ヒトデ', octopus: 'タコ', turtle: 'カメ', hermit: 'ヤドカリ' };
+const sameKind = (a, b) => a.g === b.g && a.f === b.f;
+export function bodyLines(l, v, skip = {}) {
+  const d = l.dna || {}, f = lookFacts(d), out = [];
+  const shown = f.shape.filter((x) => !(skip.neck && x.k === 'neckK' && x.up)).slice(0, 2), sh = shown.map((x) => shapeSay(x, f.plan));
+  if (sh.length) out.push(sh.length > 1 ? `${sh[0][0]}、\u200b${sh[1][1]}` : sh[0][1]);
+  const pshown = f.parts.slice(0, 2).filter((p) => partSay(p)), ps = pshown.map(partSay);
+  if (ps.length) out.push(ps.length > 1 ? `${ps[0]}と\u200b${ps[1]}` : `${ps[0]}を もつ`);
+  // 星に多い すがた：星の目じるし（体型・部品・つり合いの くせ）を この子も もっていて、ほかにも もつ子が 生きている時だけ
+  //   上の行で もう言った所なら「この ほしの なかまに おおい すがた」・まだ言っていない所なら その名前で
+  const key = v.planet?.key, all = (v.lineages || []).filter((o) => !o.extinct && o.dna && o.id !== l.id);
+  if (key) {
+    const fm = formOf(d), fb = formsBias(key), pb = partsBias(key), lb = lifeBias(key);
+    const many = (has) => all.some(has);
+    if (fm && fb[fm] && many((o) => formOf(o.dna) === fm)) out.push(`この ほしは\u200b${fm === 'myriapod' && (d.bodyW ?? 0.5) >= 0.55 ? 'ダンゴムシ' : FORM_NOUN[fm]}が おおい`);
+    else {
+      const sig = (p) => { const b = pb[p.g]; return b?.sig && (p.g === 'eye' ? (b.k < 0.5) === (p.f === 'one') : p.g === 'fur' || p.f === b.f); };
+      const sigS = (x) => Math.abs((lb[x.k] ?? 0.5) - 0.5) >= 0.3 && (lb[x.k] > 0.5) === x.up;
+      const p = f.parts.find((q) => sig(q) && many((o) => lookFacts(o.dna).parts.some((x) => sameKind(x, q))));
+      const s = !p && f.shape.find((x) => sigS(x) && many((o) => lookFacts(o.dna).shape.some((y) => y.k === x.k && y.up === x.up)));
+      if ((p && pshown.includes(p)) || (s && shown.includes(s))) out.push('この ほしの なかまに\u200bおおい すがた');
+      else if (p) out.push(`${partSay(p)}は\u200bこの ほしに おおい`);
+      else if (s) out.push(`${shapeSay(s, f.plan)[2]}は\u200bこの ほしに おおい`);
+    }
+  }
+  return out;
+}
 export function creatureInfo(l, v, opt = {}) {
   const g = l.genome || {}, t = l.traits || {}, d = l.dna || {}, others = (v.lineages || []).filter((o) => o.id !== l.id);
   const nameOf = (id) => others.find((o) => o.id === id)?.name || null;
@@ -71,6 +103,7 @@ export function creatureInfo(l, v, opt = {}) {
   if ((t.plate ?? 0) >= 0.2) add('せなかの いたで\u200bあつさを にがす');
   if ((t.neck ?? 0) >= 0.3) add((g.meat ?? 0) < 0.5 ? 'ながい くびで\u200bたかい きの はを 食べる' : 'ながい くびで\u200bとおくまで みわたす');
   if ((t.beak ?? 0) >= 0.3) add('くちばしで ついばむ');
+  for (const s of bodyLines(l, v, { neck: (t.neck ?? 0) >= 0.3 })) add(s); // ルール版22：体つき・部品・星に多い すがた
   // 冬のすごし方（ルール版8）
   // 窓の地域に きびしい時期がなければ出さない・かわく時期の方がきびしい窓は「かわく きせつ」（season.js の lastSeason）
   const life = lifeOf(l), se = lastSeason(), dry = se?.dryHarsh;
@@ -99,7 +132,7 @@ export function creatureInfo(l, v, opt = {}) {
   const SOCIAL = { solo: 'ひとりでくらす', pair: 'つがいでくらす', herd: '群れでくらす', colony: 'すを つくって\u200b群れでくらす' };
   add(life.given ? SOCIAL[life.social] : (g.cooperation ?? 0) >= 0.5 ? '群れでくらす' : (g.cooperation ?? 0) <= 0.15 ? 'ひとりでくらす' : '');
   if ((t.speed ?? 0) >= 0.75) add('とても速く動く');
-  return { name: l.name, lines: lines.filter(Boolean).slice(0, 5) };
+  return { name: l.name, lines: lines.filter(Boolean).slice(0, 7) }; // ルール版22：7行まで（体つき・部品・星の行の分）
 }
 
 // フォントに入れる漢字（tools/font_subset.py の INFO と同じにする。tests/creature-info.test.mjs で見張る）

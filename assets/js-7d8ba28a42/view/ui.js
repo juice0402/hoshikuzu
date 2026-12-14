@@ -1,4 +1,5 @@
 import{drawIcon}from './icons.js';
+export const gatherStepOf=(planet,got,at)=>(planet?0:Math.max(0,Math.min(3,Math.floor((4*got)/ Math.max(1,at)))));
 export function makeDock(root,defs,onPress){
 const els={};
 for(const[k,d]of Object.entries(defs)){
@@ -12,7 +13,7 @@ b.addEventListener('click',()=>{
 if(!b.classList.contains('in')||!b.classList.contains('ready'))return;
 const now=performance.now();
 if(now<els[k].readyAt||now - els[k].moved<500)return;
-b.classList.remove('pop');void b.offsetWidth;b.classList.add('pop');
+b.classList.remove('pop','step');void b.offsetWidth;b.classList.add('pop');
 onPress(k);
 });
 root.appendChild(b);
@@ -85,7 +86,14 @@ root.appendChild(w);
 setTimeout(()=>w.remove(),EXIT_MS + 380 + slots.length*110 + 1600);
 }
 const slotOf=(k)=>(els[k]&&els[k].shown?els[k].slot:-1);
-return{update,fit,branch,slotOf};
+function glint(k,st,go){
+const e=els[k];
+if(!e)return;
+e.b.style.setProperty('--st',st);
+if(!go||!e.shown)return;
+sweep(e.b,0);e.b.classList.remove('step');void e.b.offsetWidth;e.b.classList.add('step');
+}
+return{update,fit,branch,slotOf,glint};
 }
 export function makeToast(el,ms=3400){
 const cv=el.querySelector('canvas'),queue=[];

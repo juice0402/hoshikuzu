@@ -94,7 +94,7 @@ test('ほろびた種の最後の1体も さわれる：ホログラムに名前
   assert.equal(hit?.lid, shown[0], 'さわると その子がえらばれる');
   const info = creatureInfo(l, gone, { last: true });
   assert.equal(info.name, l.name); assert.equal(info.lines[0], LAST_INFO);
-  assert.ok(info.lines.length >= 3 && info.lines.length <= 5);
+  assert.ok(info.lines.length >= 3 && info.lines.length <= 7);
   const py = readFileSync(new URL('../tools/font_subset.py', import.meta.url), 'utf8');
   const font = new Set(((py.match(/^KANJI = '([^']*)'/m) || [])[1] || '') + INFO_KANJI);
   for (const line of info.lines) { assert.doesNotMatch(line, /[0-9０-９]/); for (const ch of line.match(/[一-鿿]/g) || []) assert.ok(font.has(ch), ch); }
