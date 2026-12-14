@@ -355,7 +355,7 @@ civLights:v.civs.filter((c)=>c.state==='alive').length,
 cityEnergy:(v.civs.filter((c)=>c.state==='alive').sort((a,b)=>b.buildings - a.buildings)[0]||{}).energy||null,
 heat:!v.planet?0:v.planet.forming!=null?Math.min(1,Math.max(0,1 - v.planet.forming*1.1)+ flare()):v.planet.born3?0:Math.max(0,1 - v.planet.age / 60),
 spice:spiceAges(),tilt:tiltShown,moons:v.planet?v.planet.moons:[],rugged:v.planet?v.planet.rugged:0,
-sunK:v.planet?1:0.55 + 0.45*Math.min(1,v.totalGathered / 150),
+sunK:v.planet?1:0.55 + 0.45*Math.min(1,v.totalGathered / v.formAt),
 };
 }
 let prep=null,wasSpace=null,roomStage=0;

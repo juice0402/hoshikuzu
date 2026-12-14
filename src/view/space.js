@@ -167,7 +167,7 @@ export function drawSpaceScene(b, sp, v, t, st) {
   const [cx, cy] = sp.center, info = { sats: [], planet: null, core: null };
   const collapse = v.planet ? Math.min(1, st.grow * 1.6) : 0;
   wreckClock(v, t, st.calm); // くだけた星（wreck.js）：くだける途中を見ていた時だけ、とび散る
-  if (collapse < 1) info.core = drawDust(b, sp, v.totalGathered, t, collapse, TINT[v.firstPick] || (v.wreck ? wreckTint(v.wreck) : null));
+  if (collapse < 1) info.core = drawDust(b, sp, v.totalGathered * 150 / (v.formAt || 150), t, collapse, /* 12/14：集める回数を 60 にしても、えらべる時の雲の大きさは前と同じ */ TINT[v.firstPick] || (v.wreck ? wreckTint(v.wreck) : null));
   if (!v.planet && v.wreck) info.wreck = drawWreck(b, sp, v, t, add);
   if (v.planet) {
     const ex = extras(sp, st.key, v.planet.choice, st.tilt ?? null, st.moons || []), full = st.grow >= 1;

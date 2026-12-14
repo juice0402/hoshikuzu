@@ -65,7 +65,8 @@ export const COEF = {
   // 「変異をうながす」：ふしぎな雨（mutagen 0〜1）が枝分かれと変異を強め、ゆっくり消える
   mutagenBoost: 2, mutagenAdd: 0.5, mutagenDecay: 0.004, mutagenRoom: 8,
   costs: { warm: 25, cool: 25, rain: 30, enrich: 30, mutate: 35, collector: 20, comet: 10, impact: 15, tilt: 10, volcano: 10, nurture: 30, spread: 25, wisdom: 40, prosper: 35, explore: 35 }, // ルール版9：育む・広げる（命の時代）・知恵・繁栄・探求（文明の時代）
-  formAt: 150,
+  // 材料をえらべるまでの星屑（12/14 しょーくん「最初の集めるが長すぎる」：150 → 60 回）。星の重さのおまけは 150 集めたのと同じにする（formMassAt・結果は前と同じ）
+  formAt: 60, formMassAt: 150,
   // 生まれかけ（ルール版3）：材料のあと formTicks（1 tick＝1秒で約1分・12/8 しょーくん）はどろどろで、命はまだ。熱は formHeat から冷えていく
   formTicks: 60, formHeat: 230, spiceWater: 0.14,
   // 軸の傾き（度）：極が夏に照らされて温まり、陸の気温が tiltCycle tick ごとにうねる（幅は傾き×tiltSwing）
