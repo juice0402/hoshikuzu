@@ -410,7 +410,8 @@ const w0=performance.now();seg.t=w0;seg.p={};
 const dt=Math.min(0.25,(now - prev)/ 1000);prev=now;
 if(!hidden){ema +=(dt - ema)*0.08;slowFor=ema>0.045?slowFor + dt:0;if(slowFor>3)lite=true;}
 const young=s.planet&&s.planet.cooled!==false&&s.tick - s.planet.formedAt<600;
-acc +=dt*(young?5:1);
+const forming=s.planet&&s.planet.cooled===false;
+acc +=dt*(young?5:forming?2:1);
 let n=0;
 const frozen=!!lastInfo&&(!!job||(!!settleAt&&fog<1));
 if(job){catchUp(JOB_MS);acc=0;}
