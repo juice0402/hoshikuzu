@@ -3,6 +3,7 @@ import{ROLE,makePalette,hsl as hsl0}from './palette.js';
 import{SIZE,GROUND,VISIBLE,PLANS as PLANS1,grid,put,line,ellipse,poly,finish,spread,rim}from './creature-plans.js';
 import{PLANS2,frogOf,butterflyOf}from './creature-plans2.js';
 import{plateX,lampX,headsX}from './creature-parts2.js';
+import{PART20_KEYS,look20Of,DRAW20,oneEye,pattern20,palette20,LOOK20}from './creature-parts3.js';
 const PLANS={...PLANS1,...PLANS2};
 export{frogOf,butterflyOf};
 export{SIZE,GROUND,VISIBLE};
@@ -81,7 +82,8 @@ else if(c.bodyPlan!==parent.bodyPlan&&c.legDev<VISIBLE)c.legDev=0.3;
 return c;
 }
 export const SHAPE_KEYS=['legK','neckK','bodyK','limbW','taper','poise'];
-export const plainDna=(dna)=>{if(!dna||!SHAPE_KEYS.some((k)=>k in dna))return dna;const o={...dna};for(const k of SHAPE_KEYS)delete o[k];return o;};
+const LOOK_KEYS=[...SHAPE_KEYS,...PART20_KEYS];
+export const plainDna=(dna)=>{if(!dna||!LOOK_KEYS.some((k)=>k in dna))return dna;const o={...dna};for(const k of LOOK_KEYS)delete o[k];return o;};
 function shapeOf(dna){
 const k=(key)=>(typeof dna[key]==='number'?clamp(dna[key],0,1):0.5),lw=k('limbW'),t=k('taper')- 0.5;
 const m=(key,lo,hi)=>(k(key)===0.5?1:lo + k(key)*(hi - lo));
@@ -407,7 +409,8 @@ else{const y0=Math.round(hy + hry*0.35);poly(ly.front,[[hx - 1.5,y0],[hx + 1.5,y
 }
 const H2={rowPts,surf,SC,EYE_AT:null,NECKY:['quad','biped','avian','serpent','theropod']};
 const PART_DRAW=[['tentacle',tentX],['antenna',antX],['horn',hornX],['spike',spikeX],['leg',legX],['tail',tailX],['wing',wingX],['frill',frillX],['beak',beakX],
-['plate',(ly,c)=>plateX(ly,c,H2)],['neck',(ly,c)=>headsX(ly,c,H2)],['lamp',(ly,c)=>lampX(ly,c,H2)]];
+['plate',(ly,c)=>plateX(ly,c,H2)],['neck',(ly,c)=>headsX(ly,c,H2)],['lamp',(ly,c)=>lampX(ly,c,H2)],
+...DRAW20.map(([t,fn])=>[t,(ly,c)=>fn(ly,c,H2)])];
 function addParts(g,P,shots,f,plan){
 const LAYERS=['near','far','mid','front'],mk=()=>Object.assign(grid(g.floor),{box:true,miss:0});
 const lay=()=>Object.fromEntries(LAYERS.map((w)=>[w,mk()])),T=lay(),out=[];
@@ -498,21 +501,25 @@ if(opt?.look)d.look=true;
 const soft=opt?.look&&plan==='avian';
 if(P?.tentacle)d.tentN=Math.min(6,P.tentacle.k);
 if(P?.leg)d.legN=Math.min(8,P.leg.k);
-const shots=P&&Array.from({length:FRAMES},(_,i)=>drawPlan(dna,plan,d,i,motion));
+const L20=look20Of(dna,plan,P),PP=L20?.parts?{...(P||{}),...L20.parts}:P;
+if(PP?.ant20?.replace)delete PP.antenna;
+const shots=PP&&Array.from({length:FRAMES},(_,i)=>drawPlan(dna,plan,d,i,motion));
 const{g,eye,area,sprout,an}=shots?shots[f]:drawPlan(dna,plan,d,f,motion);
 const box=area.map((v)=>Math.round(v)),wk=(warn - WARN_MIN)/(1 - WARN_MIN);
-if(P)addParts(g,P,shots,f,plan);
+if(PP)addParts(g,PP,shots,f,plan);
 if(leaf>=LEAF_MIN)leaves(g,lk?lk.sprout(an):sprout,leafLens(dna,plan,d,leaf,lk));
 if(P?.shell)shellOn(g,P.shell,an,eye,plan,dna);
 if(warn>=WARN_MIN)warnPattern(g,dna,box,wk);
-else pattern(g,dna,makeRng('creature-draw',dna.seed),box,soft?C_ROLE.ACC_D:ROLE.ACCENT);
+else if(!(L20?.pat&&pattern20(g,L20.pat,an,dna)))pattern(g,dna,makeRng('creature-draw',dna.seed),box,soft?C_ROLE.ACC_D:ROLE.ACCENT);
 if(leaf>=MEMBRANE_MIN)membrane(g,dna,box,f,leaf);
-eyes(g,...eye,dna);
+if(!(L20?.eye==='one'&&oneEye(g,eye,dna,an.side)))eyes(g,...eye,dna);
 if(P?.eye)moreEyes(g,P.eye,an,eye,dna);
+if(L20?.eye==='many'&&(dna.eyeDev??0)>=VISIBLE)moreEyes(g,{list:[{at:'head',n:3 +(LOOK20.bold?3:2),s:0.3,sym:0}]},an,eye,dna);
 const palette=makePalette(dna);
 if(warn>=WARN_MIN)warnPalette(palette,dna,wk);
 if(leaf>=LEAF_MIN)leafPalette(palette,dna);
-if(P||PLANS2[plan]||soft)partsPalette(palette);
+if(P||PLANS2[plan]||soft||L20)partsPalette(palette);
+if(L20)palette20(palette);
 return{pixels:finish(g),palette};
 }
 export function inspect(pixels){
