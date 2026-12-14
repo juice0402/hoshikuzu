@@ -328,7 +328,7 @@ cv.addEventListener('pointerdown', (e) => {
 // 共有は「送る」を押したその場で呼ぶ（Safari は押した直後でないと共有を開けないため）
 // 「送る」を出す順（【ios】12/8）：1 App Store のアプリの包み window.APP_SHARE_IMAGE(dataURL, text)
 // → 2 Web の navigator.canShare({ files }) → 3 どちらもなければ出さない。アプリでは navigator.share は使わない
-const SHARE_TEXT = '星屑から、宇宙へ。'; // ひとこと（お店のリンクはアプリが後ろに足す）
+const SHARE_TEXT = '星屑テラリウム'; // ひとこと（お店のリンクはアプリが後ろに足す）
 const appShare = () => typeof window.APP_SHARE_IMAGE === 'function';
 let shareFile = null, shareURL = '';
 async function shareNow() {
@@ -417,7 +417,7 @@ function spaceState(v) {
     // 生まれたての熱：生まれかけは冷えるにつれて消える（ルール版3の星は、できあがった時にもう冷えている）
     heat: !v.planet ? 0 : v.planet.forming != null ? Math.min(1, Math.max(0, 1 - v.planet.forming * 1.1) + flare()) : v.planet.born3 ? 0 : Math.max(0, 1 - v.planet.age / 60),
     spice: spiceAges(), tilt: tiltShown, moons: v.planet ? v.planet.moons : [], rugged: v.planet ? v.planet.rugged : 0,
-    sunK: v.planet ? 1 : 0.55 + 0.45 * Math.min(1, v.totalGathered / 150),
+    sunK: v.planet ? 1 : 0.55 + 0.45 * Math.min(1, v.totalGathered / v.formAt),
   };
 }
 // くだける星の間（窓）：宇宙の背景と いまの星の絵を1こま 2.5ms ずつ前もって作る（宇宙へ移るこまが 150ms になっていた・12/9 夜）
@@ -481,8 +481,9 @@ function frame(now) {
   const w0 = performance.now(); seg.t = w0; seg.p = {};
   const dt = Math.min(0.25, (now - prev) / 1000); prev = now;
   if (!hidden) { ema += (dt - ema) * 0.08; slowFor = ema > 0.045 ? slowFor + dt : 0; if (slowFor > 3) lite = true; }
-  const young = s.planet && s.planet.cooled !== false && s.tick - s.planet.formedAt < 600; // 生まれたての星は5倍速（最初の5分で命まで）。生まれかけ（約2分）はふつうの速さ
-  acc += dt * (young ? 5 : 1);
+  const young = s.planet && s.planet.cooled !== false && s.tick - s.planet.formedAt < 600; // 生まれたての星は5倍速（最初の5分で命まで）
+  const forming = s.planet && s.planet.cooled === false; // 12/14 しょーくん「星ができるまで1分くらい」：生まれかけは2倍速（60 tick＝約30秒）。tick の数と中身は同じ＝星の作られ方は前と同じ
+  acc += dt * (young ? 5 : forming ? 2 : 1);
   let n = 0;
   const frozen = !!lastInfo && (!!job || (!!settleAt && fog < 1)); // 留守のあいだを進めている こま（と、くもりきるまで）：窓の絵は止めたまま
   if (job) { catchUp(JOB_MS); acc = 0; } // 1こま 30ms まで（絵を描かないので、前の 8ms より ずっと早く終わる）

@@ -133,7 +133,7 @@ if(!CHOICES.includes(choice))choice='rock';
 if(s.lore)s.lore=0;
 const A=CHOICES.includes(accent)?accent:null;
 const cy=s.cycle||0,r=cy?makeRng('planet',s.seed,`c${cy}`,choice,A||''):A?makeRng('planet',s.seed,choice,A):makeRng('planet',s.seed,choice);
-const bonus=clamp(s.totalGathered / 800,0,0.6);
+const bonus=clamp(Math.max(s.totalGathered,COEF.formMassAt)/ 800,0,0.6);
 const BASE={
 rock:{mass:1.05 + bonus,rad:1.0,heat:0.75,water:0.38,co2:0.95,n2:0.55,fm:0.05,mag:0.7},
 ice:{mass:0.85 + bonus,rad:1.08,heat:0.4,water:0.95,co2:0.55,n2:0.6,fm:0.08,mag:0.5},

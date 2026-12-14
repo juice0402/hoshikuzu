@@ -18,7 +18,7 @@ const root = resolve(new URL('..', import.meta.url).pathname);
 
 // ---- 場面のセーブ（src/debug/scenes.js・デバッグの「場面へジャンプ」と同じ）----
 const ALL = SCENES;
-// SHOT_SCENES=2,3 のように、撮る場面をしぼれる
+// SHOT_SCENES=2,3 のように、撮る場面をしぼれる・SHOT_CROSS=flock か herd で 横切る群れ（12/14・crossing.js）
 const scenes = process.env.SHOT_SCENES ? process.env.SHOT_SCENES.split(',').map((i) => ALL[Number(i)]) : ALL;
 
 // ---- 小さなサーバー ----
@@ -45,7 +45,7 @@ for (const sc of scenes) {
   const errs = [];
   page.on('pageerror', (e) => errs.push(process.env.SHOT_STACK ? e.stack : e.message));
   page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
-  const qs = new URLSearchParams(); for (const k of ['time', 'wx', 'season', 'year', 'life', 'tilt', 'ecc', 'peri', 'lat', 'era', 'under', 'marks', 'sky', 'menu', 'acts', 'crisis', 'stage', 'cp', 'avert', 'moves', 'only']) if (sc[k] != null) qs.set(k, sc[k]); // 季節・星の季節の形・くらし・ルール版9 の確かめ用も（12/9）
+  const qs = new URLSearchParams(); for (const k of ['time', 'wx', 'season', 'year', 'life', 'tilt', 'ecc', 'peri', 'lat', 'era', 'under', 'marks', 'sky', 'menu', 'acts', 'crisis', 'stage', 'cp', 'avert', 'moves', 'only', 'cross']) if (sc[k] != null) qs.set(k, sc[k]); if (process.env.SHOT_CROSS) qs.set('cross', process.env.SHOT_CROSS); // 季節・星の季節の形・くらし・ルール版9 の確かめ用も（12/9）
   await page.goto(qs.size ? `${url}?${qs}` : url);
   await page.waitForFunction(() => document.documentElement.dataset.ready, null, { timeout: 40000 }).catch(() => console.log(sc.name, '窓ができるのを待ちきれなかった')); // 12/12：窓ができてから（?wx もそこで押す）
   await page.waitForTimeout(Number(process.env.SHOT_WAIT) || sc.wait0 || 2600); // SHOT_WAIT＝待つ ms（重い時に長く）

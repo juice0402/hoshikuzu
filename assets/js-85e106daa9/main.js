@@ -276,7 +276,7 @@ const r=makeRng('tap',s.totalGathered,s.queue.length);
 const a=Math.atan2(by - CY,bx - CX),d=Math.hypot(bx - CX,by - CY);
 for(let i=0;i<5;i++)parts.push({a:a + r.range(-0.25,0.25),d:Math.max(20,d + r.range(-6,6)),t:0});
 });
-const SHARE_TEXT='星屑から、宇宙へ。';
+const SHARE_TEXT='星屑テラリウム';
 const appShare=()=>typeof window.APP_SHARE_IMAGE==='function';
 let shareFile=null,shareURL='';
 async function shareNow(){
@@ -355,7 +355,7 @@ civLights:v.civs.filter((c)=>c.state==='alive').length,
 cityEnergy:(v.civs.filter((c)=>c.state==='alive').sort((a,b)=>b.buildings - a.buildings)[0]||{}).energy||null,
 heat:!v.planet?0:v.planet.forming!=null?Math.min(1,Math.max(0,1 - v.planet.forming*1.1)+ flare()):v.planet.born3?0:Math.max(0,1 - v.planet.age / 60),
 spice:spiceAges(),tilt:tiltShown,moons:v.planet?v.planet.moons:[],rugged:v.planet?v.planet.rugged:0,
-sunK:v.planet?1:0.55 + 0.45*Math.min(1,v.totalGathered / 150),
+sunK:v.planet?1:0.55 + 0.45*Math.min(1,v.totalGathered / v.formAt),
 };
 }
 let prep=null,wasSpace=null,roomStage=0;
@@ -410,7 +410,8 @@ const w0=performance.now();seg.t=w0;seg.p={};
 const dt=Math.min(0.25,(now - prev)/ 1000);prev=now;
 if(!hidden){ema +=(dt - ema)*0.08;slowFor=ema>0.045?slowFor + dt:0;if(slowFor>3)lite=true;}
 const young=s.planet&&s.planet.cooled!==false&&s.tick - s.planet.formedAt<600;
-acc +=dt*(young?5:1);
+const forming=s.planet&&s.planet.cooled===false;
+acc +=dt*(young?5:forming?2:1);
 let n=0;
 const frozen=!!lastInfo&&(!!job||(!!settleAt&&fog<1));
 if(job){catchUp(JOB_MS);acc=0;}

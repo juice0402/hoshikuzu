@@ -143,7 +143,7 @@ for(const[x,y,c,ph,bb]of sp.twinkle){const k=Math.sin(t*1.7 + ph);if(k>0.3)add(b
 const[cx,cy]=sp.center,info={sats:[],planet:null,core:null};
 const collapse=v.planet?Math.min(1,st.grow*1.6):0;
 wreckClock(v,t,st.calm);
-if(collapse<1)info.core=drawDust(b,sp,v.totalGathered,t,collapse,TINT[v.firstPick]||(v.wreck?wreckTint(v.wreck):null));
+if(collapse<1)info.core=drawDust(b,sp,v.totalGathered*150 /(v.formAt||150),t,collapse,TINT[v.firstPick]||(v.wreck?wreckTint(v.wreck):null));
 if(!v.planet&&v.wreck)info.wreck=drawWreck(b,sp,v,t,add);
 if(v.planet){
 const ex=extras(sp,st.key,v.planet.choice,st.tilt??null,st.moons||[]),full=st.grow>=1;

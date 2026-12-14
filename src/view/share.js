@@ -277,6 +277,6 @@ export function makeShareCard(src, rect, v, seed, st = null) {
     text(h.text, M + 190, y, Z[6], '#8f96cc', 'left', iw - 198);
   });
   if ('letterSpacing' in g) g.letterSpacing = '6px';
-  text('星屑から、宇宙へ。', CARD_W - M - 8, CARD_H - 34, 28, '#f0c878', 'right');
+  text('星屑テラリウム', CARD_W - M - 8, CARD_H - 34, 28, '#f0c878', 'right'); // 正式なタイトル（12/14）
   return c;
 }

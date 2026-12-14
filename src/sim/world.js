@@ -154,7 +154,7 @@ export function formPlanet(s, choice, accent = null, forming = false) {
   if (s.lore) s.lore = 0; // ルール版12：新しい星では 町の前の知恵は0から
   const A = CHOICES.includes(accent) ? accent : null;
   const cy = s.cycle || 0, r = cy ? makeRng('planet', s.seed, `c${cy}`, choice, A || '') : A ? makeRng('planet', s.seed, choice, A) : makeRng('planet', s.seed, choice); // ルール版9：生まれ変わりの星は、回ごとに新しい星
-  const bonus = clamp(s.totalGathered / 800, 0, 0.6);
+  const bonus = clamp(Math.max(s.totalGathered, COEF.formMassAt) / 800, 0, 0.6); // 12/14：60 回でえらんでも 150 集めた時と同じ星（150 より多く集めた分は前と同じに重くなる）
   const BASE = {
     rock: { mass: 1.05 + bonus, rad: 1.0, heat: 0.75, water: 0.38, co2: 0.95, n2: 0.55, fm: 0.05, mag: 0.7 },
     ice: { mass: 0.85 + bonus, rad: 1.08, heat: 0.4, water: 0.95, co2: 0.55, n2: 0.6, fm: 0.08, mag: 0.5 },
