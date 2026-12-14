@@ -8,6 +8,7 @@ import{lifeOf,nocturnal,movesDebug,onlyDebug}from './life.js';
 import{poseImg,grassAt,dustAt,sparkleAt,holeAt,printsAt,wakeAt,ringAt,splashAt,bubblesAt,bowImg,squashImg}from './acts.js';
 import{inkCols,kickAt,liftImg,bowBackImg,mouthImg,wagImg,rollImg,flipVImg,coilImg,tongueAt,bugAt,roarAt,puffAt,toolAt,moundAt,petalAt,splashRingAt,dripAt,movesOf,MOVE_SEC,MOVE_WALK}from './moves.js';
 import{causeColor}from './touch.js';
+import{drawCrossings}from './crossing.js';
 const cl=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 const FLAPPERS=['avian','bat','insect'],SIDE_BOW=['quad','theropod','hopper','digger','insect'];
 const MOLE_D=0.9,MOLE_H=2.6,MOLE_U=0.7;
@@ -241,7 +242,7 @@ if(act&&act.k==='shelter'&&(wx.rain??0)<0.2)act=null;
 if(!act&&t>=(prev.actNext??0)){
 prev.ak=(prev.ak||0)+ 1;
 const r=rnd(id,`act${prev.ak}`),r2=rnd(id,`ad${prev.ak}`),rs=rnd(id,`as${prev.ak}`),row=rowOf(g,prev.zs??z),front=Math.round(prev.x +(prev.dir?m*0.9:m*0.1));
-prev.actNext=t + 6 + r2*10;
+prev.actNext=t + 3 + r2*5;
 const cell=(x,y)=>g.mask[Math.min(g.H - 1,Math.max(0,y))*g.W + Math.min(g.W - 1,Math.max(0,x))];
 const water=[0,1,2,-1,3].some((dy)=>[0,2,4,-1].some((dx)=>cell(front +(prev.dir?dx:-dx),row + dy)===K.WATER));
 const fi=row*g.W + Math.min(g.W - 1,Math.max(0,front)),grass=g.cls&&g.cls[fi]===4&&!snowAt(front,row);
@@ -250,7 +251,7 @@ const waterTx=()=>{if(water)return null;for(let d=2;d<80;d++)for(const sg of[1,-
 const wtx=waterTx();
 const hot=(wx.heat??0)>0.4||(se&&se.summer>0.55&&L.day>0.7&&(model.temp??15)>22),snowy=se&&se.snow>0.3&&snowAt(front,row),spring=se&&(se.spring>0.35||(se.kid!=null&&se.kid<0.35));
 const skyEv=info.aurora>0.25||(wx.mutate??0)>0.3||(info.crisis?.kind==='asteroid'&&L.night>0.4)?0.8:L.night>0.6&&(info.moons||[]).length?0.2:0;
-const pickSpecial=()=>{const cs=cands.filter((k)=>k!==prev.lastSp&&t -(prev.mvAt?.[k]??-1e9)>60&&okMove(k));return cs.length?cs[Math.floor(rs*7.3*cs.length)%cs.length]:null;};
+const pickSpecial=()=>{const cs=cands.filter((k)=>k!==prev.lastSp&&t -(prev.mvAt?.[k]??-1e9)>30&&okMove(k));return cs.length?cs[Math.floor(rs*7.3*cs.length)%cs.length]:null;};
 const fks=forced.filter((k)=>(cands.includes(k)||!['perch','preen','coil','flick','tongue','hang','roll','roar','flower','mound','wag','stretch','tool'].includes(k))&&okMove(k)&&(k!=='bathe'||water||wtx!=null)),fk=fks.find((k)=>k!==prev.lastMv)||fks[0];
 if(fk){act=startMove(fk);prev.actNext=act.until + 0.5;}else if(forced.length)prev.actNext=t + 1;
 else if((wx.rain??0)>0.3&&rs<0.8)act=startMove('shelter');
@@ -261,10 +262,10 @@ else if(nest&&l.traits.builder>0.45&&r<0.8)act={k:'build',until:t + 25,tx:nest.x
 else if(n>=2&&r>0.8)act={k:'play',t0:t,until:t + 2.4};
 else if(skyEv&&rs<skyEv*0.7&&inner())act=startMove('gaze');
 else if(snowy&&rs<0.5)act=startMove('frolic');
-else if(t - lastSpecial<8){}
-else if(n>=2&&spring&&rs<0.16&&t -(prev.mvAt?.court??-1e9)>90&&okMove('court')){act=startMove('court');lastSpecial=t;}
-else if(n>=2&&rs<0.1&&t -(prev.mvAt?.tag??-1e9)>60&&okMove('tag')){act=startMove('tag');lastSpecial=t;}
-else if(cands.length&&movers<2&&rs<0.32){const k=pickSpecial();if(k){act=startMove(k);movers++;lastSpecial=t;}}
+else if(t - lastSpecial<4){}
+else if(n>=2&&spring&&rs<0.16&&t -(prev.mvAt?.court??-1e9)>45&&okMove('court')){act=startMove('court');lastSpecial=t;}
+else if(n>=2&&rs<0.1&&t -(prev.mvAt?.tag??-1e9)>30&&okMove('tag')){act=startMove('tag');lastSpecial=t;}
+else if(cands.length&&movers<3&&rs<0.32){const k=pickSpecial();if(k){act=startMove(k);movers++;lastSpecial=t;}}
 if(act&&act.k==='bathe'&&!water&&wtx!=null){act.tx=wtx;act.until=t + 25;}
 if(act&&act.k==='shelter'){const sh=shelterFor(list,prev.x,z,m,lo,hi);act.tx=sh?sh.x:null;act.until=t + MOVE_SEC.shelter;}
 if(act&&(act.k==='perch'||act.k==='hang'||act.k==='flower')){act.spot=spotFor(act.k,list,front,z,m,null,free);if(!act.spot)act=null;}
@@ -273,9 +274,9 @@ if(act&&(act.k==='perch'||act.k==='hang'||act.k==='flower')){act.spot=spotFor(ac
 if(prev&&!chase&&!ghost&&wp==='out'&&fly&&!info.under&&!act&&t>=(prev.actNext??0)){
 prev.ak=(prev.ak||0)+ 1;
 const rs=rnd(id,`as${prev.ak}`),x0=prev.x + m / 2;
-prev.actNext=t + 8 + rnd(id,`ad${prev.ak}`)*10;
+prev.actNext=t + 4 + rnd(id,`ad${prev.ak}`)*5;
 const fk=forced.find((k)=>cands.includes(k)&&(k==='perch'||k==='hang'||k==='flower')),dayBat=plan==='bat'&&L.day>0.45;
-const pf=cands.find((c)=>c==='perch'||c==='flower'),k=fk||(dayBat&&rs<0.85?'hang':pf&&movers<2&&rs<0.4&&t - lastSpecial>=8&&t -(prev.mvAt?.[pf]??-1e9)>45?pf:null);
+const pf=cands.find((c)=>c==='perch'||c==='flower'),k=fk||(dayBat&&rs<0.85?'hang':pf&&movers<3&&rs<0.4&&t - lastSpecial>=4&&t -(prev.mvAt?.[pf]??-1e9)>25?pf:null);
 const mAt=(zz)=>Math.max(6,Math.round(32*scaleAt(zz)));
 const free=(x2,z2,r)=>clearAround(walkers,prev,x2,z2,r),spot=k&&cands.includes(k)?spotFor(k,list,x0,z,m,mAt,free)||(k==='hang'?spotFor('perch',list,x0,z,m,mAt,free):null):null;
 if(spot){act=startMove(k,{spot});if(k==='hang'&&!fk)act.until=t +(dayBat?60 + rs*60:MOVE_SEC.hang);prev.actNext=act.until + 1;movers++;if(k!=='hang')lastSpecial=t;}
@@ -532,4 +533,5 @@ list.push(ri);w.last.push(ri);
 }
 }
 }
+drawCrossings(list,g,cam,info,L,t,h,hereAll,lifeAt,quiet);
 }
