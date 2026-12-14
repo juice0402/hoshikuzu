@@ -10,6 +10,7 @@ import { makeSpace, drawSpaceScene, drawSpaceGlow, prepSpaceSteps, spaceReady } 
 import { drawWindow, drawWindowGlow, windowBooting, windowSettling, windowThings } from './view/scene.js';
 import { roomLayout, dockPitch, ROOM, drawRoomBack, drawRoomFront, drawRoomGlow, drawRoomShade, potLeafBox, drawPotLeaves } from './view/room.js';
 import { LAND, landFx, makeNoise, drawLandWindow, drawLeafSway } from './view/landing.js';
+import { makeGuide, GUIDE_DONE } from './view/guide.js';
 import { roomLight, tintRoom, drawRoomLamp, drawRoomDay } from './view/room-light.js';
 import { makeDock, makeToast, eventIcon, gatherStepOf } from './view/ui.js';
 import { drawIcon } from './view/icons.js';
@@ -51,7 +52,7 @@ let wasForming = null, fogged = false; // 星ができあがった時・窓が�
 // ---- セーブ・ロード ----
 // last ＝ しくみの時間がどこまで進んでいるか（見えている間だけ「いま」に合わせる。隠れている間に進めない）
 // revealed ＝ もう部屋を見せたか（はじめて降りるまでは、窓の外いっぱいに寄って見せる）
-let s, mode = 'space', last = Date.now(), revealed = false, job = null; // job：留守のあいだを進めているとちゅう
+let s, mode = 'space', last = Date.now(), revealed = false, job = null, guideStep = 0; // guideStep：はじめて降りた時の案内（guide.js）の何番めまで // job：留守のあいだを進めているとちゅう
 function load() {
   let raw = null;
   try { raw = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch { raw = null; }
@@ -59,6 +60,7 @@ function load() {
     if (usableUniverse(raw.universe)) {
       s = raw.universe; mode = raw.mode || 'space'; last = Number.isFinite(raw.last) ? raw.last : Date.now();
       revealed = raw.revealed ?? Boolean(s.planet); // 前の版のセーブで惑星があれば、もう部屋を知っている
+      guideStep = Number.isInteger(raw.guide) ? raw.guide : revealed ? GUIDE_DONE : 0; // 前の版で もう降りた人には 案内を出さない
       return;
     }
     // 12/14（Codex の報告 art-irai#843 の 2）：形のこわれたセーブは 別のキーにとっておいて、新しい宇宙から（起動のたびに止まらないように）
@@ -72,7 +74,7 @@ function load() {
 }
 function persist() {
   if (dbg.scene) return; // デバッグで場面へジャンプした間は、もとのセーブを守る
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, universe: s, mode, last, revealed })); } catch { /* 容量がいっぱいでも遊びは止めない */ }
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, universe: s, mode, last, revealed, guide: guideStep })); } catch { /* 容量がいっぱいでも遊びは止めない */ }
 }
 function save() { if (!document.hidden) last = Date.now() - jobTicksLeft(job) * 1000; persist(); }
 load();
@@ -155,7 +157,7 @@ const ACTIONS = {
   // 引力：はじめの1回は「引力を生む」、そのあとは「引力を強める」（12/8 しょーくん：引き寄せるより分かりやすく）
   gravity: { label: '引力を生む', icon: 'collector', run: () => act(s, 'collector') },
   collector: { label: '引力を強める', icon: 'collector', run: () => act(s, 'collector') },
-  down: { label: '降りる', icon: 'down', run: () => { const now = performance.now(); mode = 'window'; if (!revealed) { revealed = true; revealAt = now; landAt(now, false); } else { descendAt = now; landAt(now + DESCEND_MS * 0.9, true); } save(); } }, // 2回めからは部屋の演出なしで、景色が下から すっと上がってくる
+  down: { label: '降りる', icon: 'down', run: () => { const now = performance.now(); mode = 'window'; if (!revealed) { revealed = true; revealAt = now; landAt(now + REVEAL_MS * LAND.first, 0.8); } else { descendAt = now; landAt(now + DESCEND_MS * 0.9, true); } save(); } }, // 2回めからは部屋の演出なしで、景色が下から すっと上がってくる
   rock: { label: '岩', icon: 'rock', kind: 'gold', run: () => pick('rock') },
   ice: { label: '氷', icon: 'ice', kind: 'gold', run: () => pick('ice') },
   mystic: { label: 'ふしぎな石', icon: 'mystic', kind: 'gold', run: () => pick('mystic') },
@@ -189,7 +191,7 @@ function press(k) { if (job || settleAt) return; menu.touch(performance.now()); 
 const menu = makeMenu(7000, QS.get('menu') || (QS.get('sky') === '1' ? 'atmos' : null)); // 親は さわらずに7秒で閉じる（src/view/buttons.js）・?sky=1 は前の場面の名前（大気を開く）
 // 12/15 しょーくん「連打してたら、良くわからないまま降り立っちゃう」：集めるを押してから DOWN_CALM の間は 降りるを受けつけない（指を止めてから押す）
 const DOWN_CALM = 700;
-const dock = makeDock($('dock'), ACTIONS, (k) => { if (k === 'down' && performance.now() - lastGatherAt < DOWN_CALM) return; ACTIONS[k].run(); sound.press(k); });
+const dock = makeDock($('dock'), ACTIONS, (k) => { if (k === 'down' && performance.now() - lastGatherAt < DOWN_CALM) return; ACTIONS[k].run(); sound.press(k); guide.pressed(k); });
 addEventListener('resize', () => dock.fit());
 drawIcon($('turn').querySelector('canvas'), 'turn'); // 横持ちのときの「縦にしてね」の絵
 // いまの場面で出すボタン：[key, 下からの行, たまり具合 0〜1]。たまり具合は星屑÷かかる量（数字では見せない）
@@ -230,9 +232,9 @@ const REVEAL_MS = 3400;
 let revealAt = 0, descendAt = 0;
 const DESCEND_MS = 1800; // 降りる時に景色が上がってくる長さ
 // 12/15 降り立つ演出（landing.js）：landTd＝着地の時刻（はじめては すぐ・2回めからは 景色が上がりきる少し前）・landPre＝着地の前は窓を暗く
-//   はじめての時は窓に寄っているので、葉は 部屋が見えてくる ころ（LAND.firstSway）に ゆれる
+//   はじめての時は 窓に寄っている間は暗い窓だけ・部屋が見えてから（LAND.first）ざっ（12/15 しょーくん「砂嵐は画面全体じゃなくて、窓に」）
 let landTd = 0, landPre = false, landSnd = false, landSway = 0, landUntil = 0;
-function landAt(td, pre) { landTd = td; landPre = pre; landSnd = false; landSway = td + (pre ? 0 : LAND.firstSway); landUntil = Math.max(td + LAND.end, landSway + LAND.swayMs); }
+function landAt(td, pre) { landTd = td; landPre = pre; landSnd = false; landSway = td; landUntil = Math.max(td + LAND.end, landSway + LAND.swayMs); }
 const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2);
 function camera(now) {
   const p = revealed ? (revealAt ? Math.min(1, (now - revealAt) / REVEAL_MS) : 1) : 0;
@@ -256,6 +258,8 @@ const holo = makeHolo($('holo'));
 let holoUntil = 0, holoLast = false;
 // コロニーのAI（12/9 夜・src/view/assistant.js）：おかえり・つながり・時代のかわり目・年表（床の投影機 #proj をタップ）
 const ai = makeAssistant(holo, undefined, { rand: Math.random, look: () => (lastInSpace ? null : windowLook(lastInfo, castNow())) }); // 12/10：言い方は毎回えらぶ・窓の様子（つぶやき・新しい体）
+// 12/15 はじめて降りた時の案内（src/view/guide.js）：あいさつ → 窓 → 大気を指す → 押したら見まもろう（ここまで AI の ほかの話は待つ）→ 生き物・足もとの光
+const guide = makeGuide({ holo, point: (k) => dock.point(k), glowProj: (on) => $('proj').classList.toggle('point', on) }, guideStep);
 let welcomeFrom = null; // 留守の前の様子（窓のくもりが晴れたら おかえり）
 // 12/10：留守の早回しはなし。留守のあいだを進める間は窓の絵を止めて、ガラスが くもる → 今の星になってから晴れる（結果は前と同じ＝進め方は advance のまま）
 const JOB_MS = 30, JOB_FIRST = 120, FOG_IN = 0.45, FOG_OUT = 0.9, SETTLE_MAX = 4000;
@@ -322,7 +326,7 @@ function settled(now) { // 窓が今の星になった（地形の作りなお�
   const w = welcomeFrom, vv = view(s); welcomeFrom = null;
   if (w.away >= 5 * 60e3 && ((mode === 'window' && s.planet) || (vv.cycle || 0) > (w.snap.cycle || 0))) ai.welcome(w.snap, vv, w.away);
 }
-$('proj').addEventListener('click', () => { if (holo.mode === 'log') { holo.hide(); sound.se('holo_off'); } else { focus.lid = focus.wid = null; ai.timeline(view(s)); sound.se('log'); } });
+$('proj').addEventListener('click', () => { guide.tapProj(); if (holo.mode === 'log') { holo.hide(); sound.se('holo_off'); } else { focus.lid = focus.wid = null; ai.timeline(view(s)); sound.se('log'); } });
 let winShift = [0, 0]; // 景色のずれ（地ゆれ・降りる途中・scene.js の info.shake と info.lift）
 function tapWindow(bx, by) {
   const vv = view(s), ids = new Set(vv.lineages.map((o) => o.id)); // いない系統（早回しで消えかけ）は とばして、近くの いる子を。12/12：ほろびた種の最後の1体（ghostOf）は さわれる
@@ -584,7 +588,9 @@ function frame(now) {
   ctx.globalCompositeOperation = 'source-over'; // まわりの影は pix・glow・fx に先にかけてある（12/12）
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   const veiled = !!job || !!settleAt; // くもっている間は 知らせ・AIの話を出さない（晴れたら おかえり）
-  if (!veiled) buttons(v); if (veiled) seenHistory = histMark(v.history || []); else news(v); holoTick(v, now); ai.tick(v, veiled || (mode !== 'window' && !(v.cycle > 0 || v.planet?.shatter || v.wreck)), mode === 'window' && !!v.planet); // 宇宙では くだけた星と生まれかわりの話だけ
+  if (!veiled) buttons(v); if (veiled) seenHistory = histMark(v.history || []); else news(v); holoTick(v, now);
+  guide.tick({ inWindow: mode === 'window' && !!v.planet && !veiled, ready: cam.z === 1 && !landTd && fog === 0, menuOpen: menu.openNow(now), era: eraOf(v), cast: lastInSpace ? 0 : castNow().length, lastTalk: ai.lastTalk }); if (guide.step !== guideStep) { guideStep = guide.step; persist(); } // 案内が すすんだら とっておく
+  ai.tick(v, veiled || guide.holding || (mode !== 'window' && !(v.cycle > 0 || v.planet?.shatter || v.wreck)), mode === 'window' && !!v.planet); // 宇宙では くだけた星と生まれかわりの話だけ
   $('proj').classList.toggle('on', mode === 'window' && !!v.planet && cam.z === 1);
   mark('ui');
   const w = performance.now() - w0; perf.drawn++; perf.work += w; if (w > perf.max) { perf.max = w; perf.slow = { ...seg.p }; }
@@ -625,7 +631,7 @@ const debugApi = {
   perf: () => ({ ...perf.out, lite, dpr: devicePixelRatio || 1, cv: [cv.width, cv.height], low: [L.W, L.H, L.scale], job: Boolean(job) }),
   jumpTo(next, sc) {
     dbg.scene = true;
-    s = next; mode = sc.mode; revealed = sc.revealed ?? true; revealAt = 0; landTd = 0; job = null; settleAt = 0; fog = 0; fastLeft = 0; welcomeFrom = null; formAt = 0; sp = null; tiltShown = null;
+    s = next; mode = sc.mode; revealed = sc.revealed ?? true; guide.reset(guideStep = revealed ? GUIDE_DONE : 0); revealAt = 0; landTd = 0; job = null; settleAt = 0; fog = 0; fastLeft = 0; welcomeFrom = null; formAt = 0; sp = null; tiltShown = null;
     firstPick = s.firstPick || null; seenHistory = histMark(s.history); parts.length = 0; wasForming = null; fogged = false;
     debugTime = sc.time; debugSeason = sc.season; debugYear = sc.year; setLifeDebug(sc.life, sc); setContractDebug(sc); menu.set(sc.menu || (sc.sky ? 'atmos' : null), Infinity); // 場面の tilt・ecc・peri・lat（しくみの値がまだ無い所の確かめ用）
     for (const k of Object.keys(pressed)) delete pressed[k]; for (const k of Object.keys(hits)) hits[k] = []; // 前の場面の手ごたえを消す（12/9 夕：上の行のコメントの中に入っていて動いていなかった）

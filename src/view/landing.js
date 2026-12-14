@@ -5,18 +5,20 @@
 //   鉢植えの葉：着地から ゆれて だんだん おさまる（上ほど大きく・整数ドット）
 import { makeRng } from '../core/rng.js';
 
-export const LAND = { zap1: 0, zap2: 300, zap3: 460, on: 560, onMs: 750, swayMs: 2600, end: 2600, firstSway: 2600 };
+export const LAND = { zap1: 0, zap2: 300, zap3: 460, on: 560, onMs: 750, swayMs: 2600, end: 2600, first: 0.75 }; // first：はじめて降りる時は 部屋が見えてから（引く長さの 0.75）着地
 
 const ramp = (x) => Math.max(0, Math.min(1, x));
-// いまの演出の強さ。a＝着地からの ms（マイナスは着地の前）・pre＝着地の前の暗さがあるか（2回めから）
+// いまの演出の強さ。a＝着地からの ms（マイナスは着地の前）・pre＝着地の前の窓の暗さ（true＝0.55・数ならその暗さ・はじめては 0.8）
+//   12/15 しょーくん「砂嵐は画面全体じゃなくて、窓に」：はじめての時も 部屋が見えてから ざっ（窓に寄っている間は 暗い窓だけ）
 export function landFx(a, pre = true) {
+  const pd = pre === true ? 0.55 : Number(pre) || 0, base = Math.max(0.6, pd);
   const o = { dim: 0, noise: 0, bloom: 0, jx: 0, jy: 0, active: false };
   if (a == null || a > LAND.end) return o;
   o.active = true;
-  if (a < 0) { if (pre) { o.dim = 0.55; o.noise = 0.06; } return o; }
+  if (a < 0) { if (pd) { o.dim = pd; o.noise = 0.06; } return o; }
   const { zap2, zap3, on, onMs } = LAND;
-  // 暗さ：フォーンまで 0.6、そのあと なめらかに 0 へ
-  o.dim = a < on ? 0.6 : 0.6 * (1 - ramp((a - on) / onMs)) ** 2;
+  // 暗さ：フォーンまで 0.6（着地の前が もっと暗ければ その暗さ）、そのあと なめらかに 0 へ
+  o.dim = a < on ? base : base * (1 - ramp((a - on) / onMs)) ** 2;
   // 砂あらし：ざっ（強く 140ms）・ざざっ（2回）・あいだは うすく
   o.noise = a < 140 ? 0.9 - a / 400 : a < zap2 ? 0.14 : a < zap2 + 90 ? 0.75 : a < zap3 ? 0.18 : a < zap3 + 80 ? 0.6 : a < on + 120 ? 0.12 * (1 - ramp((a - on) / 120)) : 0;
   // フォーン：白い光が ひろがって消える

@@ -6,6 +6,7 @@ import{makeSpace,drawSpaceScene,drawSpaceGlow,prepSpaceSteps,spaceReady}from './
 import{drawWindow,drawWindowGlow,windowBooting,windowSettling,windowThings}from './view/scene.js';
 import{roomLayout,dockPitch,ROOM,drawRoomBack,drawRoomFront,drawRoomGlow,drawRoomShade,potLeafBox,drawPotLeaves}from './view/room.js';
 import{LAND,landFx,makeNoise,drawLandWindow,drawLeafSway}from './view/landing.js';
+import{makeGuide,GUIDE_DONE}from './view/guide.js';
 import{roomLight,tintRoom,drawRoomLamp,drawRoomDay}from './view/room-light.js';
 import{makeDock,makeToast,eventIcon,gatherStepOf}from './view/ui.js';
 import{drawIcon}from './view/icons.js';
@@ -36,7 +37,7 @@ const sound=makeSound();
 for(const evn of['pointerdown','pointerup','touchend','keydown'])addEventListener(evn,()=>sound.unlock(),{capture:true,passive:true});
 makeVolume($('snd'),$('vol'),sound);
 let wasForming=null,fogged=false;
-let s,mode='space',last=Date.now(),revealed=false,job=null;
+let s,mode='space',last=Date.now(),revealed=false,job=null,guideStep=0;
 function load(){
 let raw=null;
 try{raw=JSON.parse(localStorage.getItem(SAVE_KEY)||'null');}catch{raw=null;}
@@ -44,6 +45,7 @@ if(raw&&raw.universe&&raw.universe.schemaVersion===1){
 if(usableUniverse(raw.universe)){
 s=raw.universe;mode=raw.mode||'space';last=Number.isFinite(raw.last)?raw.last:Date.now();
 revealed=raw.revealed??Boolean(s.planet);
+guideStep=Number.isInteger(raw.guide)?raw.guide:revealed?GUIDE_DONE:0;
 return;
 }
 try{localStorage.setItem(`${SAVE_KEY}.broken`,localStorage.getItem(SAVE_KEY));}catch{}
@@ -56,7 +58,7 @@ last=raw.last||Date.now();
 }
 function persist(){
 if(dbg.scene)return;
-try{localStorage.setItem(SAVE_KEY,JSON.stringify({v:1,universe:s,mode,last,revealed}));}catch{}
+try{localStorage.setItem(SAVE_KEY,JSON.stringify({v:1,universe:s,mode,last,revealed,guide:guideStep}));}catch{}
 }
 function save(){if(!document.hidden)last=Date.now()- jobTicksLeft(job)*1000;persist();}
 load();
@@ -128,7 +130,7 @@ const ACTIONS={
 gather:{label:'集める',icon:'gather',run:()=>{act(s,'gather');burst(8);gatherStep();}},
 gravity:{label:'引力を生む',icon:'collector',run:()=>act(s,'collector')},
 collector:{label:'引力を強める',icon:'collector',run:()=>act(s,'collector')},
-down:{label:'降りる',icon:'down',run:()=>{const now=performance.now();mode='window';if(!revealed){revealed=true;revealAt=now;landAt(now,false);}else{descendAt=now;landAt(now + DESCEND_MS*0.9,true);}save();}},
+down:{label:'降りる',icon:'down',run:()=>{const now=performance.now();mode='window';if(!revealed){revealed=true;revealAt=now;landAt(now + REVEAL_MS*LAND.first,0.8);}else{descendAt=now;landAt(now + DESCEND_MS*0.9,true);}save();}},
 rock:{label:'岩',icon:'rock',kind:'gold',run:()=>pick('rock')},
 ice:{label:'氷',icon:'ice',kind:'gold',run:()=>pick('ice')},
 mystic:{label:'ふしぎな石',icon:'mystic',kind:'gold',run:()=>pick('mystic')},
@@ -157,7 +159,7 @@ share:{label:'写す',icon:'camera',kind:'corner',run:()=>shareNow()},
 function press(k){if(job||settleAt)return;menu.touch(performance.now());if(act(s,k))pressed[k]=Date.now();}
 const menu=makeMenu(7000,QS.get('menu')||(QS.get('sky')==='1'?'atmos':null));
 const DOWN_CALM=700;
-const dock=makeDock($('dock'),ACTIONS,(k)=>{if(k==='down'&&performance.now()- lastGatherAt<DOWN_CALM)return;ACTIONS[k].run();sound.press(k);});
+const dock=makeDock($('dock'),ACTIONS,(k)=>{if(k==='down'&&performance.now()- lastGatherAt<DOWN_CALM)return;ACTIONS[k].run();sound.press(k);guide.pressed(k);});
 addEventListener('resize',()=>dock.fit());
 drawIcon($('turn').querySelector('canvas'),'turn');
 function buttons(v){
@@ -190,7 +192,7 @@ const REVEAL_MS=3400;
 let revealAt=0,descendAt=0;
 const DESCEND_MS=1800;
 let landTd=0,landPre=false,landSnd=false,landSway=0,landUntil=0;
-function landAt(td,pre){landTd=td;landPre=pre;landSnd=false;landSway=td +(pre?0:LAND.firstSway);landUntil=Math.max(td + LAND.end,landSway + LAND.swayMs);}
+function landAt(td,pre){landTd=td;landPre=pre;landSnd=false;landSway=td;landUntil=Math.max(td + LAND.end,landSway + LAND.swayMs);}
 const ease=(x)=>(x<0.5?4*x*x*x:1 -(-2*x + 2)**3 / 2);
 function camera(now){
 const p=revealed?(revealAt?Math.min(1,(now - revealAt)/ REVEAL_MS):1):0;
@@ -208,6 +210,7 @@ const holo=makeHolo($('holo'));
 {const talk=holo.talk;holo.talk=(...a)=>{sound.se('ai');return talk(...a);};}
 let holoUntil=0,holoLast=false;
 const ai=makeAssistant(holo,undefined,{rand:Math.random,look:()=>(lastInSpace?null:windowLook(lastInfo,castNow()))});
+const guide=makeGuide({holo,point:(k)=>dock.point(k),glowProj:(on)=>$('proj').classList.toggle('point',on)},guideStep);
 let welcomeFrom=null;
 const JOB_MS=30,JOB_FIRST=120,FOG_IN=0.45,FOG_OUT=0.9,SETTLE_MAX=4000;
 let fog=0,settleAt=0,fastLeft=0,lastInfo=null,lastInSpace=null;
@@ -270,7 +273,7 @@ if(!welcomeFrom)return;
 const w=welcomeFrom,vv=view(s);welcomeFrom=null;
 if(w.away>=5*60e3&&((mode==='window'&&s.planet)||(vv.cycle||0)>(w.snap.cycle||0)))ai.welcome(w.snap,vv,w.away);
 }
-$('proj').addEventListener('click',()=>{if(holo.mode==='log'){holo.hide();sound.se('holo_off');}else{focus.lid=focus.wid=null;ai.timeline(view(s));sound.se('log');}});
+$('proj').addEventListener('click',()=>{guide.tapProj();if(holo.mode==='log'){holo.hide();sound.se('holo_off');}else{focus.lid=focus.wid=null;ai.timeline(view(s));sound.se('log');}});
 let winShift=[0,0];
 function tapWindow(bx,by){
 const vv=view(s),ids=new Set(vv.lineages.map((o)=>o.id));
@@ -505,7 +508,9 @@ mark('glow');
 ctx.globalCompositeOperation='source-over';
 ctx.setTransform(1,0,0,1,0,0);
 const veiled=!!job||!!settleAt;
-if(!veiled)buttons(v);if(veiled)seenHistory=histMark(v.history||[]);else news(v);holoTick(v,now);ai.tick(v,veiled||(mode!=='window'&&!(v.cycle>0||v.planet?.shatter||v.wreck)),mode==='window'&&!!v.planet);
+if(!veiled)buttons(v);if(veiled)seenHistory=histMark(v.history||[]);else news(v);holoTick(v,now);
+guide.tick({inWindow:mode==='window'&&!!v.planet&&!veiled,ready:cam.z===1&&!landTd&&fog===0,menuOpen:menu.openNow(now),era:eraOf(v),cast:lastInSpace?0:castNow().length,lastTalk:ai.lastTalk});if(guide.step!==guideStep){guideStep=guide.step;persist();}
+ai.tick(v,veiled||guide.holding||(mode!=='window'&&!(v.cycle>0||v.planet?.shatter||v.wreck)),mode==='window'&&!!v.planet);
 $('proj').classList.toggle('on',mode==='window'&&!!v.planet&&cam.z===1);
 mark('ui');
 const w=performance.now()- w0;perf.drawn++;perf.work +=w;if(w>perf.max){perf.max=w;perf.slow={...seg.p};}
@@ -539,7 +544,7 @@ set fps60(on){dbg.fps60=on;},
 perf:()=>({...perf.out,lite,dpr:devicePixelRatio||1,cv:[cv.width,cv.height],low:[L.W,L.H,L.scale],job:Boolean(job)}),
 jumpTo(next,sc){
 dbg.scene=true;
-s=next;mode=sc.mode;revealed=sc.revealed??true;revealAt=0;landTd=0;job=null;settleAt=0;fog=0;fastLeft=0;welcomeFrom=null;formAt=0;sp=null;tiltShown=null;
+s=next;mode=sc.mode;revealed=sc.revealed??true;guide.reset(guideStep=revealed?GUIDE_DONE:0);revealAt=0;landTd=0;job=null;settleAt=0;fog=0;fastLeft=0;welcomeFrom=null;formAt=0;sp=null;tiltShown=null;
 firstPick=s.firstPick||null;seenHistory=histMark(s.history);parts.length=0;wasForming=null;fogged=false;
 debugTime=sc.time;debugSeason=sc.season;debugYear=sc.year;setLifeDebug(sc.life,sc);setContractDebug(sc);menu.set(sc.menu||(sc.sky?'atmos':null),Infinity);
 for(const k of Object.keys(pressed))delete pressed[k];for(const k of Object.keys(hits))hits[k]=[];

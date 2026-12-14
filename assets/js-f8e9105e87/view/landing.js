@@ -1,13 +1,14 @@
 import{makeRng}from '../core/rng.js';
-export const LAND={zap1:0,zap2:300,zap3:460,on:560,onMs:750,swayMs:2600,end:2600,firstSway:2600};
+export const LAND={zap1:0,zap2:300,zap3:460,on:560,onMs:750,swayMs:2600,end:2600,first:0.75};
 const ramp=(x)=>Math.max(0,Math.min(1,x));
 export function landFx(a,pre=true){
+const pd=pre===true?0.55:Number(pre)||0,base=Math.max(0.6,pd);
 const o={dim:0,noise:0,bloom:0,jx:0,jy:0,active:false};
 if(a==null||a>LAND.end)return o;
 o.active=true;
-if(a<0){if(pre){o.dim=0.55;o.noise=0.06;}return o;}
+if(a<0){if(pd){o.dim=pd;o.noise=0.06;}return o;}
 const{zap2,zap3,on,onMs}=LAND;
-o.dim=a<on?0.6:0.6*(1 - ramp((a - on)/ onMs))**2;
+o.dim=a<on?base:base*(1 - ramp((a - on)/ onMs))**2;
 o.noise=a<140?0.9 - a / 400:a<zap2?0.14:a<zap2 + 90?0.75:a<zap3?0.18:a<zap3 + 80?0.6:a<on + 120?0.12*(1 - ramp((a - on)/ 120)):0;
 o.bloom=a>=on?0.22*Math.sin(Math.PI*ramp((a - on)/(onMs*0.7))):0;
 if(a<70)o.jy=2;else if(a<140)o.jy=1;
