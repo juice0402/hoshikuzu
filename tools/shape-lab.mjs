@@ -14,7 +14,7 @@ import { makeRng } from '../src/core/rng.js';
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
 const OUT = arg('out', 'shape-lab.html'), NS = Number(arg('seeds', 16)), NT = Number(arg('ticks', 9000)), SHOW = Number(arg('show', 4)), PER = 5;
 const A = { strong: [0.2, 0.32], soft: 0.1, pull: 0.06, noise: 0.12, jump: 0.05, start: 0.18 };
-const B = { strong: [0.38, 0.5], soft: 0.14, pull: 0.34, noise: 0.05, jump: 0.03, start: 0.06 };
+const B = { ...COEF.shape }; // 12/14 しょーくんが えらんだ はっきり（params.js）
 const SIDE = ['quad', 'biped', 'avian', 'theropod', 'fish', 'serpent'];
 const legsOf = (L) => (L.genome.dna.parts || []).some((x) => x.t === 'leg' && x.s >= 0.15) || ['fish', 'serpent'].includes(L.genome.dna.bodyPlan);
 const PRESS = ['nurture', 'mutate', 'spread', 'warm', 'cool', 'rain', 'wisdom'];

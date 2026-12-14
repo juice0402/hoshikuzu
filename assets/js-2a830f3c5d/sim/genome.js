@@ -1,5 +1,5 @@
 import{makeRng,clamp}from '../core/rng.js';
-import{randomDNA,mutate as mutateDNA,drawCreature}from '../art/creature.js';
+import{randomDNA,mutate as mutateDNA,drawCreature,plainDna}from '../art/creature.js';
 import{partsFromDna,syncDevs,partTraits,mutateParts,mixParts,growPart,partSize,partsSig,dropIdle}from './body.js';
 import{COEF}from './params.js';
 const r2=(v)=>Math.round(v*100)/ 100;
@@ -214,7 +214,7 @@ const SEEN=new Map();
 function seen(g,kind){
 const key=`${g.dna.seed}|${g.dna.ad||0}|${kind}|${partsSig(g.dna.parts||[])}|${g.dna.bodyPlan}`;
 if(SEEN.has(key))return SEEN.get(key);
-const a=drawCreature(g.dna,0).pixels,b=drawCreature(adaptGenome(g,kind).dna,0).pixels;
+const a=drawCreature(plainDna(g.dna),0).pixels,b=drawCreature(plainDna(adaptGenome(g,kind).dna),0).pixels;
 let n=0;for(let y=0;y<a.length;y++)for(let x=0;x<a[y].length;x++)if(a[y][x]!==(b[y]?.[x]??0))n++;
 if(SEEN.size>2000)SEEN.clear();
 SEEN.set(key,n>=ADAPT_SEEN);

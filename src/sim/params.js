@@ -188,7 +188,8 @@ export const COEF = {
   //   保管庫（くだける前）：町の家畜とノラの子を stockMax まで（保管庫と いっしょに もどる）・草の種は 保管庫をあけた時に コロニーのまわりの陸に seedPlant×量
   stockMax: 2, seedPlant: 0.06,
   // ルール版19：体のつり合い（見た目だけ・shape.js）。星のくせ：はっきりした向きは まん中から strong・ほかは soft まで／子は くせへ pull ずつよる・noise のゆれ・jump の割合で大きく跳ぶ・はじめの命は くせ±start
-  shape: { strong: [0.28, 0.45], soft: 0.1, pull: 0.18, noise: 0.07, jump: 0.04, start: 0.12 },
+  //   12/14 しょーくん「B はっきり」（ひと目で その星らしい・星の中は にた顔ぶれ）。A ほどほど は { strong: [0.2, 0.32], soft: 0.1, pull: 0.06, noise: 0.12, jump: 0.05, start: 0.18 }
+  shape: { strong: [0.38, 0.5], soft: 0.14, pull: 0.34, noise: 0.05, jump: 0.03, start: 0.06 },
 };
 
 // 地域（ルール版5）：面積・気温・湿り気は景色の地図から（src/sim/geo.js）。kind：land 陸・coast 岸（水と陸のあいだ）・sea 浅い海・deep 深い海・rare めったに出ない地形

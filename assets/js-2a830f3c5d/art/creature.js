@@ -80,16 +80,30 @@ if(LEGLESS.includes(c.bodyPlan))c.legDev=0;
 else if(c.bodyPlan!==parent.bodyPlan&&c.legDev<VISIBLE)c.legDev=0.3;
 return c;
 }
+export const SHAPE_KEYS=['legK','neckK','bodyK','limbW','taper','poise'];
+export const plainDna=(dna)=>{if(!dna||!SHAPE_KEYS.some((k)=>k in dna))return dna;const o={...dna};for(const k of SHAPE_KEYS)delete o[k];return o;};
+function shapeOf(dna){
+const k=(key)=>(typeof dna[key]==='number'?clamp(dna[key],0,1):0.5),lw=k('limbW'),t=k('taper')- 0.5;
+const m=(key,lo,hi)=>(k(key)===0.5?1:lo + k(key)*(hi - lo));
+return{
+lm:m('legK',0.45,1.55),nm:m('neckK',0.4,1.6),bm:m('bodyK',0.75,1.25),
+lw:lw<0.32?-1:lw>0.68?1:0,
+hump:Math.abs(t)<0.12?0:Math.sign(t)*Math.max(1,Math.round(Math.abs(t)*8)),
+po:Math.round((k('poise')- 0.5)*6),
+};
+}
 function dims(dna){
 const dev=(k,a,b)=>((dna[k]??0)>=VISIBLE?Math.round(a + dna[k]*b):0);
 const shape=HEAD_SHAPES.includes(dna.headShape)?dna.headShape:'round';
-const arm=dev('armDev',2,5);
+const arm=dev('armDev',2,5),sh=shapeOf(dna);
+const len=(v,m)=>(v>0?Math.max(1,Math.round(v*m)):0);
 return{
 bw:4 + dna.bodyW*4,bh:4 + dna.bodyH*4,hr:2 + dna.headSize*3,
-legLen:dev('legDev',2,5),arm,arms4:arm>0&&dna.armCount===4,
+legLen:len(dev('legDev',2,5),sh.lm),arm,arms4:arm>0&&dna.armCount===4,
 tail:dev('tailDev',2,6),wing:dev('wingDev',3,6),tent:dev('tentacleDev',2,6),
-fin:dev('finDev',2,4),horn:dev('hornDev',1,4),neck:dev('neckDev',2,7),
+fin:dev('finDev',2,4),horn:dev('hornDev',1,4),neck:dev('neckDev',2,7)?len(dev('neckDev',2,7),sh.nm):sh.nm>1.15?Math.round((sh.nm - 1)*5):0,
 shape,crest:shape==='crest'?3 + Math.round(dna.headSize):0,
+lw:sh.lw,hump:sh.hump,po:sh.po,bm:sh.bm,
 };
 }
 function eyePts(cx,cy,r,dna){

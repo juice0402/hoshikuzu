@@ -8,6 +8,7 @@ import{addEvent,eventText,markOf,markPower,milestonesFromHistory,milestoneText}f
 import{nature,applyStar,seasonMap,planetSeason,seasonKindOf,winterFx,orbitOf,tiltOf,crisisStep,crisisView,arkOf,CRISIS as CRISIS_FNS}from './nature.js';
 import{rootName,childName,lineageName,uniqueNames}from './naming.js';
 import{adaptAll,pulseStep}from './pulse.js';
+import{lifeBias,shapeChild}from './shape.js';
 export{eventText};
 const r3=(v)=>Math.round(v*1000)/ 1000;
 const r6=(v)=>Math.round(v*1e6)/ 1e6;
@@ -412,9 +413,10 @@ if(!s.civs.some((c)=>c.state==='alive'&&c.lineageId===big.id))for(const c of s.c
 if(s.eco?.host)for(const[k,v]of Object.entries(s.eco.host))if(v===small.id)s.eco.host[k]=big.id;
 return true;
 }
-function newLineage(s,genome,parent,pops,mate=null,how=''){
+function newLineage(s,genome,parent,pops,mate=null,how='',boost=1){
 const id=`L${s.nextLineage++}`;
-genome={...genome,dna:{...genome.dna,seed:`${s.seed}-${id}`,parentIds:parent?[parent.genome.dna.seed,...(mate?[mate.genome.dna.seed]:[])]:[]}};
+const dna=shapeChild(genome.dna,{root:!parent,mate:how==='fusion'&&mate?mate.genome.dna:null,bias:s.planet?.key?lifeBias(s.planet.key):null,r:makeRng('shape19',s.seed,id),boost});
+genome={...genome,dna:{...dna,seed:`${s.seed}-${id}`,parentIds:parent?[parent.genome.dna.seed,...(mate?[mate.genome.dna.seed]:[])]:[]}};
 const L={id,parentId:parent?parent.id:null,gen:parent?parent.gen + 1:0,born:s.tick,extinct:null,genome,pops,low:0,peak:0,why:null};
 L.name=parent?childName(parent,genome,pops,mate,s.planet?.rare,how):rootName(genome,pops,s.planet?.rare);
 s.lineages.push(L);
@@ -710,7 +712,7 @@ const fr=makeRng('fuse',s.seed,s.tick,L.id),sym=L.genome.symbiosis;
 if(L.genome.parasite<0.5&&fr.chance(COEF.fuseChance*sym)){genome=fuseGenome(L.genome,H.genome,key,boost);kind='fusion';}
 else if(L.genome.parasite>=0.5&&fr.chance(COEF.takeoverChance*sym*L.genome.parasite)){genome=takeoverGenome(L.genome,H.genome,key,boost);kind='takeover';}
 }
-const child=newLineage(s,genome||mutateGenome(L.genome,key,boost),L,{[where]:r3(share)},kind?H:null,kind);
+const child=newLineage(s,genome||mutateGenome(L.genome,key,boost),L,{[where]:r3(share)},kind?H:null,kind,boost);
 if(kind){child.mix={kind,with:H.id};addEvent(s,kind,child.id,{parent:L.id,host:H.id},!s.eco.seen[kind]);s.eco.seen[kind]=s.eco.seen[kind]||s.tick;}
 else addEvent(s,'speciation',child.id,{parent:L.id,plan:child.genome.dna.bodyPlan!==L.genome.dna.bodyPlan?child.genome.dna.bodyPlan:''},false);
 }
