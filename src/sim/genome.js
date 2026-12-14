@@ -2,7 +2,7 @@
 // 器官の発達度は見た目と働きの両方に使う＝退化も発達も絵に出る。ルール版4：目・角・しっぽ・色・模様にも働き（traits）
 // 変異は向きを決めずランダム（ときどき大きく跳ぶ）。どれが残るかは、生き物どうしの関係と環境（ecology.js・world.js）が決める
 import { makeRng, clamp } from '../core/rng.js';
-import { randomDNA, mutate as mutateDNA, drawCreature } from '../art/creature.js';
+import { randomDNA, mutate as mutateDNA, drawCreature, plainDna } from '../art/creature.js';
 import { partsFromDna, syncDevs, partTraits, mutateParts, mixParts, growPart, partSize, partsSig, dropIdle } from './body.js';
 import { COEF } from './params.js';
 
@@ -264,7 +264,7 @@ const SEEN = new Map();
 function seen(g, kind) {
   const key = `${g.dna.seed}|${g.dna.ad || 0}|${kind}|${partsSig(g.dna.parts || [])}|${g.dna.bodyPlan}`;
   if (SEEN.has(key)) return SEEN.get(key);
-  const a = drawCreature(g.dna, 0).pixels, b = drawCreature(adaptGenome(g, kind).dna, 0).pixels;
+  const a = drawCreature(plainDna(g.dna), 0).pixels, b = drawCreature(plainDna(adaptGenome(g, kind).dna), 0).pixels; // ルール版19：つり合い（見た目だけ）は のぞいて くらべる＝しくみは前と同じ
   let n = 0; for (let y = 0; y < a.length; y++) for (let x = 0; x < a[y].length; x++) if (a[y][x] !== (b[y]?.[x] ?? 0)) n++;
   if (SEEN.size > 2000) SEEN.clear();
   SEEN.set(key, n >= ADAPT_SEEN);

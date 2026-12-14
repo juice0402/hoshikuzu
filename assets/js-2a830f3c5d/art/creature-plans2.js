@@ -1,6 +1,6 @@
 import{clamp}from '../core/rng.js';
 import{ROLE}from './palette.js';
-import{SIZE,GROUND,put,line,ellipse,poly,headStack,fitHorn,rim,cx}from './creature-plans.js';
+import{SIZE,GROUND,put,line,ellipse,poly,headStack,fitHorn,rim,cx,lw,limb,humpSide}from './creature-plans.js';
 const M=ROLE.MAIN,A=ROLE.ACCENT,L=ROLE.LIGHT,S=ROLE.SHADOW;
 const AD=11;
 const R=Math.round;
@@ -52,21 +52,23 @@ const an={side:true,body:[ax,ay,arx,ary],head:[hx,hy,hr,hr],legs:8,horns:o.horn?
 return{eye:[hx + 0.5,hy - 0.3,Math.min(hr,1.5)],area:[ax - arx,ay - ary,hx + hr,bot],sprout,an};
 }
 function theropod({g,dna,d,p}){
-const ry=Math.min(R(2.5 + dna.bodyH*2.5),5),rx=Math.min(4 + dna.bodyW*3,7),sw=p.swim||0;
+const bm=d.bm||1,ry=Math.min(R(2.5 + dna.bodyH*2.5),5),rx=bm===1?Math.min(4 + dna.bodyW*3,7):Math.min((4 + dna.bodyW*3)*bm,8),sw=p.swim||0;
 const leg=clamp(d.legLen||3,3,6),cy0=GROUND - leg - ry + 1,cxx=13,cy=cy0 + p.bob;
 const hr=2.4 + dna.headSize*1.5,hrx=hr*1.3,hry=hr*0.85,nk=d.neck||0;
 const{o,up}=fitHorn({horn:d.horn,crest:d.crest,side:true},hrx,hry,cy0 - ry - 3 - nk);
-const hy=Math.max(R(cy0 - ry - 1 - nk),up + 2)+ p.bob,hx=Math.min(R(cxx + rx + hrx*0.55 + nk*0.2),Math.floor(29.5 - hrx));
+const po=d.po||0;
+const hy=Math.max(Math.min(R(cy0 - ry - 1 - nk - po),cy0 + ry - 2),up + 2)+ p.bob,hx=Math.min(R(cxx + rx + hrx*0.55 + nk*0.2 + Math.max(0,-po)*0.5),Math.floor(29.5 - hrx));
 const tl=4 + R((d.tail||2)*0.8),tx0=R(cxx - rx)+ 1,tail=[tx0,cy - 1,cx(tx0 - tl),cy - 1 - R(tl*0.25)+ sw];
 poly(g,[[tx0 + 1,cy - R(ry*0.6)],[tx0 + 1,cy + R(ry*0.4)],[tail[2],tail[3]]],M);
 const W=d.wing?Math.min(d.wing,cy0 - ry - 2):0;
 if(W)for(let i=0;i<W;i++)line(g,cxx,cy - ry + 1,cxx - i,cy - ry + 1 - W + i,A);
 if(d.fin)poly(g,[[cxx - 3,cy - ry + 1],[cxx + 2,cy - ry + 1],[cxx - 1 - sw,cy - ry - d.fin - 1]],A);
-{const off=-p.step;line(g,cxx - 1,cy + 1,cxx - 1 + off,off>0?GROUND - 1:GROUND,S,2);put(g,cxx + 1 + off,off>0?GROUND - 1:GROUND,S);}
+{const off=-p.step;line(g,cxx - 1,cy + 1,cxx - 1 + off,off>0?GROUND - 1:GROUND,S,lw(d,2));put(g,cxx + 1 + off,off>0?GROUND - 1:GROUND,S);}
 ellipse(g,cxx,cy,rx,ry,M);
+humpSide(g,cxx,cy,rx,ry,d.hump,M);
 ellipse(g,cxx + 1,cy + ry*0.35,1.8,2.2,M);
-{const off=p.step;line(g,cxx + 1,cy + 1,cxx + 1 + off,off>0?GROUND - 1:GROUND,M,2);put(g,cxx + 3 + off,off>0?GROUND - 1:GROUND,M);}
-line(g,cxx + rx - 2,cy - 1,hx - 1,hy + 1,M,3);
+{const off=p.step;line(g,cxx + 1,cy + 1,cxx + 1 + off,off>0?GROUND - 1:GROUND,M,lw(d,2));put(g,cxx + 3 + off,off>0?GROUND - 1:GROUND,M);}
+limb(g,cxx + rx - 2,cy - 1,hx - 1,hy + 1,M,d,3);
 headStack(g,hx,hy,hrx,hry,o);
 const my=hy + R(hry*0.4);line(g,hx - R(hrx*0.3),my,hx + R(hrx)- 1,my,S);
 const al=1 + R((d.arm||0)*0.35);line(g,cxx + R(rx)- 1,cy + 1,cxx + R(rx)- 1 + al,cy + 1 + al,M);

@@ -6,6 +6,17 @@ export const VISIBLE=0.15;
 const M=ROLE.MAIN,A=ROLE.ACCENT,L=ROLE.LIGHT,S=ROLE.SHADOW,GL=ROLE.GLOW;
 const R=Math.round;
 export const cx=(x)=>clamp(x,2,SIZE - 3);
+export const lw=(d,w)=>Math.max(1,w +(d.lw||0));
+export function limb(g,x0,y0,x1,y1,v,d,w=1){
+const t=d.lw||0;
+line(g,x0,y0,x1,y1,v,Math.max(1,w + Math.min(0,t)));
+if(t>0)line(g,x0,y0 + 1,x1,y1 + 1,v,w);
+}
+export function humpSide(g,x,y,rx,ry,h,v){
+if(!h)return;
+const a=Math.abs(h),s=h<0?1:-1;
+ellipse(g,x + s*rx*0.42,y - a*0.55,rx*0.58,ry + a*0.5,v);
+}
 export function grid(floor=SIZE - 1){
 const g=Array.from({length:SIZE},()=>new Array(SIZE).fill(0));
 g.floor=floor;
@@ -137,7 +148,7 @@ function fanWings(g,x,y,wing){
 for(let i=0;i<wing;i++){line(g,x - 2,y,x - 2 - i,y - wing + i,A);line(g,x + 2,y,x + 2 + i,y - wing + i,A);}
 }
 function biped({g,d,p}){
-const ry=Math.min(R(d.bh),7),bw=d.bw;
+const bm=d.bm||1,ry=bm===1?Math.min(R(d.bh),7):Math.min(R(d.bh*bm),bm>1?8:7),bw=d.bw;
 const[hrx,hry]=headRadii(d.shape,d.hr);
 const nk=d.neck||0;
 const{o,up}=fitHorn({horn:d.horn,crest:d.crest,fin:d.fin},hrx,hry,GROUND - 2*ry - R(hry)- 1 - nk);
@@ -147,21 +158,22 @@ const bob=leg>0?p.bob:0,x=16 +(leg>0?0:p.step);
 const by=by0 + bob;
 if(leg>0)for(const s of[-1,1]){
 const lifted=p.step===-s;
-line(g,x + s*bw*0.45,by + ry - 1,x + s*bw*0.45,lifted?GROUND - Math.min(2,leg):GROUND,M,2);
+line(g,x + s*bw*0.45,by + ry - 1,x + s*bw*0.45,lifted?GROUND - Math.min(2,leg):GROUND,M,lw(d,2));
 }
 const sw=p.swim||0;
-if(d.tail)line(g,x,by + ry - 2,cx(x - d.tail),by + ry - 1 - R(d.tail / 2)+ sw,M);
+if(d.tail)limb(g,x,by + ry - 2,cx(x - d.tail),by + ry - 1 - R(d.tail / 2)+ sw,M,d);
 ellipse(g,x,by,bw*0.75,ry,M);
+if(d.hump){const a=Math.abs(d.hump);ellipse(g,x,by +(d.hump<0?-1:1)*ry*0.45,bw*0.75 + a*0.6,ry*0.6,M);}
 if(d.arm)for(const s of[-1,1]){
 const sx=bw*0.7,sw=p.step*s;
 if(d.arms4){
-line(g,x + s*sx,by - 1,cx(x + s*(sx + d.arm)),by - 3 + sw,M);
-line(g,x + s*sx,by + 1,cx(x + s*(sx + d.arm*0.8)),by + 4 - sw,M);
-}else line(g,x + s*sx,by - 1,cx(x + s*(sx + d.arm)),by + 2 + sw,M);
+line(g,x + s*sx,by - 1,cx(x + s*(sx + d.arm)),by - 3 + sw,M,lw(d,1));
+line(g,x + s*sx,by + 1,cx(x + s*(sx + d.arm*0.8)),by + 4 - sw,M,lw(d,1));
+}else line(g,x + s*sx,by - 1,cx(x + s*(sx + d.arm)),by + 2 + sw,M,lw(d,1));
 }
 if(d.wing)fanWings(g,x,by - 2,Math.min(d.wing,by0 - 4));
 const hy=by - ry - R(hry)+ 1 - nkU;
-if(nkU)line(g,x,by - ry + 1,x,hy + R(hry)- 1,M,2);
+if(nkU)line(g,x,by - ry + 1,x,hy + R(hry)- 1,M,lw(d,2));
 headStack(g,x,hy,hrx,hry,o);
 const sprout=[[x - 1,hy - hry + 1,-115],[x + 1,hy - hry + 1,-65],rim(x,by,bw*0.75,ry,-0.65,-140),rim(x,by,bw*0.75,ry,0.65,-40),[x,hy - hry + 1,-90]];
 const an={side:false,body:[x,by,bw*0.75,ry],head:[x,hy,hrx,hry],legs:leg>0?2:0,horns:o.horn?2:0,hang:[x,hy + R(hry)- 1,hrx*0.6],
@@ -169,7 +181,7 @@ wing:d.wing?['fan',x,by - 2,Math.min(d.wing,by0 - 4)]:null,tail:d.tail?[x,by + r
 return{eye:[x,hy,hrx],area:[x - bw,by - ry,x + bw,by + ry],sprout,an};
 }
 function quad({g,dna,d,p}){
-const ry=Math.min(R(3 + dna.bodyH*3),6),rx=Math.min(5 + dna.bodyW*5,10);
+const bm=d.bm||1,ry=Math.min(R(3 + dna.bodyH*3),6),rx=bm===1?Math.min(5 + dna.bodyW*5,10):Math.min((5 + dna.bodyW*5)*bm,11);
 const legs=d.legLen;
 const cy0=GROUND - legs - ry +(legs?1:0);
 const bob=legs?p.bob:0,cxx=15 +(legs?0:p.step);
@@ -177,22 +189,24 @@ const cy=cy0 + bob;
 const[hrx,hry]=headRadii(d.shape,d.hr,true);
 const nk=d.neck||0;
 const{o,up}=fitHorn({horn:d.horn,crest:d.crest,side:true},hrx,hry,cy0 - ry - 2 - nk);
-const hy=Math.max(cy0 - ry - nk,up + 2)+ bob;
-const hx=Math.min(R(cxx + rx + hrx - 2 + nk*0.25),Math.floor(29.5 - hrx));
+const po=d.po||0,low=Math.max(0,-po);
+const hy=Math.max(Math.min(cy0 - ry - nk - po,cy0 + ry - 2),up + 2)+ bob;
+const hx=Math.min(R(cxx + rx + hrx - 2 + nk*0.25 + low*0.5),Math.floor(29.5 - hrx));
 if(legs)[-0.7,-0.35,0.35,0.7].forEach((f,i)=>{
 const off=(i%2?-1:1)*p.step;
-line(g,cxx + rx*f,cy + ry - 1,cxx + rx*f + off,off>0?GROUND - 1:GROUND,M,2);
+line(g,cxx + rx*f,cy + ry - 1,cxx + rx*f + off,off>0?GROUND - 1:GROUND,M,lw(d,2));
 });
 const sw=p.swim||0;
-if(d.tail)line(g,cxx - rx,cy - 1,cx(cxx - rx - d.tail),cy - 1 - R(d.tail / 2)+ sw,M);
+if(d.tail)limb(g,cxx - rx,cy - 1,cx(cxx - rx - d.tail),cy - 1 - R(d.tail / 2)+ sw,M,d);
 if(d.wing){const w=Math.min(d.wing,cy0 - ry - 2);for(let i=0;i<w;i++)line(g,cxx,cy - ry + 1,cxx - i,cy - ry + 1 - w + i,A);}
 if(d.fin){const fx=R(cxx - rx*0.45),fy=cy - ry + 1;poly(g,[[fx - 1,fy],[fx + d.fin,fy],[fx - 1 - sw,fy - d.fin]],A);}
 ellipse(g,cxx,cy,rx,ry,M);
-line(g,cxx + rx - 2,cy - 1,hx,hy + 1,M,2);
+humpSide(g,cxx,cy,rx,ry,d.hump,M);
+limb(g,cxx + rx - 2,cy - 1,hx,hy + 1,M,d,2);
 headStack(g,hx,hy,hrx,hry,o);
 if(d.arm){
-line(g,cxx + rx*0.5,cy - ry + 1,cx(cxx + rx*0.5 + d.arm),cy - ry - d.arm + 2,M);
-if(d.arms4)line(g,cxx + rx*0.15,cy - ry + 1,cx(cxx + rx*0.15 + d.arm*0.8),cy - ry - R(d.arm*0.8)+ 2,M);
+line(g,cxx + rx*0.5,cy - ry + 1,cx(cxx + rx*0.5 + d.arm),cy - ry - d.arm + 2,M,lw(d,1));
+if(d.arms4)line(g,cxx + rx*0.15,cy - ry + 1,cx(cxx + rx*0.15 + d.arm*0.8),cy - ry - R(d.arm*0.8)+ 2,M,lw(d,1));
 }
 const sprout=[rim(cxx,cy,rx,ry,-0.4,-120),rim(cxx,cy,rx,ry,0.1,-95),rim(cxx,cy,rx,ry,-0.75,-150),rim(cxx,cy,rx,ry,0.5,-75),[hx,hy - hry + 1,-95]];
 const an={side:true,body:[cxx,cy,rx,ry],head:[hx,hy,hrx,hry],legs:legs?4:0,horns:o.horn?(o.horn>=3?2:1):0,hang:[hx,hy + R(hry)- 1,hrx*0.5],
@@ -323,7 +337,7 @@ neck:[x,GROUND - R(h*0.72),m*0.75,Math.max(2,R(h*0.22))]};
 return{eye:[x,GROUND - R(h*0.72),Math.max(2,m*0.6)],area:[x - m,gt,x + m,GROUND],sprout,an};
 }
 function serpent({g,dna,d,p}){
-const r=1.4 + dna.bodyH*1.4,x0=clamp(6 - R((d.tail||0)*0.6),2,6),x1=22 - R(dna.headSize*2);
+const r=(1.4 + dna.bodyH*1.4)*(d.lw>0?1.3:d.lw<0?0.78:1),x0=clamp(6 - R((d.tail||0)*0.6)-(d.bm>1?R((d.bm - 1)*12):0),2,6),x1=22 - R(dna.headSize*2)-(d.bm<1?R((1 - d.bm)*16):0);
 const ph=((p.ph||0)*Math.PI)/ 2,amp=1 + dna.bodyW*1.2,k=0.6,N=x1 - x0,lift=d.legN?3:0;
 const rr=(x)=>r*(0.4 + 0.6*Math.min(1,((x - x0)/ N)*1.7));
 const cy=(x)=>GROUND + 0.5 - lift - rr(x)- amp*(0.5 + 0.5*Math.sin(ph -(x - x0)*k));
@@ -334,7 +348,7 @@ const pts=[];
 if(d.wing){const xw=R(x0 + N*0.62),yw=R(cy(xw)- rr(xw))+ 1,w=Math.min(d.wing + 1,yw - 3);if(w>1)for(let i=0;i<w;i++)line(g,xw,yw,xw - i,yw - w + i,A);}
 if(d.fin){const xf=R(x0 + N*0.45),yf=R(cy(xf)- rr(xf))+ 1;poly(g,[[xf - 2,yf],[xf + 2,yf],[xf - 2,yf - 1 - R(d.fin*0.6)]],A);}
 for(let x=x0;x<=x1;x +=0.5){ellipse(g,x,cy(x),rr(x),rr(x),M);if(x%2===0)pts.push([x,cy(x),rr(x)]);}
-line(g,x1,ye,hx - 1,hy + 1,M,2);
+limb(g,x1,ye,hx - 1,hy + 1,M,d,2);
 if(d.arm)line(g,x1 - 2,R(cy(x1 - 2)- rr(x1 - 2))+ 1,cx(x1 - 2 + d.arm*0.7),R(cy(x1 - 2))- d.arm,M);
 headStack(g,hx,hy,hrx,hry,o);
 const mid=x0 + R(N*0.6),sprout=[0.3,0.5,0.7,0.85,0.6].map((t,i)=>{const x=R(x0 + N*t);return[x,R(cy(x)- rr(x))+ 1,[-110,-90,-70,-95,-80][i]];});
@@ -343,19 +357,21 @@ wing:null,tail:null,pts};
 return{eye:[hx,hy,Math.min(hrx,2)],area:[x0,Math.min(hy - hry,GROUND - 2*r - amp),hx + hrx,GROUND],sprout,an};
 }
 function avian({g,dna,d,p}){
-const ry=Math.min(R(2.5 + dna.bodyH*2.5),5),rx=Math.min(3.5 + dna.bodyW*3.5,7),air=!!p.air;
+const bm=d.bm||1,ry=Math.min(R(2.5 + dna.bodyH*2.5),5),rx=bm===1?Math.min(3.5 + dna.bodyW*3.5,7):Math.min((3.5 + dna.bodyW*3.5)*bm,8),air=!!p.air;
 const legs=Math.max(2,d.legLen||0),cy0=GROUND - legs - ry + 1,cy=cy0 +(air?0:p.bob),cxx=14;
 const[hrx,hry]=headRadii(d.shape,1.5 + dna.headSize*1.4,true),nk=d.neck||0;
 const{o,up}=fitHorn({horn:d.horn,crest:d.crest,side:true},hrx,hry,cy0 - ry - 3 - nk);
-const hy=Math.max(cy0 - ry - 1 - nk,up + 2)+(air?0:p.bob),hx=Math.min(R(cxx + rx + hrx*0.6 + nk*0.2),Math.floor(27.5 - hrx));
+const po=d.po||0;
+const hy=Math.max(Math.min(cy0 - ry - 1 - nk - po,cy0 + ry - 2),up + 2)+(air?0:p.bob),hx=Math.min(R(cxx + rx + hrx*0.6 + nk*0.2 + Math.max(0,-po)*0.5),Math.floor(27.5 - hrx));
 if(!air)for(const s of[-1,1]){
 const lx=cxx + s*1,off=p.step*s,fy=off>0?GROUND - 1:GROUND;
-line(g,lx,cy + ry - 1,lx + off,fy,S);put(g,lx + off + 1,fy,S);
+line(g,lx,cy + ry - 1,lx + off,fy,S,d.lw>0?2:1);put(g,lx + off + 1,fy,S);
 }else line(g,cxx - 1,cy + ry - 1,cxx - 3,cy + ry,S);
 const tl=2 + R((d.tail||0)*0.6),tx=cxx - rx + 1,tyy=cy - 1;
 for(const[dx,dy,v]of[[-tl,-R(tl*0.5),M],[-tl,0,A],[-R(tl*0.8),R(tl*0.35),M]])line(g,tx,tyy,cx(tx + dx),Math.min(GROUND - 1,tyy + dy),v);
-line(g,cxx + rx - 2,cy - 1,hx - 1,hy + 1,M,2);
+limb(g,cxx + rx - 2,cy - 1,hx - 1,hy + 1,M,d,2);
 ellipse(g,cxx,cy,rx,ry,M);
+humpSide(g,cxx,cy,rx,ry,d.hump,M);
 const W=Math.max(2,d.wing||0),sx=cxx + 1,sy=cy - ry + 2;
 if(air){const k=[0.2,1,0.2,-0.6][((p.ph||0)%4 + 4)%4],ty=Math.max(2,R(sy - W*1.2*k));poly(g,[[sx + 1,sy],[sx - 2,sy + 1],[cx(sx - 2 - W),ty]],A);}
 else if(!d.look)ellipse(g,cxx - 1,cy - 0.5,Math.max(1.5,rx*0.55 + W*0.15),Math.max(1,ry*0.55),A);
@@ -375,12 +391,13 @@ wing:['back',sx,sy,W],tail:[tx,tyy,cx(tx - tl),tyy - R(tl*0.5)],air};
 return{eye:[hx,hy,Math.min(hrx,1.6)],area:[cxx - rx,cy - ry,cxx + rx,cy + ry],sprout,an};
 }
 function fish({g,dna,d,p}){
-const ry=Math.min(R(2.5 + dna.bodyH*3),6),rx=Math.min(6 + dna.bodyW*4,10),cxx=16,cy=GROUND - ry -(d.legN?3:0),sw=p.swim||0;
+const bm=d.bm||1,ry=Math.min(R(2.5 + dna.bodyH*3),6),rx=bm===1?Math.min(6 + dna.bodyW*4,10):Math.min((6 + dna.bodyW*4)*bm,11),cxx=16,cy=GROUND - ry -(d.legN?3:0),sw=p.swim||0;
 const tl=clamp(3 + R((d.tail||2)*0.5),3,6),tx=R(cxx - rx + 1);
 poly(g,[[tx,cy],[cx(tx - tl),Math.max(2,cy - tl + sw)],[cx(tx - tl + 1),Math.min(GROUND,cy + R(tl*0.7)+ sw)]],A);
 const df=1 + R(d.fin?d.fin*0.8:1);poly(g,[[cxx - 3,cy - ry + 1],[cxx + 2,cy - ry + 1],[cxx - 3 - sw,Math.max(2,cy - ry - df)]],A);
 if(d.wing)poly(g,[[cxx + 1,cy],[cxx + 3,cy + 1],[cx(cxx - 2 - d.wing),Math.max(2,cy - 2 - R(d.wing*0.4)- sw)]],A);
 ellipse(g,cxx,cy,rx,ry,M);
+if(d.hump)ellipse(g,cxx +(d.hump<0?1:-1)*rx*0.4,cy,rx*0.6,Math.min(ry + Math.abs(d.hump)*0.5,GROUND - cy),M);
 poly(g,[[cxx + 2,cy + 1],[cxx + 4,cy + 1],[cxx + 1 - sw,Math.min(GROUND - 1,cy + 2 + R(ry*0.3))]],A);
 if(d.arm)line(g,cxx + R(rx*0.5),cy + R(ry*0.6),cx(cxx + R(rx*0.5)+ d.arm*0.6),Math.min(GROUND,cy + ry),M);
 const hx=cxx + R(rx*0.55),hy=cy - R(ry*0.25),hrx=rx*0.45,hry=Math.max(1.5,ry*0.7);
