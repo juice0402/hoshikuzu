@@ -67,7 +67,25 @@ else w=Math.max(w,tw);
 if(w)root.style.setProperty('--colw',`${Math.ceil(w + 12)}px`);
 }
 document.fonts?.load('17px "Stick Hoshi"','集める').then(fit,fit);
-return{update,fit};
+function branch(from,slots){
+if(!slots.length||from==null||from<0)return;
+const top=Math.max(...slots),base=Math.min(from,...slots),w=document.createElement('div');
+w.className='branch';
+const trunk=document.createElement('i');
+trunk.className='trunk';
+trunk.style.cssText=`--s:${base};--n:${top - base}`;
+w.appendChild(trunk);
+[...slots].sort((a,b)=>a - b).forEach((sl,i)=>{
+const t=document.createElement('i');
+t.className='twig';
+t.style.cssText=`--s:${sl};--d:${EXIT_MS + 380 + i*110}ms`;
+w.appendChild(t);
+});
+root.appendChild(w);
+setTimeout(()=>w.remove(),EXIT_MS + 380 + slots.length*110 + 1600);
+}
+const slotOf=(k)=>(els[k]&&els[k].shown?els[k].slot:-1);
+return{update,fit,branch,slotOf};
 }
 export function makeToast(el,ms=3400){
 const cv=el.querySelector('canvas'),queue=[];

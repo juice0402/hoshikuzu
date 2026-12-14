@@ -80,7 +80,27 @@ export function makeDock(root, defs, onPress) {
     if (w) root.style.setProperty('--colw', `${Math.ceil(w + 12)}px`);
   }
   document.fonts?.load('17px "Stick Hoshi"', '集める').then(fit, fit);
-  return { update, fit };
+  // 12/14（Codex の助言 U1・art-irai#843・しょーくんがえらんだ）：親のボタンを はじめて押した時だけ、
+  // 親の行から光の幹がのび、中のボタンの線へ枝分かれする（ことば・数字は足さない）。中のボタンが入ってくる間あいに合わせる
+  function branch(from, slots) {
+    if (!slots.length || from == null || from < 0) return;
+    const top = Math.max(...slots), base = Math.min(from, ...slots), w = document.createElement('div');
+    w.className = 'branch';
+    const trunk = document.createElement('i');
+    trunk.className = 'trunk';
+    trunk.style.cssText = `--s:${base};--n:${top - base}`;
+    w.appendChild(trunk);
+    [...slots].sort((a, b) => a - b).forEach((sl, i) => {
+      const t = document.createElement('i');
+      t.className = 'twig';
+      t.style.cssText = `--s:${sl};--d:${EXIT_MS + 380 + i * 110}ms`;
+      w.appendChild(t);
+    });
+    root.appendChild(w);
+    setTimeout(() => w.remove(), EXIT_MS + 380 + slots.length * 110 + 1600);
+  }
+  const slotOf = (k) => (els[k] && els[k].shown ? els[k].slot : -1);
+  return { update, fit, branch, slotOf };
 }
 
 // 知らせは1つずつ順番に（たまっても新しい2つだけ）
