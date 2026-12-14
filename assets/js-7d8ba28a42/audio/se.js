@@ -2,8 +2,10 @@ import{R,pickOne}from './engine.js';
 const HI=[86,88,90,93,95];
 const mar=(E,m,t,v)=>E.bell(m,t,v,{bus:'s',ratio:4,idx:0.35,dec:0.8,send:0.3});
 const S=(E)=>E.now()+ 0.01;
+const gstep=(E,k)=>{const t=S(E);[74,78,81,86].slice(0,k + 1).forEach((m,i)=>E.bell(m + 2*k,t + i*0.07,0.4 + 0.08*k,{bus:'s',ratio:2,dec:1.3 + 0.3*k,send:0.5}));};
 export const SE={
 tap(E){const t=S(E);E.bell(pickOne(HI),t,R(0.6,0.9),{bus:'s',send:0.35,dec:1.2,ratio:3.5});E.nz({t,d:0.08,amp:0.04,type:'highpass',f:7000});},
+gstep1(E){gstep(E,1);},gstep2(E){gstep(E,2);},gstep3(E){gstep(E,3);},
 pull(E){const t=S(E);E.nz({t,type:'lowpass',f:200,f2:900,d:0.9,a:0.25,amp:0.18,q:0.8,send:0.3});E.bell(69,t + 0.25,0.6,{bus:'s',ratio:2,dec:1.8,send:0.4});},
 rock(E){const t=S(E);E.bell(64,t,0.8,{bus:'s',ratio:1.5,idx:0.6,dec:0.9,send:0.3});E.bell(71,t + 0.08,0.6,{bus:'s',ratio:1.5,idx:0.6,dec:1,send:0.3});E.nz({t,d:0.12,amp:0.08,type:'lowpass',f:700});},
 ice(E){const t=S(E);E.bell(88,t,0.7,{bus:'s',ratio:3.5,dec:1.4,send:0.4});E.bell(95,t + 0.07,0.6,{bus:'s',ratio:3.5,dec:1.6,send:0.4});},

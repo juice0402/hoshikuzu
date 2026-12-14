@@ -10,7 +10,7 @@ import { makeSpace, drawSpaceScene, drawSpaceGlow, prepSpaceSteps, spaceReady } 
 import { drawWindow, drawWindowGlow, windowBooting, windowSettling, windowThings } from './view/scene.js';
 import { roomLayout, dockPitch, ROOM, drawRoomBack, drawRoomFront, drawRoomGlow, drawRoomShade } from './view/room.js';
 import { roomLight, tintRoom, drawRoomLamp, drawRoomDay } from './view/room-light.js';
-import { makeDock, makeToast, eventIcon } from './view/ui.js';
+import { makeDock, makeToast, eventIcon, gatherStepOf } from './view/ui.js';
 import { drawIcon } from './view/icons.js';
 import { makeShareCard } from './view/share.js';
 import { pickCreature, focus, castNow, ghostOf } from './view/land/things.js';
@@ -22,6 +22,7 @@ import { WAIT_SAY } from './view/talk-lines.js';
 import { windowButtons, makeMenu, syncMode, GROUPS } from './view/buttons.js';
 import { makeSound } from './audio/sound.js';
 import { makeVolume } from './view/volume.js';
+import { COEF } from './sim/params.js';
 
 const SAVE_KEY = 'hoshikuzu.v1';
 // 見た目の確かめ用：?time=0.3 で地上の時間帯を止める（0 日の出・0.33 昼・0.66 日の入り・0.83 夜）
@@ -114,6 +115,17 @@ function burst(n) {
   const r = makeRng('burst', s.totalGathered, n);
   for (let i = 0; i < n; i++) parts.push({ a: r.range(0, Math.PI * 2), d: r.range(50, 85), t: 0 });
 }
+// 12/15（Codex の助言 U2・art-irai#849・しょーくんがえらんだ）：はじめの星屑（星ができる前）は 1/4・2/4・3/4（60回なら15・30・45回）で
+//   雲が1回ふくらみ・集めるの線が1段ずつ強く光り・音が1段ずつ高く（ことば・数字・ボタンは足さない。見た目と音だけ・しくみは同じ）
+const GSTEP_SE = ['gstep1', 'gstep2', 'gstep3'], GSTEP_MS = 900;
+let gStep = -1, gStepAt = -1e9; // -1：まだ見ていない（読みなおした時は光らせずに段だけ合わせる）
+function gatherStep() {
+  const k = gatherStepOf(s.planet, s.totalGathered + s.queue.filter((q) => q.type === 'gather').length, COEF.formAt); // 押した分は次の tick で数に入る
+  if (gStep < 0 || k <= gStep) { gStep = k; dock.glint('gather', k, false); return; }
+  gStep = k; gStepAt = performance.now();
+  burst(6 + 6 * k); dock.glint('gather', k, true); sound.se(GSTEP_SE[k - 1]);
+}
+const gatherSwell = () => { const p = 1 - (performance.now() - gStepAt) / GSTEP_MS; return p > 0 && gStep > 0 ? p * p * (0.4 + 0.2 * gStep) : 0; };
 // 材料は2つえらぶ（1つめが主・2つめをまぜる）。1つめを押すと、ボタンが入れかわって円盤がその色にそまる
 let firstPick = s.firstPick || null;
 const pick = (choice) => {
@@ -129,7 +141,7 @@ const openGroup = (g) => {
   if (!taught.includes(g) && menu.openNow(performance.now()) === g) teach = { g, from: dock.slotOf(g) };
 };
 const ACTIONS = {
-  gather: { label: '集める', icon: 'gather', run: () => { act(s, 'gather'); burst(8); } },
+  gather: { label: '集める', icon: 'gather', run: () => { act(s, 'gather'); burst(8); gatherStep(); } },
   // 引力：はじめの1回は「引力を生む」、そのあとは「引力を強める」（12/8 しょーくん：引き寄せるより分かりやすく）
   gravity: { label: '引力を生む', icon: 'collector', run: () => act(s, 'collector') },
   collector: { label: '引力を強める', icon: 'collector', run: () => act(s, 'collector') },
@@ -322,6 +334,7 @@ cv.addEventListener('pointerdown', (e) => {
   const r = makeRng('tap', s.totalGathered, s.queue.length);
   const a = Math.atan2(by - CY, bx - CX), d = Math.hypot(bx - CX, by - CY);
   for (let i = 0; i < 5; i++) parts.push({ a: a + r.range(-0.25, 0.25), d: Math.max(20, d + r.range(-6, 6)), t: 0 });
+  gatherStep();
 });
 
 // ---- 写す（シェア画像・src/view/share.js）：画像をすぐ大きく見せる（長押しで保存）。端末に共有があれば「送る」も出す ----
@@ -418,6 +431,7 @@ function spaceState(v) {
     heat: !v.planet ? 0 : v.planet.forming != null ? Math.min(1, Math.max(0, 1 - v.planet.forming * 1.1) + flare()) : v.planet.born3 ? 0 : Math.max(0, 1 - v.planet.age / 60),
     spice: spiceAges(), tilt: tiltShown, moons: v.planet ? v.planet.moons : [], rugged: v.planet ? v.planet.rugged : 0,
     sunK: v.planet ? 1 : 0.55 + 0.45 * Math.min(1, v.totalGathered / v.formAt),
+    swell: v.planet ? 0 : gatherSwell(), // 12/15 U2：段が上がった時に 雲が1回ふくらむ（0〜1）
   };
 }
 // くだける星の間（窓）：宇宙の背景と いまの星の絵を1こま 2.5ms ずつ前もって作る（宇宙へ移るこまが 150ms になっていた・12/9 夜）
@@ -499,6 +513,7 @@ function frame(now) {
   // くだける星：景色が下へ流れきったら宇宙へ。星がなくなったら宇宙（セーブの mode もそろえる・開いた時と早回しのあとも）
   if (syncMode(mode, v) !== mode) { mode = 'space'; descendAt = 0; setTimeout(save, 60); if (!job && !settleAt) sound.cue('space'); } // セーブは重いこまと分ける
   { const fm = !!v.planet && v.planet.forming != null; if (wasForming && !fm && v.planet && !job && !settleAt) sound.cue('born'); wasForming = fm; } // 星ができあがった
+  if (gStep > 0 && v.planet) { gStep = 0; dock.glint('gather', 0, false); } // 12/15 U2：星ができたら 集めるの線は ふつうに
   mark('sim');
   shownTilt(v, dt);
   prepSpace(v, t); // 傾きがそろってから（宇宙の絵の材料は傾きで変わる）

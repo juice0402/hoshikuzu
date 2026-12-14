@@ -6,6 +6,9 @@
 // ・できごとは、絵だけの知らせが右から流れてきて左へ抜ける
 import { drawIcon } from './icons.js';
 
+// 12/15 U2：星ができる前の集める回数 → 段 0〜3（1/4・2/4・3/4 で上がる。星があれば 0）
+export const gatherStepOf = (planet, got, at) => (planet ? 0 : Math.max(0, Math.min(3, Math.floor((4 * got) / Math.max(1, at)))));
+
 // defs：{ key: { label, icon, kind } }。kind は 'gold'（材料）・'corner'（右上）
 export function makeDock(root, defs, onPress) {
   const els = {};
@@ -21,7 +24,7 @@ export function makeDock(root, defs, onPress) {
       // 出そろうまで・場所が変わったばかりの間は押せない（連打していた指で、入れかわったボタンを押してしまわないように）
       const now = performance.now();
       if (now < els[k].readyAt || now - els[k].moved < 500) return;
-      b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop');
+      b.classList.remove('pop', 'step'); void b.offsetWidth; b.classList.add('pop'); // step：12/15 U2 の段の光（次に押した時は ふつうの手ごたえに）
       onPress(k);
     });
     root.appendChild(b);
@@ -100,7 +103,15 @@ export function makeDock(root, defs, onPress) {
     setTimeout(() => w.remove(), EXIT_MS + 380 + slots.length * 110 + 1600);
   }
   const slotOf = (k) => (els[k] && els[k].shown ? els[k].slot : -1);
-  return { update, fit, branch, slotOf };
+  // 12/15（Codex の助言 U2・art-irai#849）：はじめの集めるの段（0〜3）。線のにじみが段ごとに広がる・go のときは光の筋と強い光を1回
+  function glint(k, st, go) {
+    const e = els[k];
+    if (!e) return;
+    e.b.style.setProperty('--st', st);
+    if (!go || !e.shown) return;
+    sweep(e.b, 0); e.b.classList.remove('step'); void e.b.offsetWidth; e.b.classList.add('step');
+  }
+  return { update, fit, branch, slotOf, glint };
 }
 
 // 知らせは1つずつ順番に（たまっても新しい2つだけ）
