@@ -25,6 +25,7 @@ import { windowButtons, makeMenu, syncMode, GROUPS } from './view/buttons.js';
 import { makeSound } from './audio/sound.js';
 import { makeVolume } from './view/volume.js';
 import { COEF } from './sim/params.js';
+import { isPublicPlace } from './core/where.js';
 
 const SAVE_KEY = 'hoshikuzu.v1';
 // 見た目の確かめ用：?time=0.3 で地上の時間帯を止める（0 日の出・0.33 昼・0.66 日の入り・0.83 夜）
@@ -341,7 +342,7 @@ function holoTick(v, now) {
   if (mode !== 'window' || now > holoUntil || (!holoLast && !v.lineages.some((o) => o.id === holo.key))) { focus.lid = focus.wid = null; holo.hide(); } // 最後の1体は 窓から出ていっても 14秒まで
 }
 cv.addEventListener('pointerdown', (e) => {
-  if (e.clientY < innerHeight * 0.1) {
+  if (e.clientY < innerHeight * 0.1 && !isPublicPlace(location, window)) { // 工房とアプリでは開かない（src/core/where.js）
     wallTaps = wallTaps.filter((t) => e.timeStamp - t < 2500); wallTaps.push(e.timeStamp);
     if (wallTaps.length >= 5) { wallTaps = []; openDebug(); }
   }

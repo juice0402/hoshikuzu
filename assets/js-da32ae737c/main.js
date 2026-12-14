@@ -21,6 +21,7 @@ import{windowButtons,makeMenu,syncMode,GROUPS}from './view/buttons.js';
 import{makeSound}from './audio/sound.js';
 import{makeVolume}from './view/volume.js';
 import{COEF}from './sim/params.js';
+import{isPublicPlace}from './core/where.js';
 const SAVE_KEY='hoshikuzu.v1';
 const QS=new URLSearchParams(location.search);
 let debugTime=QS.get('time')==null?undefined:Number(QS.get('time'));
@@ -288,7 +289,7 @@ if(!holo.key)return;
 if(mode!=='window'||now>holoUntil||(!holoLast&&!v.lineages.some((o)=>o.id===holo.key))){focus.lid=focus.wid=null;holo.hide();}
 }
 cv.addEventListener('pointerdown',(e)=>{
-if(e.clientY<innerHeight*0.1){
+if(e.clientY<innerHeight*0.1&&!isPublicPlace(location,window)){
 wallTaps=wallTaps.filter((t)=>e.timeStamp - t<2500);wallTaps.push(e.timeStamp);
 if(wallTaps.length>=5){wallTaps=[];openDebug();}
 }
