@@ -10,6 +10,7 @@ import { nature, applyStar, seasonMap, planetSeason, seasonKindOf, winterFx, orb
 import { rootName, childName, lineageName, uniqueNames } from './naming.js';
 import { adaptAll, pulseStep } from './pulse.js';
 import { lifeBias, shapeChild } from './shape.js';
+import { partsBias, partsChild } from './body-parts.js';
 
 export { eventText };
 const r3 = (v) => Math.round(v * 1000) / 1000;
@@ -485,7 +486,8 @@ function mergeSimilar(s, list) {
 
 function newLineage(s, genome, parent, pops, mate = null, how = '', boost = 1) {
   const id = `L${s.nextLineage++}`;
-  const dna = shapeChild(genome.dna, { root: !parent, mate: how === 'fusion' && mate ? mate.genome.dna : null, bias: s.planet?.key ? lifeBias(s.planet.key) : null, r: makeRng('shape19', s.seed, id), boost }); // ルール版19：つり合い（見た目だけ・星のくせへ）
+  const dna0 = shapeChild(genome.dna, { root: !parent, mate: how === 'fusion' && mate ? mate.genome.dna : null, bias: s.planet?.key ? lifeBias(s.planet.key) : null, r: makeRng('shape19', s.seed, id), boost }); // ルール版19：つり合い（見た目だけ・星のくせへ）
+  const dna = partsChild(dna0, { root: !parent, mate: how === 'fusion' && mate ? mate.genome.dna : null, bias: s.planet?.key ? partsBias(s.planet.key) : null, r: makeRng('parts20', s.seed, id), boost, genome, t: traits(genome) }); // ルール版20：体の部品（見た目だけ・星のくせへ・すむ所に少し合う）
   genome = { ...genome, dna: { ...dna, seed: `${s.seed}-${id}`, parentIds: parent ? [parent.genome.dna.seed, ...(mate ? [mate.genome.dna.seed] : [])] : [] } };
   const L = { id, parentId: parent ? parent.id : null, gen: parent ? parent.gen + 1 : 0, born: s.tick, extinct: null, genome, pops, low: 0, peak: 0, why: null };
   L.name = parent ? childName(parent, genome, pops, mate, s.planet?.rare, how) : rootName(genome, pops, s.planet?.rare); // 名前（見た目だけ・naming.js）

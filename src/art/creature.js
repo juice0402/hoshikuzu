@@ -6,6 +6,7 @@ import { ROLE, makePalette, hsl as hsl0 } from './palette.js';
 import { SIZE, GROUND, VISIBLE, PLANS as PLANS1, grid, put, line, ellipse, poly, finish, spread, rim } from './creature-plans.js';
 import { PLANS2, frogOf, butterflyOf } from './creature-plans2.js';
 import { plateX, lampX, headsX } from './creature-parts2.js';
+import { PART20_KEYS, look20Of, DRAW20, oneEye, pattern20, palette20, LOOK20 } from './creature-parts3.js';
 const PLANS = { ...PLANS1, ...PLANS2 }; // ルール版14：体型 その2（creature-plans2.js）
 export { frogOf, butterflyOf };
 
@@ -101,7 +102,8 @@ export function mutate(parent, childKey, rate = 1) {
 // ルール版19：体のつり合い（見た目だけ・しくみの働きには入れない）。どれも 0〜1・ないときは 0.5＝前と同じ絵
 //   legK 脚の長さ・neckK 首の長さ・bodyK 胴の長さ・limbW 手足の太さ（ヘビは体の太さ）・taper 胴のかたち（0 前・上が太い … 1 うしろ・下が太い）・poise 頭の高さ（0 低い … 1 高い）
 export const SHAPE_KEYS = ['legK', 'neckK', 'bodyK', 'limbW', 'taper', 'poise'];
-export const plainDna = (dna) => { if (!dna || !SHAPE_KEYS.some((k) => k in dna)) return dna; const o = { ...dna }; for (const k of SHAPE_KEYS) delete o[k]; return o; }; // つり合いをのぞいた DNA（しくみが絵をくらべる時）
+const LOOK_KEYS = [...SHAPE_KEYS, ...PART20_KEYS]; // ルール版20：部品（creature-parts3.js）も見た目だけ
+export const plainDna = (dna) => { if (!dna || !LOOK_KEYS.some((k) => k in dna)) return dna; const o = { ...dna }; for (const k of LOOK_KEYS) delete o[k]; return o; }; // つり合いと部品をのぞいた DNA（しくみが絵をくらべる時）
 function shapeOf(dna) {
   const k = (key) => (typeof dna[key] === 'number' ? clamp(dna[key], 0, 1) : 0.5), lw = k('limbW'), t = k('taper') - 0.5;
   const m = (key, lo, hi) => (k(key) === 0.5 ? 1 : lo + k(key) * (hi - lo)); // かけ算（0.5 では ちょうど 1＝前と同じ絵）
@@ -482,7 +484,8 @@ function beakX(ly, { a, k, q, plan }) {
 }
 const H2 = { rowPts, surf, SC, EYE_AT: null, NECKY: ['quad', 'biped', 'avian', 'serpent', 'theropod'] }; // creature-parts2.js へわたす道具（EYE_AT は下で）
 const PART_DRAW = [['tentacle', tentX], ['antenna', antX], ['horn', hornX], ['spike', spikeX], ['leg', legX], ['tail', tailX], ['wing', wingX], ['frill', frillX], ['beak', beakX],
-  ['plate', (ly, c) => plateX(ly, c, H2)], ['neck', (ly, c) => headsX(ly, c, H2)], ['lamp', (ly, c) => lampX(ly, c, H2)]]; // ルール版14：背中の板・頭2つ・光る器官
+  ['plate', (ly, c) => plateX(ly, c, H2)], ['neck', (ly, c) => headsX(ly, c, H2)], ['lamp', (ly, c) => lampX(ly, c, H2)], // ルール版14：背中の板・頭2つ・光る器官
+  ...DRAW20.map(([t, fn]) => [t, (ly, c) => fn(ly, c, H2)])]; // ルール版20：耳・触角・しっぽの先・口・毛（遺伝子がなければ P に出ない）
 // 4こまの体型の絵（shots）で、部品ごとに枠に入る段を決めてから、こま f に重ねる
 function addParts(g, P, shots, f, plan) {
   const LAYERS = ['near', 'far', 'mid', 'front'], mk = () => Object.assign(grid(g.floor), { box: true, miss: 0 });
@@ -587,21 +590,25 @@ export function drawCreature(dna, frame = 0, motion = null, opt = null) {
   const soft = opt?.look && plan === 'avian'; // 12/12 窓の鳥：体のもようは こい差し色（差し色が緑の星で、しまもようと翼で 葉っぱの塊に見えた）
   if (P?.tentacle) d.tentN = Math.min(6, P.tentacle.k);
   if (P?.leg) d.legN = Math.min(8, P.leg.k); // ルール版13：脚のある ヘビ・魚は体を少し上げる（脚が見える）
-  const shots = P && Array.from({ length: FRAMES }, (_, i) => drawPlan(dna, plan, d, i, motion));
+  const L20 = look20Of(dna, plan, P), PP = L20?.parts ? { ...(P || {}), ...L20.parts } : P; // ルール版20：部品 その3（なければ前と同じ）
+  if (PP?.ant20?.replace) delete PP.antenna; // 部位の触角を 部品の形で描きなおす
+  const shots = PP && Array.from({ length: FRAMES }, (_, i) => drawPlan(dna, plan, d, i, motion));
   const { g, eye, area, sprout, an } = shots ? shots[f] : drawPlan(dna, plan, d, f, motion);
   const box = area.map((v) => Math.round(v)), wk = (warn - WARN_MIN) / (1 - WARN_MIN);
-  if (P) addParts(g, P, shots, f, plan);
+  if (PP) addParts(g, PP, shots, f, plan);
   if (leaf >= LEAF_MIN) leaves(g, lk ? lk.sprout(an) : sprout, leafLens(dna, plan, d, leaf, lk));
   if (P?.shell) shellOn(g, P.shell, an, eye, plan, dna);
   if (warn >= WARN_MIN) warnPattern(g, dna, box, wk);
-  else pattern(g, dna, makeRng('creature-draw', dna.seed), box, soft ? C_ROLE.ACC_D : ROLE.ACCENT);
+  else if (!(L20?.pat && pattern20(g, L20.pat, an, dna))) pattern(g, dna, makeRng('creature-draw', dna.seed), box, soft ? C_ROLE.ACC_D : ROLE.ACCENT);
   if (leaf >= MEMBRANE_MIN) membrane(g, dna, box, f, leaf);
-  eyes(g, ...eye, dna);
+  if (!(L20?.eye === 'one' && oneEye(g, eye, dna, an.side))) eyes(g, ...eye, dna);
   if (P?.eye) moreEyes(g, P.eye, an, eye, dna);
+  if (L20?.eye === 'many' && (dna.eyeDev ?? 0) >= VISIBLE) moreEyes(g, { list: [{ at: 'head', n: 3 + (LOOK20.bold ? 3 : 2), s: 0.3, sym: 0 }] }, an, eye, dna); // ルール版20：目が たくさん
   const palette = makePalette(dna);
   if (warn >= WARN_MIN) warnPalette(palette, dna, wk);
   if (leaf >= LEAF_MIN) leafPalette(palette, dna);
-  if (P || PLANS2[plan] || soft) partsPalette(palette); // ルール版14：体型 その2 も奥の差し色を使う（部位のない前の絵の色の表は前と同じ）
+  if (P || PLANS2[plan] || soft || L20) partsPalette(palette);
+  if (L20) palette20(palette); // ルール版20：おなかの色 // ルール版14：体型 その2 も奥の差し色を使う（部位のない前の絵の色の表は前と同じ）
   return { pixels: finish(g), palette };
 }
 
