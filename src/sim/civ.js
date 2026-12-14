@@ -128,7 +128,7 @@ export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick
     const { lv, dsum } = sumsOf(c);
     if (lv > c.techLevel) { c.techLevel = lv; addEvent(s, 'tech', c.id, { level: lv, energy: c.energy }, false); }
     c.techLevel = lv;
-    c.buildings = clamp(Math.floor(pop / 120), 1, 16);
+    c.buildings = clamp(Math.floor(pop / (120 * (1 - COEF.prosperBuild * pr))), 1, 16); // ルール版23：繁栄のしるしの間は 大きな町（見た目と どの町が大きいか だけ）
     const fly = (d.gravity < 0.8 && p.floatMineral > 0.3 && (t.buoyancy > 0.4 || eff.fly || lv >= 3)) || (c.home === 'r8' && p.rare === 'floatRocks' && lv >= 1) || (eff.fly && p.floatMineral > 0.15); // 浮かぶ岩の島の町・飛ぶ発明
     if (fly && !c.floatTech) addEvent(s, 'float', c.id, {}, true);
     c.floatTech = fly;

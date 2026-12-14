@@ -277,16 +277,17 @@ else if(g.kind==='coast')T=p.temperature*0.92 + latOff(st.lat)*0.8 + st.tN*8 + t
 else T=p.temperature + latOff(st.lat)+ st.tN*10 - st.above*8 + tilt +(g.kind==='rare'?RARE_T[p.rare]||0:0);
 return r3(T + sw);
 }
-function regionWet(p,g,d,life=true){
+function regionWet(p,g,d,life=true,raw=false){
 const k=regionKind(g);
 if(k==='deep')return d.oceanFrac>0.02?1:0;
 if(k==='sea')return d.liquidCover>0.02?clamp((d.liquidCover / Math.max(0.02,d.oceanFrac))*1.3,0,1):0;
 const st=d.geo?.stat[g.id];
-if(!st)return clamp(d.humidity*1.6,0,1);
+if(!st)return clamp(d.humidity*(raw?1:1.6),0,1);
 const wet=d.humidity + st.hN*0.4 - st.above*0.1 +(k==='coast'?0.12:0)+(k==='rare'?{mushroomValley:0.25,glowLake:0.2,crystalForest:-0.1}[p.rare]||0:0)
 +(life?COEF.forestWet*(g.plantBiomass||0)+ COEF.pondWet*(g.pond||0)- COEF.cutDry*(g.cut||0):0);
-return clamp(clamp(wet,0,1)*1.6,0,1);
+return clamp(clamp(wet,0,1)*(raw?1:1.6),0,1);
 }
+export const townWet=(p,g,d)=>{const k=regionKind(g);return k==='sea'||k==='deep'?clamp(d.humidity??0.5,0,1):regionWet(p,g,d,true,true);};
 function landFitOf(t){
 const herb=clamp((0.4 - t.meat)/ 0.4,0,1);
 return{xf:herb*clamp(1.2 - t.size,0,1),xp:clamp(t.aquatic*2,0,1),xr:clamp(1 - t.size*1.6,0,1),xm:herb*(t.herd??0),pb:t.builder*clamp(1 - Math.abs(t.aquatic - 0.5)*3,0,1)};
@@ -751,7 +752,7 @@ s.civBoost={};s.tameB={};
 const tr2=new Map(),tot2=new Map(),hunted=new Map();
 for(const L of alive2){tr2.set(L.id,tr.get(L.id)||traits(L.genome));tot2.set(L.id,total(L));}
 for(let i=0;i<nA;i++)hunted.set(ids[i],eco.hunted[i]);
-updateCivs(s,d,{alive:alive2,traits:tr2,total:tot2,lo:totLo,hi:totHi,hunted,marks:MK,want:s.crisis?CRISIS_FNS[s.crisis.kind]:null,wantW:1 + 4*MK.wisdom,wet:ctx11.wet},k);
+updateCivs(s,d,{alive:alive2,traits:tr2,total:tot2,lo:totLo,hi:totHi,hunted,marks:MK,want:s.crisis?CRISIS_FNS[s.crisis.kind]:null,wantW:1 + 4*MK.wisdom,wet:(g)=>townWet(p,g,d)},k);
 if(s.noraQ?.length)freeNora(s,W11);
 pulseStep(s,p,k,ctx11,W11);
 s.phase=s.civs.some((c)=>c.state==='alive')?'civ':alive2.length?'life':'planet';

@@ -24,7 +24,7 @@ export function makeDock(root, defs, onPress) {
       // 出そろうまで・場所が変わったばかりの間は押せない（連打していた指で、入れかわったボタンを押してしまわないように）
       const now = performance.now();
       if (now < els[k].readyAt || now - els[k].moved < 500) return;
-      b.classList.remove('pop', 'step'); void b.offsetWidth; b.classList.add('pop'); // step：12/15 U2 の段の光（次に押した時は ふつうの手ごたえに）
+      b.classList.remove('pop', 'step', 'point'); void b.offsetWidth; b.classList.add('pop'); // step：12/15 U2 の段の光（次に押した時は ふつうの手ごたえに）
       onPress(k);
     });
     root.appendChild(b);
@@ -111,7 +111,9 @@ export function makeDock(root, defs, onPress) {
     if (!go || !e.shown) return;
     sweep(e.b, 0); e.b.classList.remove('step'); void e.b.offsetWidth; e.b.classList.add('step');
   }
-  return { update, fit, branch, slotOf, glint };
+  // 12/15 案内（guide.js）：ボタンを指す（光が ゆっくり脈うつ）。null で やめる・押すと消える
+  function point(k) { for (const [key, e] of Object.entries(els)) e.b.classList.toggle('point', key === k); }
+  return { update, fit, branch, slotOf, glint, point };
 }
 
 // 知らせは1つずつ順番に（たまっても新しい2つだけ）

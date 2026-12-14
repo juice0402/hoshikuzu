@@ -106,7 +106,7 @@ if(c.lost&&c.lost.length>COEF.maxTechs)c.lost.splice(0,c.lost.length - COEF.maxT
 const{lv,dsum}=sumsOf(c);
 if(lv>c.techLevel){c.techLevel=lv;addEvent(s,'tech',c.id,{level:lv,energy:c.energy},false);}
 c.techLevel=lv;
-c.buildings=clamp(Math.floor(pop / 120),1,16);
+c.buildings=clamp(Math.floor(pop /(120*(1 - COEF.prosperBuild*pr))),1,16);
 const fly=(d.gravity<0.8&&p.floatMineral>0.3&&(t.buoyancy>0.4||eff.fly||lv>=3))||(c.home==='r8'&&p.rare==='floatRocks'&&lv>=1)||(eff.fly&&p.floatMineral>0.15);
 if(fly&&!c.floatTech)addEvent(s,'float',c.id,{},true);
 c.floatTech=fly;

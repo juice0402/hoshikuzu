@@ -13,7 +13,7 @@ b.addEventListener('click',()=>{
 if(!b.classList.contains('in')||!b.classList.contains('ready'))return;
 const now=performance.now();
 if(now<els[k].readyAt||now - els[k].moved<500)return;
-b.classList.remove('pop','step');void b.offsetWidth;b.classList.add('pop');
+b.classList.remove('pop','step','point');void b.offsetWidth;b.classList.add('pop');
 onPress(k);
 });
 root.appendChild(b);
@@ -93,7 +93,8 @@ e.b.style.setProperty('--st',st);
 if(!go||!e.shown)return;
 sweep(e.b,0);e.b.classList.remove('step');void e.b.offsetWidth;e.b.classList.add('step');
 }
-return{update,fit,branch,slotOf,glint};
+function point(k){for(const[key,e]of Object.entries(els))e.b.classList.toggle('point',key===k);}
+return{update,fit,branch,slotOf,glint,point};
 }
 export function makeToast(el,ms=3400){
 const cv=el.querySelector('canvas'),queue=[];
