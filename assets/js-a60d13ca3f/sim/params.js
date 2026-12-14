@@ -109,7 +109,7 @@ smokeUp:1,smokeBack:0.0002,smokeSink:0.0006,smokeHeat:1.5,smokeMax:18,cleanSmoke
 sootUp:0.3,sootBack:0.0004,sootSeen:0.8,sootAdapt:0.012,sootLand:0.25,sootClear:0.06,
 stockMax:2,seedPlant:0.06,
 shape:{strong:[0.38,0.5],soft:0.14,pull:0.34,noise:0.05,jump:0.03,start:0.06},
-parts:{strong:[0.72,0.92],soft:0.3,three:0.5,pull:0.34,noise:0.05,jump:0.03,start:0.06,stray:0.15,env:0.3,envF:0.1},
+parts:{strong:[0.72,0.92],soft:0.3,three:0.6,pull:0.34,noise:0.05,jump:0.03,start:0.06,stray:0.15,env:0.3,envF:0.1},
 };
 export const REGIONS=[
 {id:'r0',name:'極地',band:'p',kind:'land',offset:-32,ocean:false},

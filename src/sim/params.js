@@ -192,7 +192,8 @@ export const COEF = {
   //   12/14 しょーくん「B はっきり」（ひと目で その星らしい・星の中は にた顔ぶれ）。A ほどほど は { strong: [0.2, 0.32], soft: 0.1, pull: 0.06, noise: 0.12, jump: 0.05, start: 0.18 }
   shape: { strong: [0.38, 0.5], soft: 0.14, pull: 0.34, noise: 0.05, jump: 0.03, start: 0.06 },
   // ルール版20：体の部品（見た目だけ・body-parts.js）。星のくせ：目じるしの部品（2こ、three の割合で3こ）は strong の大きさ・ほかは soft まで／子は くせへ pull ずつよる・noise・jump／stray：目じるしでない しっぽの先・もようが はじめの命に出る割合／env：すむ所で めざす大きさが ずれる量・envF：目じるしでない部品が すむ所に合う形になる割合（どちらも少しだけ）
-  parts: { strong: [0.72, 0.92], soft: 0.3, three: 0.5, pull: 0.34, noise: 0.05, jump: 0.03, start: 0.06, stray: 0.15, env: 0.3, envF: 0.1 },
+  //   12/14 しょーくん「B めだつ」（部品は差し色で大きめ＝creature-parts3.js の LOOK20.bold 1・目じるしは 2〜3こ）。A なじむ は bold 0・three 0.2
+  parts: { strong: [0.72, 0.92], soft: 0.3, three: 0.6, pull: 0.34, noise: 0.05, jump: 0.03, start: 0.06, stray: 0.15, env: 0.3, envF: 0.1 },
 };
 
 // 地域（ルール版5）：面積・気温・湿り気は景色の地図から（src/sim/geo.js）。kind：land 陸・coast 岸（水と陸のあいだ）・sea 浅い海・deep 深い海・rare めったに出ない地形

@@ -13,7 +13,7 @@ import { makeRng } from '../src/core/rng.js';
 
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
 const OUT = arg('out', 'parts-lab.html'), NS = Number(arg('seeds', 12)), NT = Number(arg('ticks', 9000)), SHOW = Number(arg('show', 4)), PER = 5;
-const A = { ...COEF.parts, three: 0.2 }, B = { ...COEF.parts, three: 0.6 };
+const A = { ...COEF.parts, three: 0.2 }, B = { ...COEF.parts }; // B は 12/14 しょーくんが えらんだ めだつ（params.js）
 const PRESS = ['nurture', 'mutate', 'spread', 'warm', 'cool', 'rain', 'wisdom'];
 const noParts = (dna) => { const o = { ...dna }; for (const k of PART20_KEYS) delete o[k]; return o; };
 
