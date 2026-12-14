@@ -48,7 +48,7 @@ floorTop:[50,50,98],floorLow:[22,22,50],base:[28,28,58],baseHi:[62,64,118],
 leaf:[104,176,70],leafHi:[150,212,92],leafLo:[62,120,56],stem:[52,96,50],
 pot:[184,108,80],potHi:[214,140,104],potLo:[140,78,62],potS:[104,58,52],soil:[64,42,40],
 };
-export function drawRoomBack(b,L){
+export function drawRoomBack(b,L,opts={}){
 const{W,H,top,lowTop,floorTop,LEDGE}=L,C=ROOM;
 panels(b,0,top - LEDGE,W,[0.38,0.62,0.875]);
 ledge(b,top - LEDGE,W,LEDGE);
@@ -57,7 +57,7 @@ ledge(b,lowTop,W,LEDGE);
 panels(b,lowTop + LEDGE,floorTop - 3,W,[0.26,0.74]);
 rectFill(b,0,floorTop - 3,W,1,C.baseHi);
 rectFill(b,0,floorTop - 2,W,2,C.base);
-drawPot(b,Math.max(5,Math.round(W*0.05)),floorTop);
+drawPot(b,Math.max(5,Math.round(W*0.05)),floorTop,!opts.noLeaves);
 const fh=H - floorTop;
 for(let y=floorTop;y<H;y++){
 const k=Math.floor(((y - floorTop)/ Math.max(1,fh))*7)/ 7;
@@ -99,9 +99,9 @@ if(w>40){out.push([Math.round(a + w*0.22),5]);out.push([Math.round(b - w*0.22),5
 }
 return out;
 }
-function drawPot(b,x,y){
+function drawPot(b,x,y,leaves=true){
 const C=ROOM;
-const pw=15,ph=12;
+const pw=POT_W,ph=POT_H;
 for(let j=0;j<ph;j++){
 const inset=j<3?0:Math.round(((j - 3)/(ph - 3))*2)+ 1;
 for(let i=inset;i<pw - inset;i++){
@@ -111,6 +111,15 @@ px(b,x + i,y - ph + j,col);
 }
 rectFill(b,x + 1,y - ph + 1,pw - 2,1,C.soil);
 rectFill(b,x + 3,y - 1,pw - 6,1,C.potS);
+if(leaves)drawPotLeaves(b,x,y);
+}
+const POT_W=15,POT_H=12,SWAY=4;
+export function potLeafBox(L){
+const x=Math.max(5,Math.round(L.W*0.05)),y=L.floorTop;
+return{x,y,x0:x - SWAY,y0:y - POT_H - 19,w:POT_W + 2*SWAY,h:20};
+}
+export function drawPotLeaves(b,x,y){
+const C=ROOM,ph=POT_H;
 const sx=x + 7,top=y - ph - 19;
 for(let yy=top + 3;yy<y - ph + 1;yy++){px(b,sx,yy,C.stem);px(b,sx + 1,yy,C.leafLo);}
 leaf(b,sx - 6,y - ph - 8,6,5);

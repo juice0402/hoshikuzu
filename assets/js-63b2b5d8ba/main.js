@@ -4,7 +4,8 @@ import{usableUniverse}from './sim/save-check.js';
 import{makeBuffer,clear,clearT}from './view/pixels.js';
 import{makeSpace,drawSpaceScene,drawSpaceGlow,prepSpaceSteps,spaceReady}from './view/space.js';
 import{drawWindow,drawWindowGlow,windowBooting,windowSettling,windowThings}from './view/scene.js';
-import{roomLayout,dockPitch,ROOM,drawRoomBack,drawRoomFront,drawRoomGlow,drawRoomShade}from './view/room.js';
+import{roomLayout,dockPitch,ROOM,drawRoomBack,drawRoomFront,drawRoomGlow,drawRoomShade,potLeafBox,drawPotLeaves}from './view/room.js';
+import{LAND,landFx,makeNoise,drawLandWindow,drawLeafSway}from './view/landing.js';
 import{roomLight,tintRoom,drawRoomLamp,drawRoomDay}from './view/room-light.js';
 import{makeDock,makeToast,eventIcon,gatherStepOf}from './view/ui.js';
 import{drawIcon}from './view/icons.js';
@@ -61,6 +62,7 @@ function save(){if(!document.hidden)last=Date.now()- jobTicksLeft(job)*1000;pers
 load();
 let dockRows=6;
 let L,pix,back,front,scene,glow,shade,shadeLo,fx,lamp,litFront,tintKey=null,glowKey=null;
+let leafBox=null,leafBg=null,leafSpr=null,landNoise=null;
 const canvasOf=(w,h)=>{const c=typeof OffscreenCanvas!=='undefined'?new OffscreenCanvas(w,h):Object.assign(document.createElement('canvas'),{width:w,height:h});return{c,ctx:c.getContext('2d'),w,h};};
 function resize(){
 const dpr=devicePixelRatio||1,safe=getComputedStyle($('safe'));
@@ -69,6 +71,13 @@ cv.width=Math.round(innerWidth*dpr);cv.height=Math.round(innerHeight*dpr);
 pix=canvasOf(L.W,L.H);
 back=makeBuffer(L.W,L.H);clear(back,ROOM.wall);drawRoomBack(back,L);back.ctx.putImageData(back.img,0,0);
 front=makeBuffer(L.W,L.H);clearT(front);drawRoomFront(front,L);front.ctx.putImageData(front.img,0,0);
+{
+leafBox=potLeafBox(L);
+const nb=makeBuffer(L.W,L.H);clear(nb,ROOM.wall);drawRoomBack(nb,L,{noLeaves:true});nb.ctx.putImageData(nb.img,0,0);
+leafBg=canvasOf(leafBox.w,leafBox.h);leafBg.ctx.drawImage(nb.c,leafBox.x0,leafBox.y0,leafBox.w,leafBox.h,0,0,leafBox.w,leafBox.h);
+leafSpr=makeBuffer(leafBox.w,leafBox.h);clearT(leafSpr);drawPotLeaves(leafSpr,leafBox.x - leafBox.x0,leafBox.y - leafBox.y0);leafSpr.ctx.putImageData(leafSpr.img,0,0);
+landNoise=makeNoise(canvasOf,L.win.w,L.win.h);
+}
 lamp=makeBuffer(L.W,L.H);clearT(lamp);drawRoomLamp(lamp,L);lamp.ctx.putImageData(lamp.img,0,0);
 litFront=canvasOf(L.W,L.H);tintKey=glowKey=null;
 scene=makeBuffer(L.win.w,L.win.h);
@@ -94,8 +103,9 @@ const r=makeRng('burst',s.totalGathered,n);
 for(let i=0;i<n;i++)parts.push({a:r.range(0,Math.PI*2),d:r.range(50,85),t:0});
 }
 const GSTEP_SE=['gstep1','gstep2','gstep3'],GSTEP_MS=900;
-let gStep=-1,gStepAt=-1e9;
+let gStep=-1,gStepAt=-1e9,lastGatherAt=-1e9;
 function gatherStep(){
+lastGatherAt=performance.now();
 const k=gatherStepOf(s.planet,s.totalGathered + s.queue.filter((q)=>q.type==='gather').length,COEF.formAt);
 if(gStep<0||k<=gStep){gStep=k;dock.glint('gather',k,false);return;}
 gStep=k;gStepAt=performance.now();
@@ -118,7 +128,7 @@ const ACTIONS={
 gather:{label:'集める',icon:'gather',run:()=>{act(s,'gather');burst(8);gatherStep();}},
 gravity:{label:'引力を生む',icon:'collector',run:()=>act(s,'collector')},
 collector:{label:'引力を強める',icon:'collector',run:()=>act(s,'collector')},
-down:{label:'降りる',icon:'down',run:()=>{mode='window';if(!revealed){revealed=true;revealAt=performance.now();}else descendAt=performance.now();save();}},
+down:{label:'降りる',icon:'down',run:()=>{const now=performance.now();mode='window';if(!revealed){revealed=true;revealAt=now;landAt(now,false);}else{descendAt=now;landAt(now + DESCEND_MS*0.9,true);}save();}},
 rock:{label:'岩',icon:'rock',kind:'gold',run:()=>pick('rock')},
 ice:{label:'氷',icon:'ice',kind:'gold',run:()=>pick('ice')},
 mystic:{label:'ふしぎな石',icon:'mystic',kind:'gold',run:()=>pick('mystic')},
@@ -146,7 +156,8 @@ share:{label:'写す',icon:'camera',kind:'corner',run:()=>shareNow()},
 };
 function press(k){if(job||settleAt)return;menu.touch(performance.now());if(act(s,k))pressed[k]=Date.now();}
 const menu=makeMenu(7000,QS.get('menu')||(QS.get('sky')==='1'?'atmos':null));
-const dock=makeDock($('dock'),ACTIONS,(k)=>{ACTIONS[k].run();sound.press(k);});
+const DOWN_CALM=700;
+const dock=makeDock($('dock'),ACTIONS,(k)=>{if(k==='down'&&performance.now()- lastGatherAt<DOWN_CALM)return;ACTIONS[k].run();sound.press(k);});
 addEventListener('resize',()=>dock.fit());
 drawIcon($('turn').querySelector('canvas'),'turn');
 function buttons(v){
@@ -163,8 +174,8 @@ for(const k of['comet','impact','tilt','volcano'])if(spiceOpen(s,k))want.push([k
 (firstPick||v.firstPick?['mystic2','ice2','rock2']:['mystic','ice','rock']).forEach((k,i)=>want.push([k,i,1]));
 }else{
 let i=0;
-if(v.planet)want.push(['down',i++,1]);
 want.push(['gather',i++,1]);
+if(v.planet)want.push(['down',i++,1]);
 if(s.collectors>0||canAct(s,'collector'))want.push([s.collectors?'collector':'gravity',i++,canAct(s,'collector')?1:charge('collector')]);
 }
 if(v.planet&&v.planet.forming==null&&!v.planet.shatter&&cam.z===1&&!job&&!settleAt)want.push(['share',0,1]);
@@ -178,6 +189,8 @@ teach=null;
 const REVEAL_MS=3400;
 let revealAt=0,descendAt=0;
 const DESCEND_MS=1800;
+let landTd=0,landPre=false,landSnd=false,landSway=0,landUntil=0;
+function landAt(td,pre){landTd=td;landPre=pre;landSnd=false;landSway=td +(pre?0:LAND.firstSway);landUntil=Math.max(td + LAND.end,landSway + LAND.swayMs);}
 const ease=(x)=>(x<0.5?4*x*x*x:1 -(-2*x + 2)**3 / 2);
 function camera(now){
 const p=revealed?(revealAt?Math.min(1,(now - revealAt)/ REVEAL_MS):1):0;
@@ -413,7 +426,7 @@ requestAnimationFrame(frame);
 perf.raf++;
 if(now - perf.t0>=1000){perf.out={raf:perf.raf,drawn:perf.drawn,work:perf.drawn?perf.work / perf.drawn:0,max:perf.max,slow:perf.slow};perf.slow=null;Object.assign(perf,{t0:now,raf:0,drawn:0,work:0,max:0});}
 const hidden=$('shot').classList.contains('on')||turnMq.matches;
-const busy=dbg.fps60||!!job||fog>0||windowBooting()||descendAt&&now - descendAt<DESCEND_MS + 100||parts.length||(revealAt&&now - revealAt<REVEAL_MS + 200)||(formAt&&now - formAt<2700)||spiceBusy()||(tiltShown!=null&&s.planet&&tiltShown!==s.planet.tilt);
+const busy=dbg.fps60||!!job||fog>0||windowBooting()||descendAt&&now - descendAt<DESCEND_MS + 100||(landTd&&now<landUntil + 100)||parts.length||(revealAt&&now - revealAt<REVEAL_MS + 200)||(formAt&&now - formAt<2700)||spiceBusy()||(tiltShown!=null&&s.planet&&tiltShown!==s.planet.tilt);
 const gap=hidden?500:busy?1000 / 60:1000 / 30;
 const due=lastDraw + gap;
 if(now<due - 3)return;
@@ -436,7 +449,7 @@ while(acc>=1&&n<50){step(s);acc -=1;n++;}
 for(const p of parts)p.t +=dt*1.8;
 while(parts.length&&parts[0].t>=1)parts.shift();
 const v=view(s),t=now / 1000;
-if(syncMode(mode,v)!==mode){mode='space';descendAt=0;setTimeout(save,60);if(!job&&!settleAt)sound.cue('space');}
+if(syncMode(mode,v)!==mode){mode='space';descendAt=0;landTd=0;setTimeout(save,60);if(!job&&!settleAt)sound.cue('space');}
 {const fm=!!v.planet&&v.planet.forming!=null;if(wasForming&&!fm&&v.planet&&!job&&!settleAt)sound.cue('born');wasForming=fm;}
 if(gStep>0&&v.planet){gStep=0;dock.glint('gather',0,false);}
 mark('sim');
@@ -456,7 +469,11 @@ if(RL.tint!==tintKey&&roomStage!==2){tintKey=RL.tint;const f=litFront.ctx;f.clea
 if(RL.key!==glowKey&&roomStage===0){glowKey=RL.key;roomGlow(RL);}
 if(roomStage)roomStage--;
 const p=pix.ctx;
-p.drawImage(back.c,0,0);tintRoom(p,L.W,L.H,RL);p.drawImage(scene.c,L.win.x0,L.win.y0);
+const lfA=landTd&&!inSpace&&!job?now - landTd:null,lfx=landFx(lfA,landPre);
+if(landTd&&now>landUntil)landTd=0;
+if(lfA!=null&&lfA>=0&&!landSnd){landSnd=true;if(!settleAt)sound.cue('landing');}
+p.drawImage(back.c,0,0);drawLeafSway(p,leafBox,leafBg,leafSpr,landTd&&!inSpace&&!job?now - landSway:null);tintRoom(p,L.W,L.H,RL);p.drawImage(scene.c,L.win.x0,L.win.y0);
+drawLandWindow(p,L.win,lfx,landNoise,now);
 if(fog>0.01)drawFog(p,t,job?jobProg():1);
 p.drawImage(litFront.c,0,0);
 if(RL.lamp>0.01){p.globalAlpha=RL.lamp;p.drawImage(lamp.c,0,0);p.globalAlpha=1;}
@@ -466,9 +483,10 @@ info.lamp=RL.lamp;
 mark('room');
 cam=camera(now);
 if(cam.z!==1){ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#04050b';ctx.fillRect(0,0,cv.width,cv.height);}
+if(lfx.jx||lfx.jy){ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#04050b';ctx.fillRect(0,0,cv.width,cv.height);}
 ctx.setTransform(cam.z,0,0,cam.z,cam.tx,cam.ty);
 ctx.globalCompositeOperation='source-over';ctx.imageSmoothingEnabled=false;
-ctx.drawImage(pix.c,L.ox,L.oy,L.W*L.scale,L.H*L.scale);
+ctx.drawImage(pix.c,L.ox + lfx.jx*L.scale,L.oy + lfx.jy*L.scale,L.W*L.scale,L.H*L.scale);
 ctx.imageSmoothingEnabled=true;
 ctx.globalCompositeOperation='lighter';ctx.drawImage(glow.c,0,0,cv.width,cv.height);
 mark('cv');
@@ -521,7 +539,7 @@ set fps60(on){dbg.fps60=on;},
 perf:()=>({...perf.out,lite,dpr:devicePixelRatio||1,cv:[cv.width,cv.height],low:[L.W,L.H,L.scale],job:Boolean(job)}),
 jumpTo(next,sc){
 dbg.scene=true;
-s=next;mode=sc.mode;revealed=sc.revealed??true;revealAt=0;job=null;settleAt=0;fog=0;fastLeft=0;welcomeFrom=null;formAt=0;sp=null;tiltShown=null;
+s=next;mode=sc.mode;revealed=sc.revealed??true;revealAt=0;landTd=0;job=null;settleAt=0;fog=0;fastLeft=0;welcomeFrom=null;formAt=0;sp=null;tiltShown=null;
 firstPick=s.firstPick||null;seenHistory=histMark(s.history);parts.length=0;wasForming=null;fogged=false;
 debugTime=sc.time;debugSeason=sc.season;debugYear=sc.year;setLifeDebug(sc.life,sc);setContractDebug(sc);menu.set(sc.menu||(sc.sky?'atmos':null),Infinity);
 for(const k of Object.keys(pressed))delete pressed[k];for(const k of Object.keys(hits))hits[k]=[];

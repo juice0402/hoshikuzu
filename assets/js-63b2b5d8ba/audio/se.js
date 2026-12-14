@@ -17,6 +17,7 @@ impact(E){const t=S(E)+ 0.35;E.tone({t,f:120,f2:38,d:0.7,amp:0.5});E.nz({t,type:
 tilt(E){const t=S(E);E.nz({t,f:700,f2:2400,d:0.7,a:0.2,amp:0.1,q:2,pan:-0.6,send:0.3});E.nz({t:t + 0.5,f:2400,f2:700,d:0.8,a:0.2,amp:0.1,q:2,pan:0.6,send:0.3});},
 volcano(E){const t=S(E);E.nz({t,type:'lowpass',f:160,d:2.2,a:0.3,amp:0.45,q:0.7});for(let i=0;i<6;i++)E.nz({t:t + 0.3 + R(0,1.4),d:0.05,amp:0.07,f:R(1500,3500),q:3,pan:R(-0.5,0.5)});},
 down(E){const t=S(E);E.nz({t,f:3200,f2:260,d:1.6,a:0.3,amp:0.07,q:0.8,send:0.4});[69,64,62].forEach((m,i)=>E.swell(m,t + i*0.18,0.5,1.8,0.045,{send:0.6}));},
+landing(E){const t=S(E);E.tone({t,f:110,f2:42,glide:0.25,d:0.4,amp:0.4});E.nz({t,f:2600,d:0.14,amp:0.16,q:0.6});E.nz({t:t + 0.3,f:3000,d:0.09,amp:0.12,q:0.6});E.nz({t:t + 0.46,f:2400,d:0.08,amp:0.1,q:0.6});[57,64,69,76].forEach((m,i)=>E.swell(m,t + 0.56 + i*0.03,0.35,2.2,0.05,{send:0.6}));E.bell(88,t + 0.7,0.45,{bus:'s',dec:2.4,send:0.7});},
 menu(E){const t=S(E);E.tone({t,f:540,f2:360,glide:0.06,d:0.14,amp:0.18});E.nz({t,d:0.025,amp:0.05,f:2500,q:2});},
 back(E){const t=S(E);E.tone({t,f:360,f2:520,glide:0.06,d:0.13,amp:0.14});},
 warm(E){const t=S(E);E.tone({t,type:'triangle',f:330,f2:660,glide:0.5,d:0.8,a:0.2,amp:0.09,send:0.4});E.bell(81,t + 0.25,0.55,{bus:'s',ratio:2,dec:1.6,send:0.4});E.bell(86,t + 0.4,0.5,{bus:'s',ratio:2,dec:1.8,send:0.4});},

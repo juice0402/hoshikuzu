@@ -68,7 +68,7 @@ export const ROOM = {
 };
 
 // ---- ドット絵の層：うしろ（壁・床・鉢植え）。窓の中は描かない（窓の外の景色を毎こま重ねる）----
-export function drawRoomBack(b, L) {
+export function drawRoomBack(b, L, opts = {}) { // opts.noLeaves：鉢植えの葉を描かない（12/15 降り立つ時に葉だけ ゆらすための下じき）
   const { W, H, top, lowTop, floorTop, LEDGE } = L, C = ROOM;
   // 上の壁のパネル（縦の継ぎ目・ふちに小さな段）
   panels(b, 0, top - LEDGE, W, [0.38, 0.62, 0.875]);
@@ -83,7 +83,7 @@ export function drawRoomBack(b, L) {
   rectFill(b, 0, floorTop - 3, W, 1, C.baseHi);
   rectFill(b, 0, floorTop - 2, W, 2, C.base);
   // 鉢植え（下の壁の左・床の上）
-  drawPot(b, Math.max(5, Math.round(W * 0.05)), floorTop);
+  drawPot(b, Math.max(5, Math.round(W * 0.05)), floorTop, !opts.noLeaves);
   // つやのある床：奥（上）ほど明るい段・壁の映りこみ・光の帯の映りこみ
   const fh = H - floorTop;
   for (let y = floorTop; y < H; y++) {
@@ -132,9 +132,9 @@ export function pillars(L) {
 }
 
 // 鉢植え：x は左のはし、y は床の高さ（鉢の底）
-function drawPot(b, x, y) {
+function drawPot(b, x, y, leaves = true) {
   const C = ROOM;
-  const pw = 15, ph = 12;
+  const pw = POT_W, ph = POT_H;
   // 鉢（上が広く、下がすこしすぼむ）
   for (let j = 0; j < ph; j++) {
     const inset = j < 3 ? 0 : Math.round(((j - 3) / (ph - 3)) * 2) + 1;
@@ -145,7 +145,17 @@ function drawPot(b, x, y) {
   }
   rectFill(b, x + 1, y - ph + 1, pw - 2, 1, C.soil);
   rectFill(b, x + 3, y - 1, pw - 6, 1, C.potS);
-  // 芽（茎と、左右に大きな葉っぱ）
+  if (leaves) drawPotLeaves(b, x, y);
+}
+// 12/15 降り立つ：鉢植えの葉の四角（ゆれる所・左右に ゆれの はば SWAY を足す）。x,y は鉢の左のはしと床の高さ
+const POT_W = 15, POT_H = 12, SWAY = 4;
+export function potLeafBox(L) {
+  const x = Math.max(5, Math.round(L.W * 0.05)), y = L.floorTop;
+  return { x, y, x0: x - SWAY, y0: y - POT_H - 19, w: POT_W + 2 * SWAY, h: 20 }; // 葉の上から土の上まで
+}
+// 芽（茎と、左右に大きな葉っぱ）
+export function drawPotLeaves(b, x, y) {
+  const C = ROOM, ph = POT_H;
   const sx = x + 7, top = y - ph - 19;
   for (let yy = top + 3; yy < y - ph + 1; yy++) { px(b, sx, yy, C.stem); px(b, sx + 1, yy, C.leafLo); }
   leaf(b, sx - 6, y - ph - 8, 6, 5);

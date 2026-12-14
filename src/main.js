@@ -8,7 +8,8 @@ import { usableUniverse } from './sim/save-check.js';
 import { makeBuffer, clear, clearT } from './view/pixels.js';
 import { makeSpace, drawSpaceScene, drawSpaceGlow, prepSpaceSteps, spaceReady } from './view/space.js';
 import { drawWindow, drawWindowGlow, windowBooting, windowSettling, windowThings } from './view/scene.js';
-import { roomLayout, dockPitch, ROOM, drawRoomBack, drawRoomFront, drawRoomGlow, drawRoomShade } from './view/room.js';
+import { roomLayout, dockPitch, ROOM, drawRoomBack, drawRoomFront, drawRoomGlow, drawRoomShade, potLeafBox, drawPotLeaves } from './view/room.js';
+import { LAND, landFx, makeNoise, drawLandWindow, drawLeafSway } from './view/landing.js';
 import { roomLight, tintRoom, drawRoomLamp, drawRoomDay } from './view/room-light.js';
 import { makeDock, makeToast, eventIcon, gatherStepOf } from './view/ui.js';
 import { drawIcon } from './view/icons.js';
@@ -80,6 +81,7 @@ load();
 // ドット絵の層は低い解像度で整数倍（にじませない）。光の層は半分の解像度でなめらか（room.js）
 let dockRows = 6;
 let L, pix, back, front, scene, glow, shade, shadeLo, fx, lamp, litFront, tintKey = null, glowKey = null;
+let leafBox = null, leafBg = null, leafSpr = null, landNoise = null; // 12/15 降り立つ（landing.js）：鉢植えの葉を ゆらす下じきと葉の絵・窓の砂あらし
 const canvasOf = (w, h) => { const c = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h }); return { c, ctx: c.getContext('2d'), w, h }; };
 function resize() {
   const dpr = devicePixelRatio || 1, safe = getComputedStyle($('safe'));
@@ -88,6 +90,13 @@ function resize() {
   pix = canvasOf(L.W, L.H);
   back = makeBuffer(L.W, L.H); clear(back, ROOM.wall); drawRoomBack(back, L); back.ctx.putImageData(back.img, 0, 0);
   front = makeBuffer(L.W, L.H); clearT(front); drawRoomFront(front, L); front.ctx.putImageData(front.img, 0, 0);
+  { // 12/15 降り立つ：葉のない部屋から 葉の四角を切りぬいた下じき・葉だけの絵・窓の大きさの砂あらし
+    leafBox = potLeafBox(L);
+    const nb = makeBuffer(L.W, L.H); clear(nb, ROOM.wall); drawRoomBack(nb, L, { noLeaves: true }); nb.ctx.putImageData(nb.img, 0, 0);
+    leafBg = canvasOf(leafBox.w, leafBox.h); leafBg.ctx.drawImage(nb.c, leafBox.x0, leafBox.y0, leafBox.w, leafBox.h, 0, 0, leafBox.w, leafBox.h);
+    leafSpr = makeBuffer(leafBox.w, leafBox.h); clearT(leafSpr); drawPotLeaves(leafSpr, leafBox.x - leafBox.x0, leafBox.y - leafBox.y0); leafSpr.ctx.putImageData(leafSpr.img, 0, 0);
+    landNoise = makeNoise(canvasOf, L.win.w, L.win.h);
+  }
   lamp = makeBuffer(L.W, L.H); clearT(lamp); drawRoomLamp(lamp, L); lamp.ctx.putImageData(lamp.img, 0, 0); // 屋内灯（外の明るさで重ねる強さを変える）
   litFront = canvasOf(L.W, L.H); tintKey = glowKey = null;
   scene = makeBuffer(L.win.w, L.win.h);
@@ -118,8 +127,9 @@ function burst(n) {
 // 12/15（Codex の助言 U2・art-irai#849・しょーくんがえらんだ）：はじめの星屑（星ができる前）は 1/4・2/4・3/4（60回なら15・30・45回）で
 //   雲が1回ふくらみ・集めるの線が1段ずつ強く光り・音が1段ずつ高く（ことば・数字・ボタンは足さない。見た目と音だけ・しくみは同じ）
 const GSTEP_SE = ['gstep1', 'gstep2', 'gstep3'], GSTEP_MS = 900;
-let gStep = -1, gStepAt = -1e9; // -1：まだ見ていない（読みなおした時は光らせずに段だけ合わせる）
+let gStep = -1, gStepAt = -1e9, lastGatherAt = -1e9; // -1：まだ見ていない（読みなおした時は光らせずに段だけ合わせる）
 function gatherStep() {
+  lastGatherAt = performance.now();
   const k = gatherStepOf(s.planet, s.totalGathered + s.queue.filter((q) => q.type === 'gather').length, COEF.formAt); // 押した分は次の tick で数に入る
   if (gStep < 0 || k <= gStep) { gStep = k; dock.glint('gather', k, false); return; }
   gStep = k; gStepAt = performance.now();
@@ -145,7 +155,7 @@ const ACTIONS = {
   // 引力：はじめの1回は「引力を生む」、そのあとは「引力を強める」（12/8 しょーくん：引き寄せるより分かりやすく）
   gravity: { label: '引力を生む', icon: 'collector', run: () => act(s, 'collector') },
   collector: { label: '引力を強める', icon: 'collector', run: () => act(s, 'collector') },
-  down: { label: '降りる', icon: 'down', run: () => { mode = 'window'; if (!revealed) { revealed = true; revealAt = performance.now(); } else descendAt = performance.now(); save(); } }, // 2回めからは部屋の演出なしで、景色が下から すっと上がってくる
+  down: { label: '降りる', icon: 'down', run: () => { const now = performance.now(); mode = 'window'; if (!revealed) { revealed = true; revealAt = now; landAt(now, false); } else { descendAt = now; landAt(now + DESCEND_MS * 0.9, true); } save(); } }, // 2回めからは部屋の演出なしで、景色が下から すっと上がってくる
   rock: { label: '岩', icon: 'rock', kind: 'gold', run: () => pick('rock') },
   ice: { label: '氷', icon: 'ice', kind: 'gold', run: () => pick('ice') },
   mystic: { label: 'ふしぎな石', icon: 'mystic', kind: 'gold', run: () => pick('mystic') },
@@ -177,7 +187,9 @@ const ACTIONS = {
 };
 function press(k) { if (job || settleAt) return; menu.touch(performance.now()); if (act(s, k)) pressed[k] = Date.now(); } // くもっている間（留守のあいだを進めている）は押せない
 const menu = makeMenu(7000, QS.get('menu') || (QS.get('sky') === '1' ? 'atmos' : null)); // 親は さわらずに7秒で閉じる（src/view/buttons.js）・?sky=1 は前の場面の名前（大気を開く）
-const dock = makeDock($('dock'), ACTIONS, (k) => { ACTIONS[k].run(); sound.press(k); });
+// 12/15 しょーくん「連打してたら、良くわからないまま降り立っちゃう」：集めるを押してから DOWN_CALM の間は 降りるを受けつけない（指を止めてから押す）
+const DOWN_CALM = 700;
+const dock = makeDock($('dock'), ACTIONS, (k) => { if (k === 'down' && performance.now() - lastGatherAt < DOWN_CALM) return; ACTIONS[k].run(); sound.press(k); });
 addEventListener('resize', () => dock.fit());
 drawIcon($('turn').querySelector('canvas'), 'turn'); // 横持ちのときの「縦にしてね」の絵
 // いまの場面で出すボタン：[key, 下からの行, たまり具合 0〜1]。たまり具合は星屑÷かかる量（数字では見せない）
@@ -197,8 +209,8 @@ function buttons(v) {
     (firstPick || v.firstPick ? ['mystic2', 'ice2', 'rock2'] : ['mystic', 'ice', 'rock']).forEach((k, i) => want.push([k, i, 1])); // しくみの1つめ（読みなおした時・2つめを押してから星ができるまで）も見る
   } else {
     let i = 0;
+    want.push(['gather', i++, 1]); // 12/15：集めるは 星ができる前と同じ いちばん下のまま（連打の指で 降りるを押さない）
     if (v.planet) want.push(['down', i++, 1]);
-    want.push(['gather', i++, 1]);
     // 引力は、はじめて手がとどいた時から出す（それまでは出さない）
     if (s.collectors > 0 || canAct(s, 'collector')) want.push([s.collectors ? 'collector' : 'gravity', i++, canAct(s, 'collector') ? 1 : charge('collector')]);
   }
@@ -217,6 +229,10 @@ function buttons(v) {
 const REVEAL_MS = 3400;
 let revealAt = 0, descendAt = 0;
 const DESCEND_MS = 1800; // 降りる時に景色が上がってくる長さ
+// 12/15 降り立つ演出（landing.js）：landTd＝着地の時刻（はじめては すぐ・2回めからは 景色が上がりきる少し前）・landPre＝着地の前は窓を暗く
+//   はじめての時は窓に寄っているので、葉は 部屋が見えてくる ころ（LAND.firstSway）に ゆれる
+let landTd = 0, landPre = false, landSnd = false, landSway = 0, landUntil = 0;
+function landAt(td, pre) { landTd = td; landPre = pre; landSnd = false; landSway = td + (pre ? 0 : LAND.firstSway); landUntil = Math.max(td + LAND.end, landSway + LAND.swayMs); }
 const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2);
 function camera(now) {
   const p = revealed ? (revealAt ? Math.min(1, (now - revealAt) / REVEAL_MS) : 1) : 0;
@@ -485,7 +501,7 @@ function frame(now) {
   perf.raf++;
   if (now - perf.t0 >= 1000) { perf.out = { raf: perf.raf, drawn: perf.drawn, work: perf.drawn ? perf.work / perf.drawn : 0, max: perf.max, slow: perf.slow }; perf.slow = null; Object.assign(perf, { t0: now, raf: 0, drawn: 0, work: 0, max: 0 }); }
   const hidden = $('shot').classList.contains('on') || turnMq.matches;
-  const busy = dbg.fps60 || !!job || fog > 0 || windowBooting() || descendAt && now - descendAt < DESCEND_MS + 100 || parts.length || (revealAt && now - revealAt < REVEAL_MS + 200) || (formAt && now - formAt < 2700) || spiceBusy() || (tiltShown != null && s.planet && tiltShown !== s.planet.tilt);
+  const busy = dbg.fps60 || !!job || fog > 0 || windowBooting() || descendAt && now - descendAt < DESCEND_MS + 100 || (landTd && now < landUntil + 100) || parts.length || (revealAt && now - revealAt < REVEAL_MS + 200) || (formAt && now - formAt < 2700) || spiceBusy() || (tiltShown != null && s.planet && tiltShown !== s.planet.tilt);
   // 120Hz などの画面でも「動きのある時」は60まで（12/8 Android 120Hz で121こま描いていた）。
   // 次に描く時刻を lastDraw + gap で刻むので、90Hz の画面でも平均60になる
   const gap = hidden ? 500 : busy ? 1000 / 60 : 1000 / 30;
@@ -511,7 +527,7 @@ function frame(now) {
   while (parts.length && parts[0].t >= 1) parts.shift();
   const v = view(s), t = now / 1000;
   // くだける星：景色が下へ流れきったら宇宙へ。星がなくなったら宇宙（セーブの mode もそろえる・開いた時と早回しのあとも）
-  if (syncMode(mode, v) !== mode) { mode = 'space'; descendAt = 0; setTimeout(save, 60); if (!job && !settleAt) sound.cue('space'); } // セーブは重いこまと分ける
+  if (syncMode(mode, v) !== mode) { mode = 'space'; descendAt = 0; landTd = 0; setTimeout(save, 60); if (!job && !settleAt) sound.cue('space'); } // セーブは重いこまと分ける
   { const fm = !!v.planet && v.planet.forming != null; if (wasForming && !fm && v.planet && !job && !settleAt) sound.cue('born'); wasForming = fm; } // 星ができあがった
   if (gStep > 0 && v.planet) { gStep = 0; dock.glint('gather', 0, false); } // 12/15 U2：星ができたら 集めるの線は ふつうに
   mark('sim');
@@ -532,7 +548,11 @@ function frame(now) {
   if (RL.key !== glowKey && roomStage === 0) { glowKey = RL.key; roomGlow(RL); }
   if (roomStage) roomStage--;
   const p = pix.ctx;
-  p.drawImage(back.c, 0, 0); tintRoom(p, L.W, L.H, RL); p.drawImage(scene.c, L.win.x0, L.win.y0);
+  const lfA = landTd && !inSpace && !job ? now - landTd : null, lfx = landFx(lfA, landPre); // 12/15 降り立つ
+  if (landTd && now > landUntil) landTd = 0;
+  if (lfA != null && lfA >= 0 && !landSnd) { landSnd = true; if (!settleAt) sound.cue('landing'); } // ざっ・ざざっ・フォーン
+  p.drawImage(back.c, 0, 0); drawLeafSway(p, leafBox, leafBg, leafSpr, landTd && !inSpace && !job ? now - landSway : null); tintRoom(p, L.W, L.H, RL); p.drawImage(scene.c, L.win.x0, L.win.y0);
+  drawLandWindow(p, L.win, lfx, landNoise, now);
   if (fog > 0.01) drawFog(p, t, job ? jobProg() : 1); // ガラスのくもり（窓わくの下）
   p.drawImage(litFront.c, 0, 0);
   if (RL.lamp > 0.01) { p.globalAlpha = RL.lamp; p.drawImage(lamp.c, 0, 0); p.globalAlpha = 1; }
@@ -542,9 +562,10 @@ function frame(now) {
   mark('room');
   cam = camera(now);
   if (cam.z !== 1) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#04050b'; ctx.fillRect(0, 0, cv.width, cv.height); }
+  if (lfx.jx || lfx.jy) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#04050b'; ctx.fillRect(0, 0, cv.width, cv.height); } // 降り立つ ゆれ：ずれた すきまを暗く
   ctx.setTransform(cam.z, 0, 0, cam.z, cam.tx, cam.ty);
   ctx.globalCompositeOperation = 'source-over'; ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(pix.c, L.ox, L.oy, L.W * L.scale, L.H * L.scale);
+  ctx.drawImage(pix.c, L.ox + lfx.jx * L.scale, L.oy + lfx.jy * L.scale, L.W * L.scale, L.H * L.scale);
   ctx.imageSmoothingEnabled = true;
   ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(glow.c, 0, 0, cv.width, cv.height);
   mark('cv');
@@ -604,7 +625,7 @@ const debugApi = {
   perf: () => ({ ...perf.out, lite, dpr: devicePixelRatio || 1, cv: [cv.width, cv.height], low: [L.W, L.H, L.scale], job: Boolean(job) }),
   jumpTo(next, sc) {
     dbg.scene = true;
-    s = next; mode = sc.mode; revealed = sc.revealed ?? true; revealAt = 0; job = null; settleAt = 0; fog = 0; fastLeft = 0; welcomeFrom = null; formAt = 0; sp = null; tiltShown = null;
+    s = next; mode = sc.mode; revealed = sc.revealed ?? true; revealAt = 0; landTd = 0; job = null; settleAt = 0; fog = 0; fastLeft = 0; welcomeFrom = null; formAt = 0; sp = null; tiltShown = null;
     firstPick = s.firstPick || null; seenHistory = histMark(s.history); parts.length = 0; wasForming = null; fogged = false;
     debugTime = sc.time; debugSeason = sc.season; debugYear = sc.year; setLifeDebug(sc.life, sc); setContractDebug(sc); menu.set(sc.menu || (sc.sky ? 'atmos' : null), Infinity); // 場面の tilt・ecc・peri・lat（しくみの値がまだ無い所の確かめ用）
     for (const k of Object.keys(pressed)) delete pressed[k]; for (const k of Object.keys(hits)) hits[k] = []; // 前の場面の手ごたえを消す（12/9 夕：上の行のコメントの中に入っていて動いていなかった）
