@@ -39,9 +39,11 @@ export function landModel(v, seed) {
   const under = colonyOf(v).under;
   const whereId = under ? (under === 'deep' ? 'r7' : 'r3') : p.oceanFrac != null ? regionAt(M, look.spot, p.oceanFrac, rare) : 'r1';
   const wr = (p.regions || []).find((g) => g.id === whereId) || {}, fungi = (wr.detritus || 0) > 0.12, evo = { thorn: qz(wr.thorn || 0, 10), toxin: qz(wr.toxin || 0, 10), tall: qz(wr.tall || 0, 10) };
-  const raw = [look.mk, rare, p.name, qz(p.o2ratio), qz(p.co2), qz(p.pressure), qz(p.humidity), qz(p.pollution), qz(p.liquidCover, 40), qz(p.iceCover),
+  // ルール版18：町のすす（陸と岸の いちばん多い所＝marks.js の landNow と同じ考え）で、地面・岩・草木が くすんで暗く
+  const soot = under ? 0 : qz(Math.max(0, ...(p.regions || []).filter((g) => !g.ocean).map((g) => g.soot || 0)), 10);
+  const raw = [look.mk, rare, p.name, qz(p.o2ratio), qz(p.co2), qz(p.pressure), qz(p.humidity), qz(p.pollution), qz(p.smoke || 0, 5), qz(p.liquidCover, 40), qz(p.iceCover),
     Math.round(tP / 4), Math.round(tT / 4), Math.round(tE / 4), Math.round(tSnow / 4), qz(reg.pP), qz(w.plant), qz(reg.pE),
-    qz(p.floatMineral), qz(p.light), qz(p.gravity), Math.round(p.temperature / 8), qz(p.rugged || 0), whereId, evo.thorn, evo.toxin, evo.tall, fungi, under || ''];
+    qz(p.floatMineral), qz(p.light), qz(p.gravity), Math.round(p.temperature / 8), qz(p.rugged || 0), whereId, evo.thorn, evo.toxin, evo.tall, fungi, under || '', soot];
   const key = `${seed}|${raw.join('|')}`;
   if (key === memoKey) { if (memo.landT !== v.tick) { memo.land = landNow(v); memo.landT = v.tick; } return memo; } // ルール版17：土地のしるし（畑・ため池・道・切り株・草原・夜の海の光）は key に入れず、毎 tick 見る（景色を作りなおさない）
 
@@ -51,7 +53,7 @@ export function landModel(v, seed) {
 
   // ---- 空気：昼の空の色・もや・星（星ごとの空気の色に寄せる）----
   const o2 = cl((p.o2ratio - 0.04) / 0.16), co2 = cl((p.co2 - 0.2) / 0.5) * (1 - o2 * 0.7);
-  const thin = cl(1 - p.pressure / 0.12), smog = cl(p.pollution * 0.45);
+  const thin = cl(1 - p.pressure / 0.12), smog = cl(p.pollution * 0.45 + (p.smoke || 0) * 0.04); // ルール版18：空にたまった けむりも 少し かすむ
   let zen = mix(hsl(258, 30, 44), hsl(26, 50, 46), co2); zen = mix(zen, hsl(214, 64, 50), o2);
   let hor = mix(hsl(292, 36, 76), hsl(38, 70, 74), co2); hor = mix(hor, hsl(198, 62, 82), o2);
   const tint = C.skyK * (1 - thin);
@@ -109,6 +111,11 @@ export function landModel(v, seed) {
     flora: { hue: vegHue, water: p.liquidCover, temp: cl(tT / 40, -1, 1), light: cl(p.light / 1.2), alien: choice === 'mystic' ? 0.75 : choice === 'ice' ? 0.4 : 0.15, near: vegNear, ...(evo.thorn + evo.toxin + evo.tall > 0 ? { evo } : {}) },
     giant: { glowH: C.glow, glow: C.glowCol, cap: C.capH, stone: C.stone, pale: mix(C.sand, [255, 255, 255], 0.4) },
   };
+  if (soot > 0.05) { // ルール版18：すすの色へ（遠い山は少しだけ）
+    const k = Math.min(0.72, soot * 0.9), S = [44, 40, 38], G = model.ground, T = model.terrain;
+    G.soil = mix(G.soil, S, k * 0.8); G.sand = mix(G.sand, S, k * 0.7); G.grass = mix(G.grass, S, k * 0.6); G.grassLo = mix(G.grassLo, S, k * 0.7);
+    T.stone = mix(T.stone, S, k * 0.75); T.far = mix(T.far, S, k * 0.35); model.flora.soot = k; model.soot = soot;
+  }
   if (under) { model.sky.haze = under === 'deep' ? 0.95 : 0.75; model.sky.clouds = 0; model.ground.vegNear = model.sea.veg; } // 海の中は奥ほど青くかすむ
   model.land = landNow(v); model.landT = v.tick;
   memoKey = key; memo = model;

@@ -133,8 +133,13 @@ export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick
     if (fly && !c.floatTech) addEvent(s, 'float', c.id, {}, true);
     c.floatTech = fly;
     const dirty = c.techs.length ? dsum / c.techs.length : DIRTY[c.energy] ?? 1; // 使っているエネルギーで汚れ方がちがう
-    p.pollution += COEF.pollutionRate * Math.min(6, lv) * (pop / 1000) * dirty * k;
+    const emit = COEF.pollutionRate * Math.min(6, lv) * (pop / 1000) * dirty * k;
+    p.pollution += emit;
     if (eff.clean) p.pollution *= (1 - eff.clean) ** k; // きれいにする発明
+    // ルール版18：けむり（汚れ方の2乗＝火と電気の町ほど・光や結晶の町はほとんどない）は空にたまって星をあたためる（p.smoke → world.js の targetTemp）。
+    //   きれいにする発明があると へる。すすは町の手入れする土地と、そのとなりの陸を暗くする（g.soot → 明るい色の子が見つかりやすい）
+    const sm = emit * dirty * (1 - Math.min(0.8, (eff.clean || 0) * COEF.cleanSmoke));
+    if (sm > 0) p.smoke = Math.round(((p.smoke || 0) + COEF.smokeUp * sm) * 1e6) / 1e6;
     s.civBoost = s.civBoost || {}; s.civBoost[L.id] = eff.births + COEF.prosperBirth * pr; // 繁栄：町の系統はもっとふえやすい // 町の系統はふえやすい（world.js の出生）
     // 歴史の継承（ルール版6）：同じ場所かとなりの遺跡から、古い発明を再発見する（調べる発明があると見つけやすい）
     if (r.chance(Math.min(1, 0.0015 * k * (1 + eff.rediscover) * (1 + COEF.exploreRuin * ex)))) { // 探求：遺跡を見つけやすい
@@ -164,6 +169,10 @@ export function updateCivs(s, d, ctx, k = 1) { // k：まとめて進めた tick
       up('pond', hasFn(c, 'water') ? 0.7 : 0);
       up('road', hasFn(c, 'carry') || hasFn(c, 'move') ? 0.6 : 0);
       up('cut', lr.plantBiomass > 0.05 && (c.material === 'wood' || c.energy === 'fire' || (c.energies || []).includes('fire')) ? 0.8 : 0);
+      if (sm > 0) { // ルール版18：すす（町の土地と、となりの陸は その半分）
+        const so = (g, w) => { if (g && !g.ocean) g.soot = Math.round(clamp((g.soot || 0) + COEF.sootUp * sm * w * (1 - (g.soot || 0)), 0, 1) * 1e6) / 1e6; };
+        so(lr, 1); for (const id of NEIGHBORS[lr.id] || []) so(RG.get(id), 0.5);
+      }
       if (hasFn(c, 'grow') || hasFn(c, 'food')) tameOf(s, c, ctx, LID, lr.id); else if (c.tame) freeTame(s, c); // 育てる・食の町は家畜をかう
       if (c.tame) (s.tameB || (s.tameB = {}))[c.tame] = c.tameAt;
     }

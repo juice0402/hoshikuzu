@@ -170,7 +170,7 @@ function crisisKind(p,r){
 const up=Math.max(0,p.luminosity /(p.lum0||p.luminosity)- 1)/ COEF.starSwing;
 const w={
 sun:0.6 + 3*up,asteroid:1,core:0.4 +(3*Math.max(0,0.35 - p.internalHeat))/ 0.2 +(1 -(p.magnetic??0.5)),
-hot:0.4 + 2*p.pollution + Math.max(0,p.temperature - 25)/ 15 + p.co2,ice:0.4 + Math.max(0,10 - p.temperature)/ 15 + Math.max(0,0.3 - p.co2)*3,
+hot:0.4 + 2*p.pollution + Math.max(0,p.temperature - 25)/ 15 + p.co2 + COEF.smokeCrisis*(p.smoke||0),
 };
 let x=r.next()*Object.values(w).reduce((a,b)=>a + b,0);
 for(const[k,v]of Object.entries(w)){x -=v;if(x<=0)return k;}

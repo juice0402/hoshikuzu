@@ -12,7 +12,8 @@ export const CAUSE_OF = {
   avert: ['wisdom', 'explore'], climate: ['warm', 'cool'], oxygen: ['nurture', 'rain'],
 };
 // 向きのあるできごと：あたたかくなった時は「温める」だけ・ひえた時は「冷やす」だけ（前は向きが逆のしるしもついた）
-const CAUSE_DIR = { climate: (g) => (g.dir > 0 ? ['warm'] : ['cool']) };
+// ルール版18：景色の変化（tags.kind のある land＝町と命が変えた土地・すす・けむり）には しるしの cause をつけない（前は「育むの ききめで はたけ」になった）
+const CAUSE_DIR = { climate: (g) => (g.dir > 0 ? ['warm'] : ['cool']), land: (g) => (g.kind ? [] : CAUSE_OF.land) };
 // しるしの今の強さ（押した時の強さから、終わりへ向けてまっすぐ弱くなる）
 export const markPower = (m, t) => (t < m.tick || t >= m.until ? 0 : (m.power * (m.until - t)) / Math.max(1, m.until - m.tick));
 // 操作ごとの今の効き目（いくつ重なっても 1 まで：1−Π(1−強さ)）
@@ -50,7 +51,9 @@ const MILE_MAX = 150, MILE_REPEAT = 5, REPEAT = ['crisis', 'avert', 'rediscover'
 function isMilestone(list, ev, cycle) {
   const g = ev.tags || {}, here = (f) => { for (let i = list.length - 1; i >= 0 && list[i].cycle === cycle; i--) if (f(list[i])) return true; return false; };
   switch (ev.type) {
-    case 'planet': case 'reborn': case 'land': case 'avert': case 'collapse': case 'return': return true;
+    case 'planet': case 'reborn': case 'avert': case 'collapse': case 'return': return true;
+    case 'seeds': return true; // ルール版18：保管庫の草の種をまいた
+    case 'land': return !g.kind; // ルール版18：景色の変化（kind あり）は節目にしない（前は「命が陸へ」と年表に出た）
     case 'life': case 'revival': return !here((m) => ['life', 'revival', 'return'].includes(m.type));
     case 'civ': return !here((m) => m.type === 'civ');
     case 'crisis': return g.stage === 'omen';
@@ -104,6 +107,13 @@ const ADAPTN = { big: '大きな体', slim: 'ほっそりした体', frill: 'え
 const MAT = { stone: '石の', shell: '殻の', fungus: '菌の', crystal: '結晶の', machine: '機械の' };
 
 // 短い文（シェアの「歴史の短文」と開発者の観測に使う）
+// ルール版17・18：町と命が変えた景色（land の tags.kind）の年表の文（数字なし）
+const SCAPE_TEXT = {
+  field: '町のまわりに はたけができた', pond: '町が ためいけを作った', pondLife: '水べの命が いけを作った', road: '町から 石のみちが のびた',
+  cut: '町が きを きりはじめた', meadow: '群れが 草を食べて、草原になった', regrow: '森が もどってきた',
+  soot: '町のけむりで、まわりが すすで くろくなった', sootClear: 'すすが ながれて、けしきが あかるく もどった',
+  smokeWarm: '町のけむりで、星が あたたまってきた', smokeCool: 'けむりが はれて、星が すずしく もどってきた',
+};
 export function eventText(ev) {
   const g = ev.tags || {};
   switch (ev.type) {
@@ -145,7 +155,8 @@ export function eventText(ev) {
     case 'poisonPlant': return '毒のある草が広がった';
     case 'tallTrees': return '背の高い木がのびた';
     case 'era': return { planet: '命のない時代になった', life: g.from === 'civ' ? '町がなくなり、命の時代にもどった' : '命の時代がはじまった', civ: '文明の時代がはじまった' }[g.to] || '時代がかわった';
-    case 'land': return '命が海から陸へ上がった';
+    case 'seeds': return 'まもっていた草のたねから、めがでた';
+    case 'land': return g.kind ? SCAPE_TEXT[g.kind === 'pond' && g.by === 'life' ? 'pondLife' : g.kind] || '景色がかわった' : '命が海から陸へ上がった';
     case 'rescue': return `系統 ${ev.target} が、絶滅をまぬがれた`;
     case 'crisis': return g.stage === 'peak' ? `${CRISIS_N[g.kind] || '星の危機'}が、いよいよせまる` : `${CRISIS_N[g.kind] || '星の危機'}の予兆があらわれた`;
     case 'avert': return `町の知恵で、${CRISIS_N[g.kind] || '星の危機'}を食い止めた`;

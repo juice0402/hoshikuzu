@@ -352,6 +352,7 @@ list.push({pid:`gi:${s.kind}:${s.v}:${s.x}:${s.y}`,y:s.y,kind:'gi',img:seasoned(
 const hold=info.fast&&slotHold&&slotHold.g===g&&t>=slotHold.t&&t - slotHold.t<0.25;
 if(!hold)slotHold={g,t,bd:buildingSlots(g,model,v,{memo,span,rowOf,scaleAt}),tr:traceSlots(g,model,v),st:strataSlots(g,model,v)};
 const slots=slotHold.bd,nOf=new Map();
+info.oldRuin=slots.some((x)=>x.old);
 for(const s of slots)nOf.set(s.cid,(nOf.get(s.cid)||0)+ 1);
 for(const s of slots){
 const sc=scaleAt(s.z),m=Math.max(8,Math.round(64*sc*1.3)),lift=s.float?Math.round((30 + Math.sin(t*0.7 + s.i)*2)*sc):0;

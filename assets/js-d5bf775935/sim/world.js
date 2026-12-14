@@ -249,9 +249,10 @@ if(p.formStart==null||p.cooled)setRare(p);
 const latOff=(lat)=>(lat<0.45?16*(1 - lat / 0.45):-34*Math.min(1,(lat - 0.45)/ 0.4));
 const RARE_T={mushroomValley:3,crystalForest:-2,glowLake:1,floatRocks:-3};
 export function formProgress(p,tick){return p&&p.formStart!=null&&!p.cooled?clamp((tick - p.formStart)/ Math.max(1,p.formedAt - p.formStart),0,1):null;}
+export const smokeHeat=(p)=>Math.min(COEF.smokeMax,COEF.smokeHeat*(p.smoke||0));
 function targetTemp(p,d,tick){
 const fp=formProgress(p,tick),molten=fp==null?0:COEF.formHeat*(1 - fp)**1.6;
-return COEF.tempBase + COEF.tempLight*d.light + COEF.tempGreenhouse*d.greenhouse + COEF.tempInternal*p.internalHeat + p.heatBias +(p.crisisHeat||0)+ molten;
+return COEF.tempBase + COEF.tempLight*d.light + COEF.tempGreenhouse*d.greenhouse + COEF.tempInternal*p.internalHeat + p.heatBias +(p.crisisHeat||0)+ smokeHeat(p)+ molten;
 }
 function seasonSwing(p,g,tick){
 if(!p.tilt||!p.cooled)return 0;
@@ -309,6 +310,21 @@ if(k==='cut')addEvent(s,'land','p0',{kind:'regrow',region:g.id,watch},false);
 delete seen[key];
 }
 }
+}
+const SOOT_SHOW=0.3;
+function sootWatch(s,g,watch){
+if(g.ocean)return;
+const seen=(s.eco.land=s.eco.land||{}),key=`${g.id}:soot`,v=g.soot||0;
+if(v>=SOOT_SHOW&&!seen[key]){
+seen[key]=s.tick;
+addEvent(s,'land','p0',{kind:'soot',region:g.id,watch},!s.eco.seen.land_soot);
+s.eco.seen.land_soot=s.eco.seen.land_soot||s.tick;
+}else if(v<0.08&&seen[key]){delete seen[key];addEvent(s,'land','p0',{kind:'sootClear',region:g.id,watch},false);}
+}
+function smokeWatch(s,p,watch){
+const h=smokeHeat(p),e=s.eco;
+if(h>=COEF.smokeShow&&!e.smokeW){e.smokeW=s.tick;addEvent(s,'land','p0',{kind:'smokeWarm',watch},!e.seen.land_smokeWarm);e.seen.land_smokeWarm=e.seen.land_smokeWarm||s.tick;}
+else if(h<1&&e.smokeW){delete e.smokeW;addEvent(s,'land','p0',{kind:'smokeCool',watch},false);}
 }
 const regionLight=(p,g)=>(g.kind==='deep'?0.12:g.kind==='rare'?{mushroomValley:0.45,crystalForest:1.15,glowLake:1.1}[p.rare]||1:1);
 function habitatFit(t,reg,g,p){
@@ -445,6 +461,7 @@ if(!s.milestones)s.milestones=milestonesFromHistory(s);
 if(s.lineages.some((L)=>!L.extinct&&LANDISH.some((r)=>(L.pops[r]||0)>5)))s.landAt=s.tick;
 s.era=eraOf(s);
 }
+if((s.ruleVersion||0)<18&&s.milestones)s.milestones=s.milestones.filter((m)=>!(m.type==='land'&&m.tags?.kind));
 s.ruleVersion=RULE_VERSION;
 }
 if(p.formStart!=null&&!p.cooled){
@@ -481,6 +498,7 @@ p.oxygen=r6(Math.max(0,p.oxygen + photo - resp - p.oxygen*per(0.0015))*(1 - loss
 p.nitrogen=r6(p.nitrogen*(1 - per((1 - d.retention)*COEF.atmosLoss*0.5))+ p.internalHeat*COEF.outgasN2*k);
 p.internalHeat=r6(Math.max(0.15,p.internalHeat*(k===1?0.99997:0.99997**k)));
 p.pollution=r6(Math.max(0,p.pollution*(k===1?0.999:0.999**k)));
+if(p.smoke){const pl=p.regions.reduce((a,g)=>a + g.plantBiomass*d.area[g.id],0);p.smoke=p.smoke<1e-4?0:r6(p.smoke*(1 - per(COEF.smokeBack + COEF.smokeSink*pl)));}
 p.water=r6(Math.min(2,Math.max(0,p.water -(k===1?p.water*(1 - d.retention)*0.0008*(p.temperature>70?3:1):p.water*per((1 - d.retention)*0.0008*(p.temperature>70?3:1))))+ p.internalHeat*COEF.outgasWater*k));
 d=derive(p);
 p.prevTemp=p.temperature;
@@ -522,7 +540,8 @@ fitPre(g,t,d,p,regs,F);
 for(let ri=0;ri<RN;ri++)fitness(g,t,regs[ri],eco.prey[i*RN + ri]||0,F,ri);
 const cost=(1 - t.organCost*COEF.organCost)*(1 - 0.1*g.brainPotential)*(1 - 0.25*t.toxin)*(1 - 0.2*t.photo*t.mobility);
 const moveK=1 + COEF.spreadRate*MK.spread +(civL.has(L.id)?COEF.exploreMeet*0.5*MK.explore:0);
-return{L,g,t,F,fv,fw,cost,P0:cur0[i],moveK,c09:0.9 + 0.2*g.cooperation,civB:1 +(s.civBoost?.[L.id]||0),scK:g.cooperation*0.5 + t.builder*0.5 - 0.25,...landFitOf(t),tameR:TAME[L.id]??-1,om:1 - t.meat,ot:1 - t.toxin,mig:t.winter==='migrate',WF:t.winter==='migrate'?null:new Array(RN)};
+return{L,g,t,F,fv,fw,cost,P0:cur0[i],moveK,c09:0.9 + 0.2*g.cooperation,civB:1 +(s.civBoost?.[L.id]||0),scK:g.cooperation*0.5 + t.builder*0.5 - 0.25,...landFitOf(t),tameR:TAME[L.id]??-1,lt:clamp(((g.dna.light??50)- 38)/ 24,0,1),
+om:1 - t.meat,ot:1 - t.toxin,mig:t.winter==='migrate',WF:t.winter==='migrate'?null:new Array(RN)};
 });
 const sumOf=(P)=>{const o=zeros(RN);for(let ri=0;ri<RN;ri++){let a=0;for(let i=0;i<nA;i++)a=a +(P[i][ri]||0);o[ri]=a;}return o;};
 let tot0=sumOf(cur0);
@@ -533,7 +552,7 @@ let hunt0=huntOf(cur0);
 const lo=FX.map(()=>Infinity),hi=FX.map(()=>-Infinity),lastT=zeros(nA);
 const REGI=REGIONS.map((g)=>IX.get(g.id)).filter((x)=>x!==undefined);
 const SHOCK=regs.map((reg,ri)=>clamp((Math.abs(reg.temperature - prevRegT[ri])/ k)*COEF.shockDeath,0,0.5));
-const landV=(key)=>regs.map((reg)=>(reg.ocean?0:reg[key]||0)),FLD=landV('field'),PND=landV('pond'),RD=landV('road'),MDW=landV('meadow');
+const landV=(key)=>regs.map((reg)=>(reg.ocean?0:reg[key]||0)),FLD=landV('field'),PND=landV('pond'),RD=landV('road'),MDW=landV('meadow'),SOOT=landV('soot');
 const LANDF=regs.map((reg)=>(reg.ocean?1:1 + COEF.nurtureLand*MK.nurture)),SR=regIds.map((id)=>SEA.S[id]),SEAR=regIds.map((id)=>SEA.r[id]);
 const thr=0.06*(1 - 0.6*MK.spread),nurtB=1 + COEF.nurtureBirth*MK.nurture,nurtG=1 + COEF.nurtureGrow*MK.nurture,rainG=1 + COEF.rainGrow*markOf(s,'rain');
 const ROOM=zeros(RN),SC=zeros(RN),WFm=new Array(RN);
@@ -599,7 +618,7 @@ const scar=(reg.scar||0)*scK;
 const births=P*g.birthRate*f*roomOf(ri)*cost*c09*symB[o + ri]*civB*(1 + scar*0.6)*(wf.birth + nurtB - 1)*(1 + COEF.landFit*(FLD[ri]*x.xf + PND[ri]*x.xp + RD[ri]*x.xr + MDW[ri]*x.xm))*(ri===x.tameR?1 + COEF.tameBirth:1);
 const shock=SHOCK[ri];
 const poison=TOXP[ri]*om*ot*PLB[ri];
-const deaths=P*(COEF.baseDeath + COEF.misfitDeath*(1 - f)**2 + shock + poison + wf.die)+(kill[o + ri]*hr + hurt[o + ri]+ symD[o + ri])*rel;
+const deaths=P*(COEF.baseDeath + COEF.misfitDeath*(1 - f)**2 + shock + poison + wf.die)+(kill[o + ri]*hr*(SOOT[ri]?1 + COEF.sootSeen*SOOT[ri]*(2*x.lt - 1):1)+ hurt[o + ri]+ symD[o + ri])*rel;
 nx[ri]=(nx[ri]||0)+(births - deaths)*dt;
 died[ri]=(died[ri]||0)+ deaths*dt;
 if(wf.to){const out=P*wf.out*dt,ti=IX.get(wf.to);nx[ri]-=out;if(!hs[ti]){hs[ti]=1;od.push(ti);}nx[ti]=(nx[ti]||0)+ out;}
@@ -621,9 +640,12 @@ for(let ri=0;ri<RN;ri++){
 const g=regs[ri];
 if(g.scar)g.scar=g.scar<0.001?0:Math.round(g.scar*(1 - per(0.00005))*1e5)/ 1e5;
 landBack(s,g,per,landSeen);
+if(g.soot)g.soot=g.soot<1e-4?0:r6(g.soot*(1 - per(COEF.sootBack*(0.5 + clamp(regionWet(p,g,d)/ 1.6,0,1)))));
+if(g.soot||s.eco.land?.[`${g.id}:soot`])sootWatch(s,g,landSeen);
 g.plantCenter=r3(g.plantCenter +(g.temperature - g.plantCenter)*per(COEF.plantAdapt));
 if(gens0>0&&g.plantBiomass>0.02)plantEvolve(s,g,press[ri]||0,d,gens0);
 }
+if(p.smoke||s.eco.smokeW)smokeWatch(s,p,landSeen);
 const totLo=new Map(),totHi=new Map();
 FX.forEach((x,i)=>{
 const L=x.L;
@@ -697,6 +719,7 @@ const col11=colonyOf(p,d),g11=col11&&p.regions.find((x)=>x.id===col11.region),W1
 const ctx11={season:SEA,wet:(g)=>regionWet(p,g,d)/ 1.6,light:(g)=>regionLight(p,g)*(1 - 0.5*(SEA.r[g.id]?.polar||0)),hunted:new Map(ids.map((id,i)=>[id,eco.hunted[i]]))};
 if(gens>0)adaptAll(s,p,living(s),gens,ctx11,W11);
 if(s.ark?.length)releaseArk(s,p,d);
+if(s.seeds&&(s.seeds.open||!s.ark?.length)&&p.cooled)plantSeeds(s,p,d);
 if(!living(s).length&&!s.ark?.length){
 const deepStart=p.key&&makeRng('origin',s.seed,s.tick).chance(p.internalHeat*0.4);
 const sea=p.regions.find((g)=>g.id===(deepStart?'r7':'r3'))||p.regions.find((g)=>g.ocean);
@@ -798,7 +821,14 @@ if(!p.key){p.under=false;return;}
 p.under=1 - derive(p).oceanFrac<COEF.underLand||((s.cycle||0)>0&&makeRng('sea-landing',p.key).chance(COEF.seaLanding));
 }
 function collapse(s,p){
-const kind=s.crisis?.kind||'asteroid',col=colonyOf(p),ark=arkOf(s,col?.region||'r1'),keep=new Set(ark.map((a)=>a.id));
+const kind=s.crisis?.kind||'asteroid',col=colonyOf(p),ark=arkOf(s,col?.region||'r1');
+const LIVE=new Map(s.lineages.filter((L)=>!L.extinct).map((L)=>[L.id,L])),tot=(L)=>Object.values(L.pops).reduce((a,b)=>a + b,0);
+const stock=[...new Set([...s.civs.filter((c)=>c.state==='alive'&&c.tame).map((c)=>c.tame),...[...LIVE.values()].filter((L)=>L.nora).map((L)=>L.id)])]
+.filter((id)=>LIVE.has(id)&&!ark.some((a)=>a.id===id)).sort((x,y)=>tot(LIVE.get(y))- tot(LIVE.get(x))||(x<y?-1:1)).slice(0,COEF.stockMax);
+for(const id of stock)ark.push({id,how:'stock'});
+const landG=p.regions.filter((g)=>!g.ocean),landPlant=landG.reduce((a,g)=>a + g.plantBiomass,0)/ Math.max(1,landG.length);
+s.seeds=landPlant>0.02?{amt:r3(clamp(0.4 + landPlant,0.4,1)),from:s.cycle||0}:null;
+const keep=new Set(ark.map((a)=>a.id));
 s.ark=ark.map((a)=>{const L=s.lineages.find((x)=>x.id===a.id);return{how:a.how,L:{...L,pops:{}}};});
 s.lineages=s.lineages.filter((L)=>!keep.has(L.id));
 let top=null;
@@ -808,7 +838,9 @@ const techs=[];
 for(const c of s.civs)for(const x of[...(c.techs||[]),...(c.lost||[])])if(!techs.some((y)=>y.sig===x.sig))techs.push(x);
 techs.sort((a,b)=>b.lv - a.lv);
 const old=s.oldRuins||(s.oldRuins=[]);
-old.push({cycle:s.cycle||0,name:p.name,n:s.civs.length,knowledge:r3(s.civs.reduce((a,c)=>a +(c.knowledge||0),0)*0.3),techs:techs.slice(0,12).map((x)=>({...x}))});
+const big=[...s.civs].sort((x,y)=>(y.buildings||0)-(x.buildings||0)||(x.id<y.id?-1:1))[0];
+const look=big?{id:big.id,cultureSeed:big.cultureSeed,material:big.material,energy:big.energy,habitat:big.habitat||null,hands:big.hands,floatTech:!!big.floatTech,techLevel:Math.min(6,big.techLevel||0),clim:big.clim||null,techs:(big.techs||[]).slice(-6).map((x)=>({...x}))}:null;
+old.push({cycle:s.cycle||0,name:p.name,n:s.civs.length,knowledge:r3(s.civs.reduce((a,c)=>a +(c.knowledge||0),0)*0.3),techs:techs.slice(0,12).map((x)=>({...x})),...(look?{look}:{})});
 if(old.length>COEF.oldRuinsMax)old.splice(0,old.length - COEF.oldRuinsMax);
 }
 bury(s,s.lineages.filter((L)=>L.extinct));
@@ -831,14 +863,14 @@ s.eco={host:{},seen:s.eco?.seen||{}};
 function releaseArk(s,p,d){
 const sea=p.regions.find((g)=>g.id==='r3')||p.regions.find((g)=>g.ocean);
 if(!(sea&&d.liquidCover>0.05&&sea.temperature>-5&&sea.temperature<75&&sea.nutrient>0.08))return;
-const wild=s.ark.filter((a)=>a.how!=='vault');
+const wild=s.ark.filter((a)=>a.how!=='vault'&&a.how!=='stock');
 const list=wild.length?wild:s.arkAt==null||s.tick - s.arkAt>=COEF.vaultDelay?s.ark:[];
 if(!list.length)return;
 const col=colonyOf(p,d),RG=Object.fromEntries(p.regions.map((g)=>[g.id,g]));
 for(const a of list){
 const t=traits(a.L.genome);
 let rid=a.how==='deep'&&RG.r7&&d.area.r7>0.002?'r7':null;
-if(!rid&&a.how==='vault'&&RG[col?.region]&&habitatFit(t,RG[col.region],a.L.genome,p)>=0.4)rid=col.region;
+if(!rid&&(a.how==='vault'||a.how==='stock')&&RG[col?.region]&&habitatFit(t,RG[col.region],a.L.genome,p)>=0.4)rid=col.region;
 if(!rid)rid=['r3','r5','r1'].filter((id)=>RG[id]).sort((x,y)=>habitatFit(t,RG[y],a.L.genome,p)- habitatFit(t,RG[x],a.L.genome,p))[0]||'r3';
 s.lineages.push({...a.L,pops:{[rid]:20},extinct:null,low:0,why:null,back:s.cycle||0});
 }
@@ -846,8 +878,20 @@ s.ark=s.ark.filter((a)=>!list.includes(a));
 if(s.arkAt==null)s.arkAt=s.tick;
 if(!s.ark.length)s.arkAt=null;
 for(const g of p.regions)if(g.id==='r3'||g.id==='r7')g.plantBiomass=Math.max(g.plantBiomass,0.05);
-addEvent(s,'return','p0',{how:list[0].how==='vault'?'vault':'wild',n:list.length},true);
+const nStock=list.filter((a)=>a.how==='stock').length,vault=list.some((a)=>a.how==='vault'||a.how==='stock');
+addEvent(s,'return','p0',{how:vault?'vault':'wild',n:list.length,...(nStock?{stock:nStock}:{})},true);
+if(vault&&s.seeds)s.seeds.open=true;
 s.phase='life';
+}
+function plantSeeds(s,p,d){
+const col=colonyOf(p,d),near=new Set([col?.region,...(NEIGHBORS[col?.region]||[])]);
+let at=p.regions.filter((g)=>!g.ocean&&(near.has(g.id)||col?.under)&&g.temperature>-8&&g.temperature<48&&d.liquidCover>0.05);
+if(!at.length)at=p.regions.filter((g)=>!g.ocean&&g.temperature>-8&&g.temperature<48&&d.liquidCover>0.05);
+if(!at.length)return;
+const amt=s.seeds.amt;
+for(const g of at){g.plantBiomass=Math.max(g.plantBiomass,r6(COEF.seedPlant*amt));g.nutrient=Math.max(g.nutrient,0.2);}
+addEvent(s,'seeds','p0',{n:at.length,from:s.seeds.from,watch:!col?.under},true);
+s.seeds=null;
 }
 function milestones(s,totLo){
 const era=eraOf(s);
@@ -951,10 +995,10 @@ canForm:canAct(s,'form'),formAt:COEF.formAt,totalGathered:s.totalGathered,costs:
 planet:p&&{
 name:p.name,choice:p.choice,age:s.tick - p.formedAt,temperature:p.temperature,gravity:d.gravity,light:d.light,
 o2ratio:d.o2ratio,pressure:d.pressure,co2:p.co2,liquidCover:d.liquidCover,iceCover:d.iceCover,humidity:d.humidity,
-pollution:p.pollution,floatMineral:p.floatMineral,heatBias:p.heatBias,accent:p.accent||null,hue:p.hue||0,mutagen:p.mutagen||0,
+pollution:p.pollution,smoke:p.smoke||0,smokeHeat:r3(smokeHeat(p)),floatMineral:p.floatMineral,heatBias:p.heatBias,accent:p.accent||null,hue:p.hue||0,mutagen:p.mutagen||0,
 forming:formProgress(p,s.tick),born3:p.formStart!=null,tilt:po.tilt??null,rugged:p.rugged||0,steam:p.steam||0,moons:p.moons||[],spices:p.spices||[],
 plant:p.regions.reduce((a,g)=>a + g.plantBiomass*d.area[g.id],0),
-regions:p.regions.map((g)=>({id:g.id,name:g.name,ocean:g.ocean,kind:regionKind(g),band:g.band||null,temperature:g.temperature,plant:g.plantBiomass,nutrient:g.nutrient,area:d.area[g.id]??0,thorn:g.thorn||0,toxin:g.toxin||0,tall:g.tall||0,detritus:g.detritus||0,scar:g.scar||0,field:g.field||0,pond:g.pond||0,road:g.road||0,cut:g.cut||0,meadow:g.meadow||0,wet:r3(regionWet(p,g,d)/ 1.6),season:SEA.r[g.id].amp,lat:SEA.r[g.id].lat,seasonShape:{...SEA.r[g.id].shape}})),
+regions:p.regions.map((g)=>({id:g.id,name:g.name,ocean:g.ocean,kind:regionKind(g),band:g.band||null,temperature:g.temperature,plant:g.plantBiomass,nutrient:g.nutrient,area:d.area[g.id]??0,thorn:g.thorn||0,toxin:g.toxin||0,tall:g.tall||0,detritus:g.detritus||0,scar:g.scar||0,field:g.field||0,pond:g.pond||0,road:g.road||0,cut:g.cut||0,meadow:g.meadow||0,soot:g.soot||0,wet:r3(regionWet(p,g,d)/ 1.6),season:SEA.r[g.id].amp,lat:SEA.r[g.id].lat,seasonShape:{...SEA.r[g.id].shape}})),
 oceanFrac:d.oceanFrac,rare:p.rare??null,
 seasonAmp:planetSeason(po,d.area,SEA),
 ecc:po.ecc,peri:po.peri,seasonKind:seasonKindOf(po,d.area,SEA),
@@ -963,6 +1007,7 @@ shatter:p.shatter?{kind:p.shatter.kind,progress:r3(clamp((s.tick - p.shatter.sta
 terra:p.terra?{v:p.terra.v,d:p.terra.d}:null,
 },
 lineages:alive,fossils,strata:strataLayers(s),
+oldRuins:(s.oldRuins||[]).filter((o)=>o.look).map((o)=>({cycle:o.cycle,name:o.name,look:{...o.look}})),
 extinctCount:s.lineages.filter((L)=>L.extinct).length,
 civs:s.civs.map((c)=>({...c})),
 events:s.events.slice(-20).map((e)=>({...e,text:eventText(e)})),

@@ -56,7 +56,8 @@ export function civLookOf(c, tick, gk = '') {
 export function buildingSlots(g, model, v, h) {
   const civs = v.civs, looks = new Map(civs.map((c) => [c.id, civLookOf(c, v.tick, g.key)]));
   const sig = civs.map((c) => `${c.id}${youngCiv(c, v.tick) ? 'y' : ''}${c.state}${c.buildings}${c.floatTech ? 'f' : ''}${c.material}${Math.round(c.ruin * 5)}${c.habitat}${c.techLevel}${c.energy}${c.blend ? 'b' : ''}${looks.get(c.id).sig}`).join(',');
-  return h.memo(`bd:${g.key}:${sig}`, () => {
+  const old = (v.oldRuins || []).filter((o) => o.look).slice(-1)[0] || null; // ルール版18：前の星の遺跡（いちばん新しい回の1つ）
+  return h.memo(`bd:${g.key}:${sig}:${old ? `${old.cycle}.${old.look.id}` : ''}`, () => {
     // 場所は「町と何軒目か」だけで決める（12/8：どこかの町が大きくなると、ほかの町の家がぜんぶとんでいた）
     const out = [], memo = h.memo;
     // 見せる町：生きている大きな町から3つ＋いちばん新しい遺跡1つ（前は最後の2つだけ）
@@ -115,8 +116,43 @@ export function buildingSlots(g, model, v, h) {
         out.push({ ...base, x, y, z, key, bd, float: bd.d.foundation === 'floating', nomad: c.nomad && c.state === 'alive' && !look.under, lo: sp[0], hi: sp[1] - w });
       }
     }
+    if (old && !model.under) oldRuinSlots(g, model, old, h, out);
     return out;
   });
+}
+
+// ルール版18：前の星の遺跡（しくみの oldRuins の look＝くだけた星の いちばん大きかった町）を、窓の奥に2軒 半分うもれて（草つき）。
+//   地下と海の町も 地面の家に（うもれて顔を出す形）。場所は星の地形の種と回から（町の家とは別の乱数）
+function oldRuinSlots(g, model, o, h, out) {
+  const L = o.look, material = MATERIALS.includes(L.material) ? L.material : MATERIALS[0], habitat = L.habitat === 'burrow' || L.habitat === 'water' ? undefined : L.habitat || undefined;
+  const c = { ...L, id: `old${o.cycle}`, state: 'ruin', habitat, home: null, born: -1e9, dormant: null }, look = civLook(c, 0), tech = Math.min(6, L.techLevel || 0);
+  const cul = h.memo(`cul:${L.cultureSeed}:${material}:${!!L.floatTech}:${L.hands}:${habitat}:${tech}`, () => makeCulture(L.cultureSeed, { material, floatTech: !!L.floatTech, hands: L.hands, habitat, tech }));
+  for (let i = 0; i < 2; i++) {
+    const r = makeRng('land-old-ruin', model.fixed.terrainSeed, o.cycle, i), z0 = 0.5 + i * 0.1 + r.next() * 0.08;
+    let z = z0, y = 0, w = 0, sp = null;
+    for (const kinds of [[K.GROUND], [K.GROUND, K.WATER]]) { // 地面が せまい時は 前後に さがす・水の多い窓（水の星）は 水から顔を出す
+      for (const dz of [0, -0.06, 0.06, -0.12, 0.12, -0.18]) {
+        z = Math.min(0.78, Math.max(0.36, z0 + dz)); y = h.rowOf(g, z); w = Math.round(64 * h.scaleAt(z) * 1.3); sp = h.span(g, y, kinds);
+        if (sp && sp[1] - sp[0] >= w) break;
+        sp = null;
+      }
+      if (sp) break;
+    }
+    if (!sp) continue;
+    const x = Math.round(sp[0] + ((0.15 + i * 0.5 + r.next() * 0.3) % 1) * (sp[1] - sp[0] - w));
+    const key = `old:${o.cycle}:${cul.seed}:${i}:${look.sig}`;
+    const bd = h.memo(key, () => { const d = randomBuilding(cul, `o${i}`); return { d: { ...d, foundation: 'ground' }, img: sunken(drawBuilding(d, cul, civAdd(look, `o${i}`))) }; });
+    out.push({ cid: c.id, i, energy: L.energy, ruin: 1, old: true, x, y, z, key, bd, float: false, deep: false, nomad: false });
+  }
+}
+// 半分うもれた絵：建物の下を切って、のこりを下へ（地面の線に うまる）。うめる量は建物の高さの 4割ほど
+export function sunken(img) {
+  const P = img.pixels, n = P.length;
+  let t = n, b = -1;
+  for (let y = 0; y < n; y++) if (P[y].some((v) => v)) { if (y < t) t = y; b = y; }
+  if (b < 0) return img;
+  const k = n - 1 - b + Math.max(2, Math.round((b - t + 1) * 0.42)), empty = () => P[0].map(() => 0);
+  return { ...img, pixels: [...Array.from({ length: k }, empty), ...P.slice(0, n - k)] };
 }
 
 // さすらう町の地面の家（12/9 しょーくん：家がすべると生き物と見分けにくい）：その場で動かず、CAMP 秒ごとに たたむ

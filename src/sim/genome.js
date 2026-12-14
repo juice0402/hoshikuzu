@@ -239,7 +239,7 @@ export const thornOk = (t) => clamp(t.defense * 1.3 + (t.beak || 0) * 0.8, 0, 1)
 // ---- ルール版11（12/10）：見た目が環境に合っていく（同じ系統のまま・名前も同じ・見た目の DNA の ad をふやす＝窓の絵を描きなおす）----
 //   kind ごとに、見てわかる所（体の大きさ・部位・色）と、はたらき（気温の好み・守り・見つける・泳ぐ・歩く）を同じ向きに少し変える
 //   どれがえらばれるかは pulse.js の adaptWeights（すむ所の寒さ・暑さ・かわき・暗さ・かられる・かる・水）
-export const ADAPT_KINDS = ['big', 'frill', 'pale', 'slim', 'bright', 'shell', 'spikes', 'horns', 'camo', 'eyes', 'fins', 'legs', 'neck', 'beak', 'plates', 'lamp']; // neck・beak：ルール版13（高い木・とげの草）・plates・lamp：ルール版14（暑さ・暗さ）
+export const ADAPT_KINDS = ['big', 'frill', 'pale', 'slim', 'bright', 'shell', 'spikes', 'horns', 'camo', 'eyes', 'fins', 'legs', 'neck', 'beak', 'plates', 'lamp', 'soot', 'fair']; // soot・fair：ルール版18（すすの土地で暗く・すすが流れると明るくもどる）・neck・beak：ルール版13（高い木・とげの草）・plates・lamp：ルール版14（暑さ・暗さ）
 const ADAPT_PART = { frill: 'frill', shell: 'shell', spikes: 'spike', horns: 'horn', eyes: 'eye', fins: 'fin', legs: 'leg', neck: 'neck', beak: 'beak', plates: 'plate', lamp: 'lamp' };
 export const adaptRoom = (g, kind) => { // まだ その向きに変われる余地があるか
   const d = g.dna;
@@ -251,6 +251,8 @@ export const adaptRoom = (g, kind) => { // まだ その向きに変われる余
     case 'pale': return (d.light ?? 50) < 62 || (d.sat ?? 50) > 25;
     case 'bright': return (d.sat ?? 50) < 80;
     case 'camo': return (d.sat ?? 50) > 25;
+    case 'soot': return (d.light ?? 50) > 42; // ルール版18：絵の明るさの はば（38〜）の中で暗くなれる
+    case 'fair': return (d.sootN || 0) > 0 && (d.light ?? 50) < 62; // ルール版18：すすで暗くなった分だけ もどる
     case 'legs': return !LEGLESS.includes(d.bodyPlan) && partSize(d.parts || [], 'leg') < 1 && seen(g, kind);
     default: return partSize(d.parts || [], ADAPT_PART[kind]) < 0.95 && seen(g, kind);
   }
@@ -278,6 +280,8 @@ export function adaptGenome(g0, kind, T = null) {
     case 'pale': d.light = Math.round(clamp((d.light ?? 50) + 14, 20, 84)); d.sat = Math.round(clamp((d.sat ?? 50) - 16, 8, 95)); toward(COEF.adaptTemp * 0.5); break;
     case 'bright': d.sat = Math.round(clamp((d.sat ?? 50) + 20, 8, 95)); d.light = Math.round(clamp((d.light ?? 50) + 4, 20, 84)); break;
     case 'camo': d.sat = Math.round(clamp((d.sat ?? 50) - 20, 8, 95)); d.light = Math.round(clamp((d.light ?? 50) + (50 - (d.light ?? 50)) * 0.5, 20, 84)); break;
+    case 'soot': d.light = Math.round(clamp((d.light ?? 50) - 12, 20, 84)); d.sat = Math.round(clamp((d.sat ?? 50) - 8, 8, 95)); d.sootN = (d.sootN || 0) + 1; break; // ルール版18
+    case 'fair': d.light = Math.round(clamp((d.light ?? 50) + 12, 20, 84)); d.sat = Math.round(clamp((d.sat ?? 50) + 8, 8, 95)); d.sootN = (d.sootN || 0) - 1; break;
     case 'frill': d.parts = growPart(d.parts, 'frill', 0.4); toward(COEF.adaptTemp * 0.5); break;
     case 'eyes': { const e = (d.parts || []).filter((x) => x.t === 'eye' && x.at === 'head').reduce((a, x) => a + x.n, 0); d.parts = partSize(d.parts, 'eye') >= 0.6 && e < 3 ? addEye(d.parts) : growPart(d.parts, 'eye', 0.4); break; } // 目：大きく、大きい時は1つふえる
     case 'lamp': if (d.bodyPlan === 'insect' && !d.parts.some((x) => x.t === 'lamp')) d.parts.push({ t: 'lamp', n: 1, s: 0.5, at: 'tail', sym: 0 }); else d.parts = growPart(d.parts, 'lamp', 0.45); break; // 虫は おしりが光る（ホタル）・ほかは頭の ちょうちん

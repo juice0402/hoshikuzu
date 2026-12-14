@@ -40,8 +40,9 @@ export function randomPlant(seed, env = {}) {
   const own = r.int(h0, h1), shift = r.int(-28, 28);
   const hue = env.hue == null ? own : (((env.hue + shift) % 360) + 360) % 360;
   const cold = Math.max(0, -(env.temp ?? 0));
-  const sat = clamp(r.int(38, 72) - Math.round(cold * 18), 22, 80);
-  const light = r.int(42, 58);
+  const soot = env.soot || 0; // ルール版18：町のすすで 木も草も くすんで暗く（乱数の順は前と同じ）
+  const sat = clamp(r.int(38, 72) - Math.round(cold * 18) - Math.round(soot * 34), 14, 80);
+  const light = r.int(42, 58) - Math.round(soot * 22);
   const accentHue = (hue + r.int(110, 230)) % 360;
   const round2 = (v) => Math.round(v * 100) / 100;
   const dna = {

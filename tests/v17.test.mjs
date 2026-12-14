@@ -12,7 +12,7 @@ import { changeLine, fontOK } from '../src/view/assistant.js';
 import { landNow, landSig, thinOf } from '../src/view/land/marks.js';
 import { drawMark } from '../src/art/marks.js';
 
-test('ルール版は17', () => assert.equal(RULE_VERSION, 17));
+test('ルール版は17より新しい', () => assert.ok(RULE_VERSION >= 17)); // 12/14 ルール版18
 
 const born = (seed, choice = 'rock') => { const s = createUniverse(seed); for (let i = 0; i < 300; i++) act(s, 'gather'); step(s); act(s, 'form', choice); step(s); return s; };
 const civStar = (() => {

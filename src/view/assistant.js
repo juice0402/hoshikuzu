@@ -12,7 +12,7 @@ import { eventIcon } from './ui.js';
 import { causeOf, eraOf, nocturnal } from './land/life.js';
 import { ACT_COL } from './land/touch.js';
 import { INFO_KANJI } from './creature-info.js';
-import { WELCOME, CONNECT, ERA, LAND_SAY, TAME_SAY, NORA_SAY, CRISIS_SAY, CRISIS_PEAK, CRISIS_AVERT, CRISIS_LEAVE, RETURN_VAULT, RETURN_WILD, REDISCOVER, DUST_SAY, WISE_SAY,
+import { WELCOME, CONNECT, ERA, LAND_SAY, TAME_SAY, NORA_SAY, CRISIS_SAY, CRISIS_PEAK, CRISIS_AVERT, CRISIS_LEAVE, RETURN_VAULT, RETURN_WILD, RETURN_STOCK, SEEDS_SAY, REDISCOVER, DUST_SAY, WISE_SAY,
   ADAPT_SAY, BEHAVE_SAY, PLANT_SAY, RESTYLE_SAY, TOWN_SAY, ARRIVE_SAY, INHERIT_SAY, PLAN_LIKE, NEWBODY_SAY, MURMUR } from './talk-lines.js';
 export { CRISIS_SAY, DUST_SAY, WISE_SAY, ADAPT_SAY, BEHAVE_SAY, PLANT_SAY, RESTYLE_SAY, TOWN_SAY, MURMUR };
 
@@ -93,7 +93,8 @@ export function crisisLines(ev, pick = first) {
     case 'crisis': return g.stage === 'peak' ? one(CRISIS_PEAK) : CRISIS_SAY[g.kind] ? one(CRISIS_SAY[g.kind]) : null;
     case 'avert': return one(CRISIS_AVERT);
     case 'collapse': return one(CRISIS_LEAVE);
-    case 'return': return one(g.how === 'vault' ? RETURN_VAULT : RETURN_WILD);
+    case 'return': return one(g.stock ? RETURN_STOCK : g.how === 'vault' ? RETURN_VAULT : RETURN_WILD);
+    case 'seeds': return g.watch === false ? null : one(SEEDS_SAY); // ルール版18
     case 'rediscover': return g.old != null ? one(REDISCOVER) : null;
     default: return null;
   }
@@ -145,7 +146,7 @@ export function windowLook(info, cast = []) {
     night: L.night ?? 0, under: !!info.under, day: se.day ?? 0.5, aurora: info.aurora || 0, moon: (info.moons || []).length > 0,
     rain: wx.rain || 0, snow: wx.snow || 0, fog: wx.fog || 0, heat: wx.heat || 0,
     spring: se.spring || 0, summer: se.summer || 0, autumn: se.autumn || 0, winter: se.winter || 0, a: se.a || 0, harshYear: !!se.harshYear,
-    snowLand: se.snow || 0, ice: se.ice || 0, wet: se.wet || 0, flowers: se.flowers || 0, falling: se.falling || 0, kid: se.kid ?? null, cast: [...cast],
+    snowLand: se.snow || 0, ice: se.ice || 0, wet: se.wet || 0, flowers: se.flowers || 0, falling: se.falling || 0, kid: se.kid ?? null, cast: [...cast], oldRuin: !!info.oldRuin,
   };
 }
 // いま つぶやける話の一覧 { key（同じ話を あける）, list（言い方）, nm?, w（えらばれやすさ）}
@@ -174,6 +175,7 @@ export function murmurTopics(lk, v) {
   if (lk.kid != null && lk.kid < 0.6 && lk.cast.length) add('kids');
   if (alive.some((c) => c.dormant == null)) add(night ? 'townNight' : 'town', 1.2); else if (alive.length) add('village');
   if ((v.civs || []).some((c) => c.state === 'ruin')) add('ruin', 0.5);
+  if (lk.oldRuin) add('oldRuin', 1.2); // ルール版18：窓に 前の星の遺跡（town.js の oldRuinSlots）
   for (const id of lk.cast.slice(0, 3)) { // 窓の子（名前つき）
     const l = lin.find((x) => x.id === id); if (!l?.name) continue;
     const plan = l.dna?.bodyPlan, t = l.traits || {};
@@ -196,7 +198,8 @@ const TL = {
   civ: () => '町が できた', tech: () => '町が あたらしい ものを 作った', float: () => '町が 空に うかんだ', ruin: () => '町が 遺跡に なった',
   oxygen: () => '空気に 酸素が ふえた', comet: () => '彗星の 水が ふりそそいだ', impact: (g) => (g.natural ? '星の かけらが ぶつかった' : '大きな 星が ぶつかり 月が うまれた'),
   tilt: () => '星が かたむいた', volcano: () => '火山が 火を ふいた', war: () => '町と 町が あらそった', contact: () => '町と 町が であった', rebirth: () => '星が うまれかわった',
-  land: () => '命が 陸に あがった',
+  land: (g) => (g?.kind ? null : '命が 陸に あがった'), // ルール版18：景色の変化（kind あり）は 年表に出さない
+  seeds: () => '前の星の 草の たねを まいた',
   crisis: (g) => (g.stage === 'peak' ? null : { sun: 'たいようが あれはじめた', asteroid: '空に 星が ちかづいてきた', core: '星の なかの 力が よわった', hot: '星が 暑く なりはじめた', ice: '星が 寒く なりはじめた' }[g.kind] || 'あぶない ときが きた'),
   avert: () => '町の 知恵で ふせいだ', collapse: () => '星が くだけた', reborn: () => 'あたらしい 星が うまれた',
   return: () => '前の星の 子が かえってきた', rediscover: (g) => (g.old != null ? '前の星の 知恵が よみがえった' : null),

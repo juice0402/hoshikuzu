@@ -4,7 +4,7 @@ import{lastSeason}from './land/season.js';
 const HOME={r0:'寒い陸にくらす',r1:'陸にくらす',r2:'暑い陸にくらす',r3:'浅い海にくらす',r4:'寒い水べにくらす',r5:'水べにくらす',r6:'暑い水べにくらす',r7:'深い海の底にくらす'};
 const hueGap=(a,b)=>{const d=Math.abs(((a??0)-(b??0))%360);return Math.min(d,360 - d);};
 const mainRegion=(pops)=>Object.entries(pops||{}).sort((a,b)=>b[1]- a[1])[0]?.[0]||null;
-export const ADAPT_INFO={big:'ちかごろ からだが 大きく なった',slim:'ちかごろ からだが ほっそり した',frill:'ちかごろ くびに えりが できた',pale:'ちかごろ 色が しろっぽく なった',bright:'ちかごろ 色が あざやかに なった',camo:'ちかごろ 色が まわりに まぎれてきた',shell:'ちかごろ 殻が できた',spikes:'ちかごろ とげが ふえた',horns:'ちかごろ 角が のびた',eyes:'ちかごろ 目が 大きく なった',fins:'ちかごろ ヒレが のびた',legs:'ちかごろ あしが ながく なった',neck:'ちかごろ くびが ながく なった',beak:'ちかごろ くちばしが できた',plates:'ちかごろ せなかに いたが ならんだ',lamp:'ちかごろ からだが ひかるように なった'};
+export const ADAPT_INFO={big:'ちかごろ からだが 大きく なった',slim:'ちかごろ からだが ほっそり した',frill:'ちかごろ くびに えりが できた',pale:'ちかごろ 色が しろっぽく なった',bright:'ちかごろ 色が あざやかに なった',camo:'ちかごろ 色が まわりに まぎれてきた',shell:'ちかごろ 殻が できた',spikes:'ちかごろ とげが ふえた',horns:'ちかごろ 角が のびた',eyes:'ちかごろ 目が 大きく なった',fins:'ちかごろ ヒレが のびた',legs:'ちかごろ あしが ながく なった',neck:'ちかごろ くびが ながく なった',beak:'ちかごろ くちばしが できた',plates:'ちかごろ せなかに いたが ならんだ',lamp:'ちかごろ からだが ひかるように なった',soot:'ちかごろ 色が すすの 色に なった',fair:'ちかごろ 色が あかるく もどった'};
 export const LAST_INFO='なかまの さいごの いっぴき';
 export function creatureInfo(l,v,opt={}){
 const g=l.genome||{},t=l.traits||{},d=l.dna||{},others=(v.lineages||[]).filter((o)=>o.id!==l.id);

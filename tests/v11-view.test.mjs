@@ -16,7 +16,7 @@ import { landModel } from '../src/view/land/model.js';
 
 const born = (seed, choice = 'rock') => { const s = createUniverse(seed); for (let i = 0; i < 300; i++) act(s, 'gather'); step(s); act(s, 'form', choice); step(s); return s; };
 const stars = ['v11v-a', 'v11v-b'].map((seed, i) => { const s = born(seed, i ? 'ice' : 'rock'); for (let j = 0; j < 250; j++) step(s, 12); return s; });
-const KEY = { big: '大きく', slim: 'ほっそり', frill: 'えり', pale: 'しろっぽく', bright: 'あざやか', camo: 'まぎれ', shell: '殻', spikes: 'とげ', horns: '角', eyes: '目', fins: 'ヒレ', legs: 'あし', neck: 'くびが', beak: 'くちばし', plates: 'いた', lamp: 'ひか' };
+const KEY = { big: '大きく', slim: 'ほっそり', frill: 'えり', pale: 'しろっぽく', bright: 'あざやか', camo: 'まぎれ', shell: '殻', spikes: 'とげ', horns: '角', eyes: '目', fins: 'ヒレ', legs: 'あし', neck: 'くびが', beak: 'くちばし', plates: 'いた', lamp: 'ひか', soot: 'すすの 色', fair: 'あかるく' };
 const rgbOf = (c) => (Array.isArray(c) ? c : [c.r, c.g, c.b]);
 const hsl = ([r, g, b]) => { r /= 255; g /= 255; b /= 255; const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn; return { s: d ? d / (1 - Math.abs(2 * l - 1)) : 0, l }; };
 function stats(img) { // 色のあるドットの数・明るさとあざやかさの平均・はば と 高さ
@@ -50,6 +50,8 @@ test('見た目の変わり方：ことばどおりに 窓の絵が変わる（�
       else if (k === 'pale') assert.ok(B.l > A.l + 0.02 && B.s < A.s, `${msg} 明るさ ${A.l.toFixed(2)}→${B.l.toFixed(2)}`);
       else if (k === 'bright') assert.ok(B.s > A.s + 0.02, `${msg} あざやか ${A.s.toFixed(2)}→${B.s.toFixed(2)}`);
       else if (k === 'camo') assert.ok(B.s < A.s - 0.02, `${msg} あざやか ${A.s.toFixed(2)}→${B.s.toFixed(2)}`);
+      else if (k === 'soot') assert.ok(B.l < A.l - 0.02, `${msg} 明るさ ${A.l.toFixed(2)}→${B.l.toFixed(2)}`); // ルール版18
+      else if (k === 'fair') assert.ok(B.l > A.l + 0.02, `${msg} 明るさ ${A.l.toFixed(2)}→${B.l.toFixed(2)}`);
       else assert.ok(d >= ADAPT_SEEN, `${msg} ちがうドット ${d}`);
       checked++; seenKinds.add(k);
     }
