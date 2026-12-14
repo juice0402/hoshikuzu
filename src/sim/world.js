@@ -316,16 +316,19 @@ function regionTemp(p, g, tick = 0, geo = null) {
   return r3(T + sw);
 }
 // 地域の湿り気（植物の水）：星の湿り気＋地図のくせ。岸と光る湖・キノコの谷はしめっている
-function regionWet(p, g, d, life = true) { // life：命と町の分（ルール版17）を入れる
+function regionWet(p, g, d, life = true, raw = false) { // life：命と町の分（ルール版17）を入れる・raw：陸の 1.6 倍する前の湿り気（0〜1・ルール版23 町の家）
   const k = regionKind(g);
   if (k === 'deep') return d.oceanFrac > 0.02 ? 1 : 0;
   if (k === 'sea') return d.liquidCover > 0.02 ? clamp((d.liquidCover / Math.max(0.02, d.oceanFrac)) * 1.3, 0, 1) : 0;
   const st = d.geo?.stat[g.id];
-  if (!st) return clamp(d.humidity * 1.6, 0, 1);
+  if (!st) return clamp(d.humidity * (raw ? 1 : 1.6), 0, 1);
   const wet = d.humidity + st.hN * 0.4 - st.above * 0.1 + (k === 'coast' ? 0.12 : 0) + (k === 'rare' ? { mushroomValley: 0.25, glowLake: 0.2, crystalForest: -0.1 }[p.rare] || 0 : 0)
     + (life ? COEF.forestWet * (g.plantBiomass || 0) + COEF.pondWet * (g.pond || 0) - COEF.cutDry * (g.cut || 0) : 0); // ルール版17：森が雨をよぶ・ため池はしめる・木を切るとかわく（草の育ちと命の暮らし。植物の守りの進化には入れない）
-  return clamp(clamp(wet, 0, 1) * 1.6, 0, 1);
+  return clamp(clamp(wet, 0, 1) * (raw ? 1 : 1.6), 0, 1);
 }
+// ルール版23（12/15 art-irai#849 の B2 を測って見つけた）：町の家の湿り気。前は regionWet/1.6 で 0.625 までしか とどかず「しめった家」が出なかった
+//   陸と岸は 1.6 倍する前の湿り気（0〜1）・海の町は 0.5（気温だけで 家を決める）
+export const townWet = (p, g, d) => { const k = regionKind(g); return k === 'sea' || k === 'deep' ? 0.5 : regionWet(p, g, d, true, true); };
 // ルール版17：その土地に合う命（系統ごと・歩のあいだ同じ）。畑のあと＝草を食べる小さめの子・ため池＝水の体・石の道＝小さい子（すき間）・草原＝群れて草を食べる子
 //   pb：水べのすみか作り（すみかを作る×半分水の体）＝ため池を作る力
 function landFitOf(t) {
@@ -881,7 +884,7 @@ export function step(s, k = 1) {
   const tr2 = new Map(), tot2 = new Map(), hunted = new Map(); // 12/9 夜：1つずつ入れる（同じ中身・同じ順）。かられた数は Map で（id ごとの物を作らない）
   for (const L of alive2) { tr2.set(L.id, tr.get(L.id) || traits(L.genome)); tot2.set(L.id, total(L)); }
   for (let i = 0; i < nA; i++) hunted.set(ids[i], eco.hunted[i]);
-  updateCivs(s, d, { alive: alive2, traits: tr2, total: tot2, lo: totLo, hi: totHi, hunted, marks: MK, want: s.crisis ? CRISIS_FNS[s.crisis.kind] : null, wantW: 1 + 4 * MK.wisdom, wet: ctx11.wet }, k);
+  updateCivs(s, d, { alive: alive2, traits: tr2, total: tot2, lo: totLo, hi: totHi, hunted, marks: MK, want: s.crisis ? CRISIS_FNS[s.crisis.kind] : null, wantW: 1 + 4 * MK.wisdom, wet: (g) => townWet(p, g, d) }, k); // ルール版23：町の家は townWet（ctx11.wet は草と命のまま）
   if (s.noraQ?.length) freeNora(s, W11);
   pulseStep(s, p, k, ctx11, W11); // ルール版11：窓の景色が しずかなほど変わりやすく（pulse.js）
   s.phase = s.civs.some((c) => c.state === 'alive') ? 'civ' : alive2.length ? 'life' : 'planet';

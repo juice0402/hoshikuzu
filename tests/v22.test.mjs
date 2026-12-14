@@ -14,7 +14,7 @@ import { creatureInfo, bodyLines } from '../src/view/creature-info.js';
 import { fontOK } from '../src/view/assistant.js';
 import { makeRng } from '../src/core/rng.js';
 
-test('ルール版は22', () => assert.equal(RULE_VERSION, 22));
+test('ルール版は22 から', () => assert.ok(RULE_VERSION >= 22));
 
 const base = (seed, o = {}) => withGenes({ dna: { ...randomDNA(seed), ...o } });
 const pix = (d) => JSON.stringify(drawCreature(d, 0).pixels);
