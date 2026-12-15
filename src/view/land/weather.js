@@ -26,7 +26,8 @@ function slotWeather(model, k, se) {
 // fx：ボタンを押した時刻（ms）{ rain, cool, warm, mutate }。seasonAt(ms)：その時刻の季節の見た目（天気の枠のまん中で決める＝枠の途中で天気がとばない）
 export function weatherAt(model, nowMs, fx = {}, seasonAt = null) {
   const T = nowMs / 1000, k = Math.floor(T / SLOT), f = T / SLOT - k, se = (kk) => (seasonAt ? seasonAt((kk + 0.5) * SLOT * 1000) : null);
-  const a = slotWeather(model, k, se(k)), b = slotWeather(model, k + 1, se(k + 1));
+  const calm = { kind: 'clear', power: 0 }; // fx.calm：App Store のスクショの場面（main.js の SHOT_FX）は いつも晴れ
+  const a = fx?.calm ? calm : slotWeather(model, k, se(k)), b = fx?.calm ? calm : slotWeather(model, k + 1, se(k + 1));
   const mixw = f > 0.88 ? (f - 0.88) / 0.12 : 0; // 次の天気へ、ゆっくり移る
   const amt = (kind) => (a.kind === kind ? a.power : 0) * (1 - mixw) + (b.kind === kind ? b.power : 0) * mixw;
   const age = (t0) => (t0 ? (nowMs - t0) / 1000 : -1);

@@ -15,7 +15,7 @@ import { roomLight, tintRoom, drawRoomLamp, drawRoomDay } from './view/room-ligh
 import { makeDock, makeToast, eventIcon, gatherStepOf } from './view/ui.js';
 import { drawIcon } from './view/icons.js';
 import { makeShareCard } from './view/share.js';
-import { pickCreature, focus, castNow, ghostOf } from './view/land/things.js';
+import { pickCreature, focus, castNow, ghostOf, showcaseCreature } from './view/land/things.js';
 import { creatureInfo } from './view/creature-info.js';
 import { makeHolo } from './view/holo.js';
 import { setLifeDebug, setContractDebug, eraOf, costsOf } from './view/land/life.js';
@@ -40,6 +40,8 @@ setLifeDebug(QS.get('life'), { tilt: QS.get('tilt'), ecc: QS.get('ecc'), peri: Q
 setContractDebug({ era: QS.get('era'), under: QS.get('under'), marks: QS.get('marks'), acts: QS.get('acts'), crisis: QS.get('crisis'), stage: QS.get('stage'), cp: QS.get('cp'), avert: QS.get('avert'), moves: QS.get('moves'), only: QS.get('only') });
 // デバッグ（上の壁を5回さわると開く・src/debug/panel.js）。scene：場面へジャンプした（セーブしない）・fps60：いつも60こま
 const dbg = { scene: false, fps60: false, panel: null };
+let shotMode = false; // 12/15 App Store のスクショの場面の中（下の shotFromHash）
+const SHOT_FX = { calm: true }; // スクショの場面は晴れ（天気は時計で変わるので、撮るたびに同じ絵にする）
 // ボタンを押した時刻（窓の外がすぐ反応する：雨・雪と霜・強い日ざし）。?wx=rain なども確かめ用
 const pressed = {};
 let wxWait = QS.get('wx'), winReady = false; // 12/12：?wx は窓ができてから押す（重い時に くもりの間に手ごたえが終わっていた）。できたら html の data-ready（tools/shot.mjs が待つ）
@@ -414,7 +416,7 @@ async function makeShot() {
   shareURL = url; shareFile = null; send.hidden = true;
   box.querySelector('img').src = url;
   box.classList.add('on'); shotAt = performance.now(); if (!dbg.scene) ach.give('hoshi_photo');
-  if (appShare()) { send.hidden = false; return; }
+  if (appShare() || shotMode) { send.hidden = false; return; } // スクショの場面は「送る」を見せる（撮る所は共有できないことがある）
   card.toBlob((b) => {
     if (!b || no !== shotNo || !box.classList.contains('on')) return;
     shareFile = new File([b], 'hoshikuzu.png', { type: 'image/png' });
@@ -456,7 +458,7 @@ function achTick(v) {
 function news(v) {
   const fresh = freshSince(v.history, seenHistory);
   seenHistory = histMark(v.history);
-  for (const ev of fresh.slice(-2)) { const icon = eventIcon(ev); if (icon) toast(icon); }
+  if (!shotMode) for (const ev of fresh.slice(-2)) { const icon = eventIcon(ev); if (icon) toast(icon); } // スクショの場面では知らせを出さない
   sound.events(fresh);
 }
 
@@ -569,7 +571,7 @@ function frame(now) {
   lastDraw = now - due < gap ? due : now;
   const w0 = performance.now(); seg.t = w0; seg.p = {};
   const dt = Math.min(0.25, (now - prev) / 1000); prev = now;
-  if (!hidden) { ema += (dt - ema) * 0.08; slowFor = ema > 0.045 ? slowFor + dt : 0; if (slowFor > 3) lite = true; }
+  if (!hidden) { ema += (dt - ema) * 0.08; slowFor = ema > 0.045 ? slowFor + dt : 0; if (slowFor > 3 && !shotMode) lite = true; } // スクショの場面は いつも きれいな絵（撮る所が遅くても軽い絵にしない）
   const young = s.planet && s.planet.cooled !== false && s.tick - s.planet.formedAt < 600; // 生まれたての星は5倍速（最初の5分で命まで）
   const forming = s.planet && s.planet.cooled === false; // 12/14 しょーくん「星ができるまで1分くらい」：生まれかけは2倍速（60 tick＝約30秒）。tick の数と中身は同じ＝星の作られ方は前と同じ
   acc += dt * (young ? 5 : forming ? 2 : 1);
@@ -594,7 +596,7 @@ function frame(now) {
   prepSpace(v, t); // 傾きがそろってから（宇宙の絵の材料は傾きで変わる）
   if (v.planet) firstPick = null;
   const inSpace = frozen ? lastInSpace : !(mode === 'window' && v.planet), st = inSpace && !frozen ? spaceState(v) : null;
-  const info = frozen ? lastInfo : inSpace ? drawSpace(v, t, st) : drawWindow(scene, v, t, s.seed, { phase: debugTime, season: debugSeason, year: debugYear, fx: pressed, lite, fast: catching, rush: fog > 0.5, descend: descendAt ? Math.min(1, (now - descendAt) / DESCEND_MS) : 1 });
+  const info = frozen ? lastInfo : inSpace ? drawSpace(v, t, st) : drawWindow(scene, v, t, s.seed, { phase: debugTime, season: debugSeason, year: debugYear, fx: shotMode ? SHOT_FX : pressed, lite, fast: catching, rush: fog > 0.5, descend: descendAt ? Math.min(1, (now - descendAt) / DESCEND_MS) : 1 });
   lastInfo = info; lastInSpace = inSpace;
   if (!winReady && (inSpace || !windowBooting()) && !job && !settleAt) { winReady = true; document.documentElement.dataset.ready = '1'; if (wxWait && !inSpace) pressed[wxWait] = Date.now() - 1500; }
   sound.mood(info, inSpace, fog); // 窓の景色で BGM の空気が なめらかに移る（中で 250ms ごと）
@@ -645,7 +647,7 @@ function frame(now) {
   const veiled = !!job || !!settleAt; // くもっている間は 知らせ・AIの話を出さない（晴れたら おかえり）
   if (!veiled) buttons(v); if (veiled) seenHistory = histMark(v.history || []); else news(v); holoTick(v, now); achTick(v);
   guide.tick({ inWindow: mode === 'window' && !!v.planet && !veiled, ready: cam.z === 1 && !landTd && fog === 0, menuOpen: menu.openNow(now), era: eraOf(v), cast: lastInSpace ? 0 : castNow().length, lastTalk: ai.lastTalk }); if (guide.step !== guideStep) { guideStep = guide.step; persist(); } // 案内が すすんだら とっておく
-  ai.tick(v, veiled || guide.holding || (mode !== 'window' && !(v.cycle > 0 || v.planet?.shatter || v.wreck)), mode === 'window' && !!v.planet); // 宇宙では くだけた星と生まれかわりの話だけ
+  ai.tick(v, shotMode || veiled || guide.holding || (mode !== 'window' && !(v.cycle > 0 || v.planet?.shatter || v.wreck)), mode === 'window' && !!v.planet); // 宇宙では くだけた星と生まれかわりの話だけ
   $('proj').classList.toggle('on', mode === 'window' && !!v.planet && cam.z === 1);
   mark('ui');
   const w = performance.now() - w0; perf.drawn++; perf.work += w; if (w > perf.max) { perf.max = w; perf.slow = { ...seg.p }; }
@@ -695,6 +697,30 @@ const debugApi = {
     if (sc.away) resume();
   },
 };
+// ---- App Store のスクショ（12/15【ios】ios-kobo #78 が自動で撮る・src/debug/shots.js）----
+// navigator.webdriver が true の時だけ #shot=<名前>（はじめから・hashchange）の場面へ。人がさわるアプリと工房では動かない（かくし機能にならない）
+// 場面へジャンプと同じ（セーブしない・実績を取らない）。AIの話・知らせ・案内・くもり・デバッグの表示は出さない
+let shotTimers = [];
+async function shotFromHash() {
+  const m = /^#shot=([a-z]+)$/.exec(location.hash || '');
+  if (!m) return;
+  let r = null;
+  try { r = (await import('./debug/shots.js')).shotScene(m[1]); } catch { r = null; }
+  if (!r) return;
+  for (const t of shotTimers) clearTimeout(t);
+  shotTimers = [];
+  shotMode = true; lite = false; holo.hide(); $('shot').classList.remove('on');
+  debugApi.jumpTo(r.s, r.sc);
+  const later = (ms, f) => shotTimers.push(setTimeout(f, ms));
+  const ready = () => mode !== 'window' || (!windowSettling() && cam.z === 1 && !job && !settleAt); // 窓の絵ができてから
+  let since = 0; // 窓の絵ができてからの時刻（できた直後の こまは まだ くもりが残る）
+  const tryUntil = (f, tries = 30) => later(300, () => { const ok = ready(); since = ok ? since || performance.now() : 0; if (!(ok && f(performance.now() - since)) && tries > 0) tryUntil(f, tries - 1); });
+  if (r.sc.taps) for (let i = 0; i < r.sc.taps; i++) later(250 + i * 200, () => cv.dispatchEvent(new PointerEvent('pointerdown', { clientX: innerWidth * (0.38 + (i % 5) * 0.06), clientY: innerHeight * (0.3 + (i % 3) * 0.05), bubbles: true })));
+  if (r.sc.holo) tryUntil(() => { const p = showcaseCreature(); if (p) tapWindow(p.x, p.y); return holo.mode === 'info'; });
+  if (r.sc.card) tryUntil((held) => { if (held < 900) return false; shareNow(); return true; });
+}
+if (navigator.webdriver === true) { addEventListener('hashchange', shotFromHash); shotFromHash(); }
+
 function openDebug() {
   if (dbg.panel) { dbg.panel.toggle(); return; }
   import('./debug/panel.js').then((m) => { dbg.panel = m.makePanel(debugApi); }).catch(() => { /* 読めない時は何もしない */ });

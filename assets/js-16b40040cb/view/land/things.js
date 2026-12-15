@@ -307,6 +307,15 @@ if(dd<bd){bd=dd;best=s;}
 }
 return best&&{lid:best.lid,wid:best.wid};
 }
+export function showcaseCreature(ok=null){
+let best=null,bs=0;
+for(const s of hits){
+if(!s.lid||(ok&&!ok(s.lid)))continue;
+const k=inkBox(s.img,s.flip),w=k.r - k.l + 1,h=k.b - k.t + 1,sz=w*h;
+if(sz>bs){bs=sz;best={x:s.sx +(k.l + k.r + 1)/ 2,y:s.top +(k.t + k.b + 1)/ 2};}
+}
+return best;
+}
 function markFocus(b,t){
 if(!focus.lid)return;
 const s=hits.find((h)=>h.wid===focus.wid)||hits.find((h)=>h.lid===focus.lid);

@@ -11,7 +11,7 @@ import{roomLight,tintRoom,drawRoomLamp,drawRoomDay}from './view/room-light.js';
 import{makeDock,makeToast,eventIcon,gatherStepOf}from './view/ui.js';
 import{drawIcon}from './view/icons.js';
 import{makeShareCard}from './view/share.js';
-import{pickCreature,focus,castNow,ghostOf}from './view/land/things.js';
+import{pickCreature,focus,castNow,ghostOf,showcaseCreature}from './view/land/things.js';
 import{creatureInfo}from './view/creature-info.js';
 import{makeHolo}from './view/holo.js';
 import{setLifeDebug,setContractDebug,eraOf,costsOf}from './view/land/life.js';
@@ -31,6 +31,8 @@ let debugSeason=qn('season'),debugYear=qn('year');
 setLifeDebug(QS.get('life'),{tilt:QS.get('tilt'),ecc:QS.get('ecc'),peri:QS.get('peri'),lat:QS.get('lat')});
 setContractDebug({era:QS.get('era'),under:QS.get('under'),marks:QS.get('marks'),acts:QS.get('acts'),crisis:QS.get('crisis'),stage:QS.get('stage'),cp:QS.get('cp'),avert:QS.get('avert'),moves:QS.get('moves'),only:QS.get('only')});
 const dbg={scene:false,fps60:false,panel:null};
+let shotMode=false;
+const SHOT_FX={calm:true};
 const pressed={};
 let wxWait=QS.get('wx'),winReady=false;
 const cv=document.getElementById('sky'),ctx=cv.getContext('2d',{alpha:false});
@@ -350,7 +352,7 @@ const box=$('shot'),send=$('send'),no=++shotNo;
 shareURL=url;shareFile=null;send.hidden=true;
 box.querySelector('img').src=url;
 box.classList.add('on');shotAt=performance.now();if(!dbg.scene)ach.give('hoshi_photo');
-if(appShare()){send.hidden=false;return;}
+if(appShare()||shotMode){send.hidden=false;return;}
 card.toBlob((b)=>{
 if(!b||no!==shotNo||!box.classList.contains('on'))return;
 shareFile=new File([b],'hoshikuzu.png',{type:'image/png'});
@@ -388,7 +390,7 @@ if(mode==='window'&&revealed&&v.planet)ach.planet(v.planet);
 function news(v){
 const fresh=freshSince(v.history,seenHistory);
 seenHistory=histMark(v.history);
-for(const ev of fresh.slice(-2)){const icon=eventIcon(ev);if(icon)toast(icon);}
+if(!shotMode)for(const ev of fresh.slice(-2)){const icon=eventIcon(ev);if(icon)toast(icon);}
 sound.events(fresh);
 }
 let sp=null,formAt=0;
@@ -484,7 +486,7 @@ if(now<due - 3)return;
 lastDraw=now - due<gap?due:now;
 const w0=performance.now();seg.t=w0;seg.p={};
 const dt=Math.min(0.25,(now - prev)/ 1000);prev=now;
-if(!hidden){ema +=(dt - ema)*0.08;slowFor=ema>0.045?slowFor + dt:0;if(slowFor>3)lite=true;}
+if(!hidden){ema +=(dt - ema)*0.08;slowFor=ema>0.045?slowFor + dt:0;if(slowFor>3&&!shotMode)lite=true;}
 const young=s.planet&&s.planet.cooled!==false&&s.tick - s.planet.formedAt<600;
 const forming=s.planet&&s.planet.cooled===false;
 acc +=dt*(young?5:forming?2:1);
@@ -508,7 +510,7 @@ shownTilt(v,dt);
 prepSpace(v,t);
 if(v.planet)firstPick=null;
 const inSpace=frozen?lastInSpace:!(mode==='window'&&v.planet),st=inSpace&&!frozen?spaceState(v):null;
-const info=frozen?lastInfo:inSpace?drawSpace(v,t,st):drawWindow(scene,v,t,s.seed,{phase:debugTime,season:debugSeason,year:debugYear,fx:pressed,lite,fast:catching,rush:fog>0.5,descend:descendAt?Math.min(1,(now - descendAt)/ DESCEND_MS):1});
+const info=frozen?lastInfo:inSpace?drawSpace(v,t,st):drawWindow(scene,v,t,s.seed,{phase:debugTime,season:debugSeason,year:debugYear,fx:shotMode?SHOT_FX:pressed,lite,fast:catching,rush:fog>0.5,descend:descendAt?Math.min(1,(now - descendAt)/ DESCEND_MS):1});
 lastInfo=info;lastInSpace=inSpace;
 if(!winReady&&(inSpace||!windowBooting())&&!job&&!settleAt){winReady=true;document.documentElement.dataset.ready='1';if(wxWait&&!inSpace)pressed[wxWait]=Date.now()- 1500;}
 sound.mood(info,inSpace,fog);
@@ -558,7 +560,7 @@ ctx.setTransform(1,0,0,1,0,0);
 const veiled=!!job||!!settleAt;
 if(!veiled)buttons(v);if(veiled)seenHistory=histMark(v.history||[]);else news(v);holoTick(v,now);achTick(v);
 guide.tick({inWindow:mode==='window'&&!!v.planet&&!veiled,ready:cam.z===1&&!landTd&&fog===0,menuOpen:menu.openNow(now),era:eraOf(v),cast:lastInSpace?0:castNow().length,lastTalk:ai.lastTalk});if(guide.step!==guideStep){guideStep=guide.step;persist();}
-ai.tick(v,veiled||guide.holding||(mode!=='window'&&!(v.cycle>0||v.planet?.shatter||v.wreck)),mode==='window'&&!!v.planet);
+ai.tick(v,shotMode||veiled||guide.holding||(mode!=='window'&&!(v.cycle>0||v.planet?.shatter||v.wreck)),mode==='window'&&!!v.planet);
 $('proj').classList.toggle('on',mode==='window'&&!!v.planet&&cam.z===1);
 mark('ui');
 const w=performance.now()- w0;perf.drawn++;perf.work +=w;if(w>perf.max){perf.max=w;perf.slow={...seg.p};}
@@ -601,6 +603,26 @@ last=Date.now()-(sc.away||0);prev=performance.now();
 if(sc.away)resume();
 },
 };
+let shotTimers=[];
+async function shotFromHash(){
+const m=/^#shot=([a-z]+)$/.exec(location.hash||'');
+if(!m)return;
+let r=null;
+try{r=(await import('./debug/shots.js')).shotScene(m[1]);}catch{r=null;}
+if(!r)return;
+for(const t of shotTimers)clearTimeout(t);
+shotTimers=[];
+shotMode=true;lite=false;holo.hide();$('shot').classList.remove('on');
+debugApi.jumpTo(r.s,r.sc);
+const later=(ms,f)=>shotTimers.push(setTimeout(f,ms));
+const ready=()=>mode!=='window'||(!windowSettling()&&cam.z===1&&!job&&!settleAt);
+let since=0;
+const tryUntil=(f,tries=30)=>later(300,()=>{const ok=ready();since=ok?since||performance.now():0;if(!(ok&&f(performance.now()- since))&&tries>0)tryUntil(f,tries - 1);});
+if(r.sc.taps)for(let i=0;i<r.sc.taps;i++)later(250 + i*200,()=>cv.dispatchEvent(new PointerEvent('pointerdown',{clientX:innerWidth*(0.38 +(i%5)*0.06),clientY:innerHeight*(0.3 +(i%3)*0.05),bubbles:true})));
+if(r.sc.holo)tryUntil(()=>{const p=showcaseCreature();if(p)tapWindow(p.x,p.y);return holo.mode==='info';});
+if(r.sc.card)tryUntil((held)=>{if(held<900)return false;shareNow();return true;});
+}
+if(navigator.webdriver===true){addEventListener('hashchange',shotFromHash);shotFromHash();}
 function openDebug(){
 if(dbg.panel){dbg.panel.toggle();return;}
 import('./debug/panel.js').then((m)=>{dbg.panel=m.makePanel(debugApi);}).catch(()=>{});
