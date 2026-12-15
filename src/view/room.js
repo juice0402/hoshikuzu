@@ -44,12 +44,14 @@ export function roomLayout({ cssW, cssH, dpr, safeTop = 0, safeBottom = 0 }) {
   // ボタンの場所（CSS px）
   const css = (g) => g * u;
   const ledgeTopCss = css(top - LEDGE) + oy / dpr;
+  // 12/15 codex-irai #4 の 3：ホログラムの根元（holoB）と年表の光の押せる所（projB）は 画面の下の安全域（ホームバー）より内がわ。安全域がない画面は前と同じ所
+  const dockB = Math.round(Math.max(14, safeBottom + 8)), holoB = Math.max(dockB - 12, Math.round(safeBottom) + 2), projB = Math.max(holoB - 10, Math.round(safeBottom));
   return {
     scale, dpr, W, H, ox, oy, u, win, top, low, lowTop, floorTop, segs, LEDGE,
     ui: {
       ip, px: Math.max(1, Math.round(dpr)) / dpr, rowh, gap,
       dockR: Math.round(Math.max(12, 9 * u)),
-      dockB: Math.round(Math.max(14, safeBottom + 8)), // 画面のいちばん下（床）から上へ
+      dockB, holoB, projB, // 画面のいちばん下（床）から上へ
       cornerT: Math.round(safeTop + Math.max(4, (ledgeTopCss - safeTop - rowh) / 2)),
       toastT: Math.round(safeTop + Math.max(2, (ledgeTopCss - safeTop - toastH) / 2)),
     },

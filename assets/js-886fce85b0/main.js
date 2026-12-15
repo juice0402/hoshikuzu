@@ -66,10 +66,25 @@ load();
 let dockRows=6;
 let L,pix,back,front,scene,glow,shade,shadeLo,fx,lamp,litFront,tintKey=null,glowKey=null;
 let leafBox=null,leafBg=null,leafSpr=null,landNoise=null;
-const canvasOf=(w,h)=>{const c=typeof OffscreenCanvas!=='undefined'?new OffscreenCanvas(w,h):Object.assign(document.createElement('canvas'),{width:w,height:h});return{c,ctx:c.getContext('2d'),w,h};};
+const canvasOf=(w,h)=>{const c=typeof OffscreenCanvas!=='undefined'?new OffscreenCanvas(w,h):Object.assign(document.createElement('canvas'),{width:w,height:h});const x=c.getContext('2d');if(!x)throw new Error('canvas');return{c,ctx:x,w,h};};
+let sizeKey='';
 function resize(){
 const dpr=devicePixelRatio||1,safe=getComputedStyle($('safe'));
-L=roomLayout({cssW:innerWidth,cssH:innerHeight,dpr,safeTop:parseFloat(safe.paddingTop)||0,safeBottom:parseFloat(safe.paddingBottom)||0});
+const sT=parseFloat(safe.paddingTop)||0,sB=parseFloat(safe.paddingBottom)||0,key=`${innerWidth}x${innerHeight}@${dpr}|${sT}|${sB}`;
+if(key===sizeKey)return;
+const keep={L,pix,back,front,leafBox,leafBg,leafSpr,landNoise,lamp,litFront,scene,fx,glow,shade,shadeLo,w:cv.width,h:cv.height};
+try{build(dpr,sT,sB);sizeKey=key;}catch(err){
+if(!keep.L){
+for(const d of[2,1])if(d<dpr){try{build(d,sT,sB);sizeKey=key;return;}catch{}}
+document.body.insertAdjacentHTML('beforeend','<p style="position:fixed;inset:40% 0 auto;margin:0;text-align:center;color:#eef0ff;font:16px/1.8 system-ui">がめんを つくれなかったよ<br>ほかの アプリを とじて もういちど ひらいてね</p>');
+throw err;
+}
+({L,pix,back,front,leafBox,leafBg,leafSpr,landNoise,lamp,litFront,scene,fx,glow,shade,shadeLo}=keep);
+cv.width=keep.w;cv.height=keep.h;tintKey=glowKey=null;sizeKey='';
+}
+}
+function build(dpr,sT,sB){
+L=roomLayout({cssW:innerWidth,cssH:innerHeight,dpr,safeTop:sT,safeBottom:sB});
 cv.width=Math.round(innerWidth*dpr);cv.height=Math.round(innerHeight*dpr);
 pix=canvasOf(L.W,L.H);
 back=makeBuffer(L.W,L.H);clear(back,ROOM.wall);drawRoomBack(back,L);back.ctx.putImageData(back.img,0,0);
@@ -90,7 +105,7 @@ glow=canvasOf(gw,gh);
 shade=canvasOf(gw,gh);shade.ctx.setTransform(k,0,0,k,L.ox / 2,L.oy / 2);drawRoomShade(shade.ctx,L);
 shadeLo=canvasOf(L.W,L.H);drawRoomShade(shadeLo.ctx,L);
 const st=document.documentElement.style,ui=L.ui;
-for(const[k2,val]of[['--ip',ui.ip],['--px',ui.px],['--rowh',ui.rowh],['--gap',ui.gap],['--dock-r',ui.dockR],['--dock-b',ui.dockB],['--corner-t',ui.cornerT],['--toast-t',ui.toastT]])st.setProperty(k2,`${val}px`);
+for(const[k2,val]of[['--ip',ui.ip],['--px',ui.px],['--rowh',ui.rowh],['--gap',ui.gap],['--dock-r',ui.dockR],['--dock-b',ui.dockB],['--holo-b',ui.holoB],['--proj-b',ui.projB],['--corner-t',ui.cornerT],['--toast-t',ui.toastT]])st.setProperty(k2,`${val}px`);
 st.setProperty('--win-t',`${(L.oy + L.win.y0*L.scale)/ dpr}px`);
 st.setProperty('--win-b',`${(L.oy +(L.win.y0 + L.win.h)*L.scale)/ dpr}px`);
 const winB=(L.oy +(L.win.y0 + L.win.h + 3)*L.scale)/ dpr;
@@ -274,7 +289,10 @@ if(!welcomeFrom)return;
 const w=welcomeFrom,vv=view(s);welcomeFrom=null;
 if(w.away>=5*60e3&&((mode==='window'&&s.planet)||(vv.cycle||0)>(w.snap.cycle||0)))ai.welcome(w.snap,vv,w.away);
 }
-$('proj').addEventListener('click',()=>{guide.tapProj();if(holo.mode==='log'){holo.hide();sound.se('holo_off');}else{focus.lid=focus.wid=null;ai.timeline(view(s));sound.se('log');}});
+$('proj').addEventListener('click',(e)=>{
+const hit=[...document.querySelectorAll('#dock .pb.in')].find((b)=>{const r=b.getBoundingClientRect();return e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom;});
+if(hit){hit.click();return;}
+guide.tapProj();if(holo.mode==='log'){holo.hide();sound.se('holo_off');}else{focus.lid=focus.wid=null;ai.timeline(view(s));sound.se('log');}});
 let winShift=[0,0];
 function tapWindow(bx,by){
 const vv=view(s),ids=new Set(vv.lineages.map((o)=>o.id));
@@ -293,7 +311,7 @@ if(e.clientY<innerHeight*0.1&&!isPublicPlace(location,window)){
 wallTaps=wallTaps.filter((t)=>e.timeStamp - t<2500);wallTaps.push(e.timeStamp);
 if(wallTaps.length>=5){wallTaps=[];openDebug();}
 }
-const dpr=devicePixelRatio||1,[CX,CY]=center();
+const dpr=L.dpr,[CX,CY]=center();
 const px=(e.clientX*dpr - cam.tx)/ cam.z,py=(e.clientY*dpr - cam.ty)/ cam.z;
 const bx=(px - L.ox)/ L.scale - L.win.x0,by=(py - L.oy)/ L.scale - L.win.y0;
 if(holo.mode==='log'){holo.hide();sound.se('holo_off');return;}
@@ -307,33 +325,52 @@ gatherStep();
 const SHARE_TEXT='星屑テラリウム';
 const appShare=()=>typeof window.APP_SHARE_IMAGE==='function';
 let shareFile=null,shareURL='';
+let shotBusy=false,shotAt=-1e9,shotTapAt=-1e9,shotNo=0,sendLock=0,sendNo=0;
+function lockSend(p){
+const t0=performance.now(),n=++sendNo,free=()=>{if(n===sendNo)sendLock=t0 + 1500;};
+sendLock=t0 + 30000;
+if(p&&typeof p.then==='function')p.then(free,free);else free();
+}
 async function shareNow(){
+if(shotBusy||$('shot').classList.contains('on'))return;
+shotBusy=true;
+try{await makeShot();}finally{shotBusy=false;}
+}
+async function makeShot(){
 const v=view(s);
 if(!v.planet)return;
 const fl=$('flash');fl.classList.remove('go');void fl.offsetWidth;fl.classList.add('go');
 try{await document.fonts.load('40px "Stick Hoshi"','星');}catch{}
 const rect={x:L.ox + L.win.x0*L.scale,y:L.oy + L.win.y0*L.scale,w:L.win.w*L.scale,h:L.win.h*L.scale,px:L.scale,things:lastInSpace?[]:windowThings()};
-const card=makeShareCard(cv,rect,v,s.seed,s);
-const box=$('shot'),send=$('send');
-shareURL=card.toDataURL('image/png');
-box.querySelector('img').src=shareURL;
-box.classList.add('on');
-shareFile=null;send.hidden=true;
+let card,url;
+try{card=makeShareCard(cv,rect,v,s.seed,s);url=card.toDataURL('image/png');}catch{return;}
+if(!url.startsWith('data:image/png'))return;
+const box=$('shot'),send=$('send'),no=++shotNo;
+shareURL=url;shareFile=null;send.hidden=true;
+box.querySelector('img').src=url;
+box.classList.add('on');shotAt=performance.now();
 if(appShare()){send.hidden=false;return;}
 card.toBlob((b)=>{
-if(!b)return;
+if(!b||no!==shotNo||!box.classList.contains('on'))return;
 shareFile=new File([b],'hoshikuzu.png',{type:'image/png'});
 try{send.hidden=!(navigator.canShare&&navigator.canShare({files:[shareFile]}));}catch{send.hidden=true;}
 },'image/png');
 }
-$('shot').addEventListener('click',()=>$('shot').classList.remove('on'));
+$('shot').addEventListener('click',()=>{
+const now=performance.now(),gap=now - shotTapAt;
+shotTapAt=now;
+if(now - shotAt>600&&gap>300){$('shot').classList.remove('on');shotNo++;}
+});
 $('send').addEventListener('click',(e)=>{
 e.stopPropagation();
+if(performance.now()<sendLock)return;
 if(appShare()){
-try{if(shareURL)window.APP_SHARE_IMAGE(shareURL,SHARE_TEXT);}catch{}
+if(!shareURL)return;
+try{lockSend(window.APP_SHARE_IMAGE(shareURL,SHARE_TEXT));}catch{lockSend();}
 return;
 }
-try{if(shareFile)navigator.share({files:[shareFile]}).catch(()=>{});}catch{}
+if(!shareFile)return;
+try{lockSend(navigator.share({files:[shareFile]}).catch(()=>{}));}catch{lockSend();}
 });
 drawIcon($('send').querySelector('canvas'),'send');
 const toast=makeToast($('toast'));
@@ -532,8 +569,8 @@ if(!job){settleAt=0;settled(performance.now());}
 }
 last=Date.now()- jobTicksLeft(job)*1000;persist();prev=performance.now();
 }
-document.addEventListener('visibilitychange',()=>{sound.hide(document.hidden);if(document.hidden){last=Date.now()- jobTicksLeft(job)*1000;persist();}else resume();});
-addEventListener('pageshow',(e)=>{sound.hide(false);if(e.persisted)resume();});
+document.addEventListener('visibilitychange',()=>{sound.hide(document.hidden);if(!document.hidden)resize();if(document.hidden){last=Date.now()- jobTicksLeft(job)*1000;persist();}else resume();});
+addEventListener('pageshow',(e)=>{sound.hide(false);resize();if(e.persisted)resume();});
 addEventListener('pagehide',()=>sound.hide(true));
 const debugApi={
 get s(){return s;},

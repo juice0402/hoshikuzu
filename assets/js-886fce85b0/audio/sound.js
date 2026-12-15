@@ -17,7 +17,8 @@ const crisis=Math.max(cr?Math.min(1,0.25 + 0.75*sign):0,info.shatter||0);
 return{space:0,night:L.night||0,rain:wx.rain||0,snow:wx.snow||0,wind:Math.min(1,Math.abs(wx.wind||1)/ 1.6),sea:info.under?1:0,crisis,fog};
 }
 const GAP={tap:70};
-export function makeSound(store=(typeof localStorage!=='undefined'?localStorage:null)){
+export function safeStore(){try{return typeof localStorage!=='undefined'?localStorage:null;}catch{return null;}}
+export function makeSound(store=safeStore()){
 const vol=readVol(store);
 let E=null,bgm=null,timer=0,mood={space:1},moodAt=0,lastEv=-1e9,hidden=false;
 const last={};
@@ -28,6 +29,13 @@ function boot(){
 E=makeEngine(vol);
 if(!E)return;
 bgm=makeBgm(E);bgm.mood(mood);
+let again=false;
+E.ctx.addEventListener?.('statechange',()=>{
+const st=E.ctx.state;
+if(hidden||quiet()||again||st==='running'||st==='closed')return;
+again=true;
+E.ctx.resume().catch(()=>{}).finally(()=>{again=false;});
+});
 timer=setInterval(()=>{if(!ok()||vol.music<=0)return;if(!bgm.on){bgm.start();E.setMusic(vol.music,1.4);}bgm.tick();},250);
 }
 const api={

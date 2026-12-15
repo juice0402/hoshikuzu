@@ -85,10 +85,26 @@ load();
 let dockRows = 6;
 let L, pix, back, front, scene, glow, shade, shadeLo, fx, lamp, litFront, tintKey = null, glowKey = null;
 let leafBox = null, leafBg = null, leafSpr = null, landNoise = null; // 12/15 降り立つ（landing.js）：鉢植えの葉を ゆらす下じきと葉の絵・窓の砂あらし
-const canvasOf = (w, h) => { const c = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h }); return { c, ctx: c.getContext('2d'), w, h }; };
+const canvasOf = (w, h) => { const c = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h }); const x = c.getContext('2d'); if (!x) throw new Error('canvas'); return { c, ctx: x, w, h }; };
+// 12/15 codex-irai #4 の 4：同じ大きさの知らせでは 作りなおさない（1回 約10MB）・作れなかった時（端末の canvas のメモリがいっぱい）は 前の絵のまま続ける（次の知らせで またためす）
+let sizeKey = '';
 function resize() {
   const dpr = devicePixelRatio || 1, safe = getComputedStyle($('safe'));
-  L = roomLayout({ cssW: innerWidth, cssH: innerHeight, dpr, safeTop: parseFloat(safe.paddingTop) || 0, safeBottom: parseFloat(safe.paddingBottom) || 0 });
+  const sT = parseFloat(safe.paddingTop) || 0, sB = parseFloat(safe.paddingBottom) || 0, key = `${innerWidth}x${innerHeight}@${dpr}|${sT}|${sB}`;
+  if (key === sizeKey) return;
+  const keep = { L, pix, back, front, leafBox, leafBg, leafSpr, landNoise, lamp, litFront, scene, fx, glow, shade, shadeLo, w: cv.width, h: cv.height };
+  try { build(dpr, sT, sB); sizeKey = key; } catch (err) {
+    if (!keep.L) { // 12/15 codex-irai #6 の 3：はじめから作れない時は こまかさを下げて もう一度（2 → 1）。それでも だめなら ことばを出して止まる
+      for (const d of [2, 1]) if (d < dpr) { try { build(d, sT, sB); sizeKey = key; return; } catch { /* 次へ */ } }
+      document.body.insertAdjacentHTML('beforeend', '<p style="position:fixed;inset:40% 0 auto;margin:0;text-align:center;color:#eef0ff;font:16px/1.8 system-ui">がめんを つくれなかったよ<br>ほかの アプリを とじて もういちど ひらいてね</p>');
+      throw err;
+    }
+    ({ L, pix, back, front, leafBox, leafBg, leafSpr, landNoise, lamp, litFront, scene, fx, glow, shade, shadeLo } = keep);
+    cv.width = keep.w; cv.height = keep.h; tintKey = glowKey = null; sizeKey = '';
+  }
+}
+function build(dpr, sT, sB) {
+  L = roomLayout({ cssW: innerWidth, cssH: innerHeight, dpr, safeTop: sT, safeBottom: sB });
   cv.width = Math.round(innerWidth * dpr); cv.height = Math.round(innerHeight * dpr);
   pix = canvasOf(L.W, L.H);
   back = makeBuffer(L.W, L.H); clear(back, ROOM.wall); drawRoomBack(back, L); back.ctx.putImageData(back.img, 0, 0);
@@ -110,7 +126,7 @@ function resize() {
   shadeLo = canvasOf(L.W, L.H); drawRoomShade(shadeLo.ctx, L); // 12/12 軽く：まわりの影は 低い解像度の絵に先にかける（全画面の drawImage を1つへらす）。なめらかな光（glow・fx）には同じ影を destination-out で先に
   // ボタン（1行の文字と光の線）と知らせの大きさ・場所。ドット絵の1ピクセルは画面の点の整数倍（にじまない）
   const st = document.documentElement.style, ui = L.ui;
-  for (const [k2, val] of [['--ip', ui.ip], ['--px', ui.px], ['--rowh', ui.rowh], ['--gap', ui.gap], ['--dock-r', ui.dockR], ['--dock-b', ui.dockB], ['--corner-t', ui.cornerT], ['--toast-t', ui.toastT]]) st.setProperty(k2, `${val}px`);
+  for (const [k2, val] of [['--ip', ui.ip], ['--px', ui.px], ['--rowh', ui.rowh], ['--gap', ui.gap], ['--dock-r', ui.dockR], ['--dock-b', ui.dockB], ['--holo-b', ui.holoB], ['--proj-b', ui.projB], ['--corner-t', ui.cornerT], ['--toast-t', ui.toastT]]) st.setProperty(k2, `${val}px`);
   st.setProperty('--win-t', `${(L.oy + L.win.y0 * L.scale) / dpr}px`); // 窓の上のはし（年表の板）
   st.setProperty('--win-b', `${(L.oy + (L.win.y0 + L.win.h) * L.scale) / dpr}px`); // 窓の下のはし（生き物のホログラムが少しかかる）
   const winB = (L.oy + (L.win.y0 + L.win.h + 3) * L.scale) / dpr; // 窓わくの下のはしまで
@@ -327,7 +343,11 @@ function settled(now) { // 窓が今の星になった（地形の作りなお�
   const w = welcomeFrom, vv = view(s); welcomeFrom = null;
   if (w.away >= 5 * 60e3 && ((mode === 'window' && s.planet) || (vv.cycle || 0) > (w.snap.cycle || 0))) ai.welcome(w.snap, vv, w.away);
 }
-$('proj').addEventListener('click', () => { guide.tapProj(); if (holo.mode === 'log') { holo.hide(); sound.se('holo_off'); } else { focus.lid = focus.wid = null; ai.timeline(view(s)); sound.se('log'); } });
+$('proj').addEventListener('click', (e) => {
+  // 12/15 codex-irai #6 の 2：せまい画面で 押せる所（44px）が いちばん下のボタンに重なる所は ボタンを押したことに
+  const hit = [...document.querySelectorAll('#dock .pb.in')].find((b) => { const r = b.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; });
+  if (hit) { hit.click(); return; }
+  guide.tapProj(); if (holo.mode === 'log') { holo.hide(); sound.se('holo_off'); } else { focus.lid = focus.wid = null; ai.timeline(view(s)); sound.se('log'); } });
 let winShift = [0, 0]; // 景色のずれ（地ゆれ・降りる途中・scene.js の info.shake と info.lift）
 function tapWindow(bx, by) {
   const vv = view(s), ids = new Set(vv.lineages.map((o) => o.id)); // いない系統（早回しで消えかけ）は とばして、近くの いる子を。12/12：ほろびた種の最後の1体（ghostOf）は さわれる
@@ -346,7 +366,7 @@ cv.addEventListener('pointerdown', (e) => {
     wallTaps = wallTaps.filter((t) => e.timeStamp - t < 2500); wallTaps.push(e.timeStamp);
     if (wallTaps.length >= 5) { wallTaps = []; openDebug(); }
   }
-  const dpr = devicePixelRatio || 1, [CX, CY] = center();
+  const dpr = L.dpr, [CX, CY] = center(); // 12/15 #6 の 3：こまかさを下げた時も ずれない
   const px = (e.clientX * dpr - cam.tx) / cam.z, py = (e.clientY * dpr - cam.ty) / cam.z; // カメラをもどして部屋の座標に
   const bx = (px - L.ox) / L.scale - L.win.x0, by = (py - L.oy) / L.scale - L.win.y0;
   if (holo.mode === 'log') { holo.hide(); sound.se('holo_off'); return; } // 年表は ほかをさわると閉じる
@@ -365,33 +385,56 @@ cv.addEventListener('pointerdown', (e) => {
 const SHARE_TEXT = '星屑テラリウム'; // ひとこと（お店のリンクはアプリが後ろに足す）
 const appShare = () => typeof window.APP_SHARE_IMAGE === 'function';
 let shareFile = null, shareURL = '';
+// 12/15 codex-irai #4 の 6・#6 の 6：作っている間は もう1枚 作らない・開いた直後の 0.6秒と、写真の上を続けて押している間（前のタップから 0.3秒まで）は 閉じない（同じ所の連打で 閉じて また写していた）
+// 12/15 codex-irai #4 の 2・#6 の 1：送るは 1回送ったら 1.5秒（返りが約束なら 終わるまで・長くても30秒）は受けない。写真を開きなおしても同じ（送ったその回の返りだけで もどす）
+// 12/15 codex-irai #6 の 4：写真ごとに番号（shotNo）。閉じた写真や 前の写真の変換が あとから返っても 送る物にしない
+let shotBusy = false, shotAt = -1e9, shotTapAt = -1e9, shotNo = 0, sendLock = 0, sendNo = 0;
+function lockSend(p) {
+  const t0 = performance.now(), n = ++sendNo, free = () => { if (n === sendNo) sendLock = t0 + 1500; };
+  sendLock = t0 + 30000;
+  if (p && typeof p.then === 'function') p.then(free, free); else free();
+}
 async function shareNow() {
+  if (shotBusy || $('shot').classList.contains('on')) return;
+  shotBusy = true;
+  try { await makeShot(); } finally { shotBusy = false; }
+}
+async function makeShot() {
   const v = view(s);
   if (!v.planet) return;
   const fl = $('flash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go'); // 写した手ごたえ（白い光）
   try { await document.fonts.load('40px "Stick Hoshi"', '星'); } catch { /* 文字はほかのフォントで */ }
   const rect = { x: L.ox + L.win.x0 * L.scale, y: L.oy + L.win.y0 * L.scale, w: L.win.w * L.scale, h: L.win.h * L.scale, px: L.scale, things: lastInSpace ? [] : windowThings() }; // things：窓の切り方（窓の px）
-  const card = makeShareCard(cv, rect, v, s.seed, s); // s：この星の主役をえらぶ（読むだけ）
-  const box = $('shot'), send = $('send');
-  shareURL = card.toDataURL('image/png');
-  box.querySelector('img').src = shareURL;
-  box.classList.add('on');
-  shareFile = null; send.hidden = true;
+  // s：この星の主役をえらぶ（読むだけ）。#4 の 4：絵を作れない時（「data:,」も）は 開かずに窓へもどる
+  let card, url;
+  try { card = makeShareCard(cv, rect, v, s.seed, s); url = card.toDataURL('image/png'); } catch { return; }
+  if (!url.startsWith('data:image/png')) return;
+  const box = $('shot'), send = $('send'), no = ++shotNo;
+  shareURL = url; shareFile = null; send.hidden = true;
+  box.querySelector('img').src = url;
+  box.classList.add('on'); shotAt = performance.now();
   if (appShare()) { send.hidden = false; return; }
   card.toBlob((b) => {
-    if (!b) return;
+    if (!b || no !== shotNo || !box.classList.contains('on')) return;
     shareFile = new File([b], 'hoshikuzu.png', { type: 'image/png' });
     try { send.hidden = !(navigator.canShare && navigator.canShare({ files: [shareFile] })); } catch { send.hidden = true; }
   }, 'image/png');
 }
-$('shot').addEventListener('click', () => $('shot').classList.remove('on'));
+$('shot').addEventListener('click', () => {
+  const now = performance.now(), gap = now - shotTapAt;
+  shotTapAt = now;
+  if (now - shotAt > 600 && gap > 300) { $('shot').classList.remove('on'); shotNo++; }
+});
 $('send').addEventListener('click', (e) => {
   e.stopPropagation();
+  if (performance.now() < sendLock) return;
   if (appShare()) {
-    try { if (shareURL) window.APP_SHARE_IMAGE(shareURL, SHARE_TEXT); } catch { /* できない */ }
+    if (!shareURL) return;
+    try { lockSend(window.APP_SHARE_IMAGE(shareURL, SHARE_TEXT)); } catch { lockSend(); /* できない */ }
     return;
   }
-  try { if (shareFile) navigator.share({ files: [shareFile] }).catch(() => { /* やめた・できない */ }); } catch { /* できない */ }
+  if (!shareFile) return;
+  try { lockSend(navigator.share({ files: [shareFile] }).catch(() => { /* やめた・できない */ })); } catch { lockSend(); /* できない */ }
 });
 drawIcon($('send').querySelector('canvas'), 'send');
 
@@ -616,8 +659,8 @@ function resume() {
   }
   last = Date.now() - jobTicksLeft(job) * 1000; persist(); prev = performance.now();
 }
-document.addEventListener('visibilitychange', () => { sound.hide(document.hidden); if (document.hidden) { last = Date.now() - jobTicksLeft(job) * 1000; persist(); } else resume(); });
-addEventListener('pageshow', (e) => { sound.hide(false); if (e.persisted) resume(); });
+document.addEventListener('visibilitychange', () => { sound.hide(document.hidden); if (!document.hidden) resize(); /* 12/15 codex-irai #6 の 5：安全域だけ かわって resize が来ない時も（同じなら何もしない） */ if (document.hidden) { last = Date.now() - jobTicksLeft(job) * 1000; persist(); } else resume(); });
+addEventListener('pageshow', (e) => { sound.hide(false); resize(); if (e.persisted) resume(); });
 addEventListener('pagehide', () => sound.hide(true));
 
 // ---- デバッグ（src/debug/panel.js は開いた時にはじめて読む＝ふだんの起動は重くならない）----

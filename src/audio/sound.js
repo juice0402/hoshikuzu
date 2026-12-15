@@ -26,7 +26,9 @@ export function moodOf(info, inSpace, fog = 0) {
 
 const GAP = { tap: 70 }; // 同じ音は少しあける（連打でにぎやかになりすぎない）
 
-export function makeSound(store = (typeof localStorage !== 'undefined' ? localStorage : null)) {
+// 12/15 codex-irai #4 の 1：localStorage は「さわるだけ」で投げる端末がある（保存がこばまれた Safari など）→ 投げたら保存なしで鳴らす
+export function safeStore() { try { return typeof localStorage !== 'undefined' ? localStorage : null; } catch { return null; } }
+export function makeSound(store = safeStore()) {
   const vol = readVol(store);
   let E = null, bgm = null, timer = 0, mood = { space: 1 }, moodAt = 0, lastEv = -1e9, hidden = false;
   const last = {};
@@ -37,6 +39,14 @@ export function makeSound(store = (typeof localStorage !== 'undefined' ? localSt
     E = makeEngine(vol);
     if (!E) return;
     bgm = makeBgm(E); bgm.mood(mood);
+    // 12/15 codex-irai #4 の 5：電話やほかのアプリの音で止められた（iOS の interrupted）あと、見えていて音量があれば こちらから動かしなおす（さわらずに見守っていても）
+    let again = false;
+    E.ctx.addEventListener?.('statechange', () => {
+      const st = E.ctx.state;
+      if (hidden || quiet() || again || st === 'running' || st === 'closed') return;
+      again = true;
+      E.ctx.resume().catch(() => {}).finally(() => { again = false; });
+    });
     timer = setInterval(() => { if (!ok() || vol.music <= 0) return; if (!bgm.on) { bgm.start(); E.setMusic(vol.music, 1.4); } bgm.tick(); }, 250); // はじめは4秒ほどで ふわっと
   }
   const api = {
