@@ -1,0 +1,212 @@
+{
+  "achievements": [
+    {
+      "id": "hoshi_planet",
+      "points": 10,
+      "hidden": false,
+      "image": "achievements/hoshi_planet.png",
+      "ja": {
+        "name": "星が生まれた",
+        "before": "星屑から はじめての星をつくる",
+        "after": "星屑から はじめての星をつくった"
+      },
+      "en-US": {
+        "name": "A Star Is Born",
+        "before": "Make your first planet from stardust",
+        "after": "Made your first planet from stardust"
+      }
+    },
+    {
+      "id": "hoshi_life",
+      "points": 10,
+      "hidden": false,
+      "image": "achievements/hoshi_life.png",
+      "ja": {
+        "name": "はじめての命",
+        "before": "星に はじめての命が生まれる",
+        "after": "星に はじめての命が生まれた"
+      },
+      "en-US": {
+        "name": "First Life",
+        "before": "See the first life appear on a planet",
+        "after": "Saw the first life appear on a planet"
+      }
+    },
+    {
+      "id": "hoshi_land",
+      "points": 25,
+      "hidden": false,
+      "image": "achievements/hoshi_land.png",
+      "ja": {
+        "name": "陸へ上がる",
+        "before": "命が 海から陸へ上がる",
+        "after": "命が 海から陸へ上がった"
+      },
+      "en-US": {
+        "name": "Onto the Land",
+        "before": "See life move from the sea onto land",
+        "after": "Saw life move from the sea onto land"
+      }
+    },
+    {
+      "id": "hoshi_town",
+      "points": 25,
+      "hidden": false,
+      "image": "achievements/hoshi_town.png",
+      "ja": {
+        "name": "はじめての町",
+        "before": "命が 町をつくりはじめる",
+        "after": "命が 町をつくりはじめた"
+      },
+      "en-US": {
+        "name": "First Town",
+        "before": "See life begin to build a town",
+        "after": "Saw life begin to build a town"
+      }
+    },
+    {
+      "id": "hoshi_photo",
+      "points": 10,
+      "hidden": false,
+      "image": "achievements/hoshi_photo.png",
+      "ja": {
+        "name": "星の記念写真",
+        "before": "「写す」で 星の一枚をとる",
+        "after": "「写す」で 星の一枚をとった"
+      },
+      "en-US": {
+        "name": "Planet Portrait",
+        "before": "Take a picture of your planet",
+        "after": "Took a picture of your planet"
+      }
+    },
+    {
+      "id": "hoshi_contact",
+      "points": 50,
+      "hidden": false,
+      "image": "achievements/hoshi_contact.png",
+      "ja": {
+        "name": "町と町の出会い",
+        "before": "ふたつの町が 出会う",
+        "after": "ふたつの町が 出会った"
+      },
+      "en-US": {
+        "name": "Towns Meet",
+        "before": "See two towns meet each other",
+        "after": "Saw two towns meet each other"
+      }
+    },
+    {
+      "id": "hoshi_rare",
+      "points": 50,
+      "hidden": false,
+      "image": "achievements/hoshi_rare.png",
+      "ja": {
+        "name": "めずらしい景色",
+        "before": "めったに出ない地形の星に 降り立つ",
+        "after": "めったに出ない地形の星に 降り立った"
+      },
+      "en-US": {
+        "name": "Rare Landscape",
+        "before": "Land on a planet with a rare landscape",
+        "after": "Landed on a planet with a rare landscape"
+      }
+    },
+    {
+      "id": "hoshi_float",
+      "points": 50,
+      "hidden": true,
+      "image": "achievements/hoshi_float.png",
+      "ja": {
+        "name": "空に浮かぶ町",
+        "before": "町が 空に浮かびはじめる",
+        "after": "町が 空に浮かびはじめた"
+      },
+      "en-US": {
+        "name": "Sky Town",
+        "before": "See a town begin to float in the sky",
+        "after": "Saw a town begin to float in the sky"
+      }
+    },
+    {
+      "id": "hoshi_sea",
+      "points": 50,
+      "hidden": true,
+      "image": "achievements/hoshi_sea.png",
+      "ja": {
+        "name": "海の底のコロニー",
+        "before": "海の底のコロニーで 星を見守る",
+        "after": "海の底のコロニーで 星を見守った"
+      },
+      "en-US": {
+        "name": "Seafloor Colony",
+        "before": "Watch a planet from a colony on the seafloor",
+        "after": "Watched a planet from a colony on the seafloor"
+      }
+    },
+    {
+      "id": "hoshi_nora",
+      "points": 50,
+      "hidden": true,
+      "image": "achievements/hoshi_nora.png",
+      "ja": {
+        "name": "野にかえった子",
+        "before": "町の家畜が 野生にもどる",
+        "after": "町の家畜が 野生にもどった"
+      },
+      "en-US": {
+        "name": "Back to the Wild",
+        "before": "See tamed animals return to the wild",
+        "after": "Saw tamed animals return to the wild"
+      }
+    },
+    {
+      "id": "hoshi_avert",
+      "points": 100,
+      "hidden": true,
+      "image": "achievements/hoshi_avert.png",
+      "ja": {
+        "name": "危機をのりこえて",
+        "before": "町の知恵で 星の危機を食い止める",
+        "after": "町の知恵で 星の危機を食い止めた"
+      },
+      "en-US": {
+        "name": "Crisis Averted",
+        "before": "See a town's wisdom stop a planetary crisis",
+        "after": "Saw a town's wisdom stop a planetary crisis"
+      }
+    },
+    {
+      "id": "hoshi_reborn",
+      "points": 50,
+      "hidden": true,
+      "image": "achievements/hoshi_reborn.png",
+      "ja": {
+        "name": "星屑から もう一度",
+        "before": "くだけた星の星屑から 新しい星が生まれる",
+        "after": "くだけた星の星屑から 新しい星が生まれた"
+      },
+      "en-US": {
+        "name": "Born Again",
+        "before": "See a new planet born from a shattered one",
+        "after": "Saw a new planet born from a shattered one"
+      }
+    },
+    {
+      "id": "hoshi_memory",
+      "points": 100,
+      "hidden": true,
+      "image": "achievements/hoshi_memory.png",
+      "ja": {
+        "name": "前の星の記憶",
+        "before": "町が 前の星の遺跡から 古い知恵を見つける",
+        "after": "町が 前の星の遺跡から 古い知恵を見つけた"
+      },
+      "en-US": {
+        "name": "Memory of a Past World",
+        "before": "See a town find old wisdom in ruins of a past planet",
+        "after": "Saw a town find old wisdom in ruins of a past planet"
+      }
+    }
+  ]
+}

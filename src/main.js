@@ -22,7 +22,8 @@ import { setLifeDebug, setContractDebug, eraOf, costsOf } from './view/land/life
 import { makeAssistant, snapOf, histMark, freshSince, windowLook, makeBag } from './view/assistant.js';
 import { WAIT_SAY } from './view/talk-lines.js';
 import { windowButtons, makeMenu, syncMode, GROUPS } from './view/buttons.js';
-import { makeSound } from './audio/sound.js';
+import { makeSound, safeStore } from './audio/sound.js';
+import { makeAchieve } from './view/achieve.js';
 import { makeVolume } from './view/volume.js';
 import { COEF } from './sim/params.js';
 import { isPublicPlace } from './core/where.js';
@@ -412,7 +413,7 @@ async function makeShot() {
   const box = $('shot'), send = $('send'), no = ++shotNo;
   shareURL = url; shareFile = null; send.hidden = true;
   box.querySelector('img').src = url;
-  box.classList.add('on'); shotAt = performance.now();
+  box.classList.add('on'); shotAt = performance.now(); if (!dbg.scene) ach.give('hoshi_photo');
   if (appShare()) { send.hidden = false; return; }
   card.toBlob((b) => {
     if (!b || no !== shotNo || !box.classList.contains('on')) return;
@@ -442,6 +443,16 @@ drawIcon($('send').querySelector('canvas'), 'send');
 const toast = makeToast($('toast'));
 // history は 80 件で長さが止まる（町のある星）ので、最後に見たできごとで新しい物を見分ける（assistant.js の histMark・freshSince）
 let seenHistory = histMark(s.history);
+// 12/15 Game Center の実績（src/view/achieve.js・アプリだけで送る）：開いた時に いまの歴史と節目から・そのあとは新しいできごとから（くもっている間も）
+const ach = makeAchieve(window, safeStore());
+ach.events(s.history); ach.events(s.milestones);
+let achSeen = histMark(s.history);
+function achTick(v) {
+  if (dbg.scene) { achSeen = histMark(v.history || []); return; } // デバッグの場面へジャンプした間は取らない
+  const f = freshSince(v.history || [], achSeen);
+  if (f.length) { achSeen = histMark(v.history); ach.events(f); }
+  if (mode === 'window' && revealed && v.planet) ach.planet(v.planet);
+}
 function news(v) {
   const fresh = freshSince(v.history, seenHistory);
   seenHistory = histMark(v.history);
@@ -632,7 +643,7 @@ function frame(now) {
   ctx.globalCompositeOperation = 'source-over'; // まわりの影は pix・glow・fx に先にかけてある（12/12）
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   const veiled = !!job || !!settleAt; // くもっている間は 知らせ・AIの話を出さない（晴れたら おかえり）
-  if (!veiled) buttons(v); if (veiled) seenHistory = histMark(v.history || []); else news(v); holoTick(v, now);
+  if (!veiled) buttons(v); if (veiled) seenHistory = histMark(v.history || []); else news(v); holoTick(v, now); achTick(v);
   guide.tick({ inWindow: mode === 'window' && !!v.planet && !veiled, ready: cam.z === 1 && !landTd && fog === 0, menuOpen: menu.openNow(now), era: eraOf(v), cast: lastInSpace ? 0 : castNow().length, lastTalk: ai.lastTalk }); if (guide.step !== guideStep) { guideStep = guide.step; persist(); } // 案内が すすんだら とっておく
   ai.tick(v, veiled || guide.holding || (mode !== 'window' && !(v.cycle > 0 || v.planet?.shatter || v.wreck)), mode === 'window' && !!v.planet); // 宇宙では くだけた星と生まれかわりの話だけ
   $('proj').classList.toggle('on', mode === 'window' && !!v.planet && cam.z === 1);

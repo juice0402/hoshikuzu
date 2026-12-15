@@ -152,6 +152,8 @@ ICONS.bell = [
 ];
 
 // canvas（16×16）に描く。dim のときは色をうすく
+export const ICON_COLORS = C; // 12/15 実績のバッジ（tools/badges.mjs）も同じ色で
+
 export function drawIcon(cv, key, dim = false) {
   const rows = ICONS[key] || ICONS.gather;
   const ctx = cv.getContext('2d');

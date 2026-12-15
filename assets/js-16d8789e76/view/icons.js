@@ -137,6 +137,7 @@ ICONS.bell=[
 '.....y.....','....yyy....','...yywyy...','..yywyyyy..','..ywyyyyy..',
 '..yyyyyyy..','.yyyyyyyyy.','ooooooooooo','.....o.....',
 ];
+export const ICON_COLORS=C;
 export function drawIcon(cv,key,dim=false){
 const rows=ICONS[key]||ICONS.gather;
 const ctx=cv.getContext('2d');

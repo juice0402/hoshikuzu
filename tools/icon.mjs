@@ -103,13 +103,16 @@ function chunk(type, data) {
 }
 
 /** 1024×1024 の PNG（RGB・透明なし）のバイト */
-export function makeIconPng() {
-  const px = drawIcon();
+export function makeIconPng() { return pngFromGrid(drawIcon(), SCALE); }
+
+/** '#rrggbb' の表（正方形）を scale 倍した PNG（RGB・透明なし）のバイト（12/15 実績のバッジ tools/badges.mjs も使う） */
+export function pngFromGrid(px, scale) {
+  const SIZE = px.length * scale;
   const row = 1 + SIZE * 3, raw = Buffer.alloc(row * SIZE);
   for (let y = 0; y < SIZE; y++) {
     raw[y * row] = 0;
     for (let x = 0; x < SIZE; x++) {
-      const h = px[Math.floor(y / SCALE)][Math.floor(x / SCALE)], o = y * row + 1 + x * 3;
+      const h = px[Math.floor(y / scale)][Math.floor(x / scale)], o = y * row + 1 + x * 3;
       raw[o] = parseInt(h.slice(1, 3), 16); raw[o + 1] = parseInt(h.slice(3, 5), 16); raw[o + 2] = parseInt(h.slice(5, 7), 16);
     }
   }
