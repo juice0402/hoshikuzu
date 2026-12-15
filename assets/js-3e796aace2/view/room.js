@@ -28,12 +28,13 @@ const lowTop=win.y1 + F,floorTop=lowTop + low;
 const segs=[[0.02,0.07],[0.29,0.71],[0.91,0.98]].map(([a,b])=>[Math.round(W*a),Math.round(W*b)]);
 const css=(g)=>g*u;
 const ledgeTopCss=css(top - LEDGE)+ oy / dpr;
+const dockB=Math.round(Math.max(14,safeBottom + 8)),holoB=Math.max(dockB - 12,Math.round(safeBottom)+ 2),projB=Math.max(holoB - 10,Math.round(safeBottom));
 return{
 scale,dpr,W,H,ox,oy,u,win,top,low,lowTop,floorTop,segs,LEDGE,
 ui:{
 ip,px:Math.max(1,Math.round(dpr))/ dpr,rowh,gap,
 dockR:Math.round(Math.max(12,9*u)),
-dockB:Math.round(Math.max(14,safeBottom + 8)),
+dockB,holoB,projB,
 cornerT:Math.round(safeTop + Math.max(4,(ledgeTopCss - safeTop - rowh)/ 2)),
 toastT:Math.round(safeTop + Math.max(2,(ledgeTopCss - safeTop - toastH)/ 2)),
 },

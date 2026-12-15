@@ -85,10 +85,22 @@ load();
 let dockRows = 6;
 let L, pix, back, front, scene, glow, shade, shadeLo, fx, lamp, litFront, tintKey = null, glowKey = null;
 let leafBox = null, leafBg = null, leafSpr = null, landNoise = null; // 12/15 降り立つ（landing.js）：鉢植えの葉を ゆらす下じきと葉の絵・窓の砂あらし
-const canvasOf = (w, h) => { const c = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h }); return { c, ctx: c.getContext('2d'), w, h }; };
+const canvasOf = (w, h) => { const c = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h }); const x = c.getContext('2d'); if (!x) throw new Error('canvas'); return { c, ctx: x, w, h }; };
+// 12/15 codex-irai #4 の 4：同じ大きさの知らせでは 作りなおさない（1回 約10MB）・作れなかった時（端末の canvas のメモリがいっぱい）は 前の絵のまま続ける（次の知らせで またためす）
+let sizeKey = '';
 function resize() {
   const dpr = devicePixelRatio || 1, safe = getComputedStyle($('safe'));
-  L = roomLayout({ cssW: innerWidth, cssH: innerHeight, dpr, safeTop: parseFloat(safe.paddingTop) || 0, safeBottom: parseFloat(safe.paddingBottom) || 0 });
+  const sT = parseFloat(safe.paddingTop) || 0, sB = parseFloat(safe.paddingBottom) || 0, key = `${innerWidth}x${innerHeight}@${dpr}|${sT}|${sB}`;
+  if (key === sizeKey) return;
+  const keep = { L, pix, back, front, leafBox, leafBg, leafSpr, landNoise, lamp, litFront, scene, fx, glow, shade, shadeLo, w: cv.width, h: cv.height };
+  try { build(dpr, sT, sB); sizeKey = key; } catch (err) {
+    if (!keep.L) throw err;
+    ({ L, pix, back, front, leafBox, leafBg, leafSpr, landNoise, lamp, litFront, scene, fx, glow, shade, shadeLo } = keep);
+    cv.width = keep.w; cv.height = keep.h; tintKey = glowKey = null; sizeKey = '';
+  }
+}
+function build(dpr, sT, sB) {
+  L = roomLayout({ cssW: innerWidth, cssH: innerHeight, dpr, safeTop: sT, safeBottom: sB });
   cv.width = Math.round(innerWidth * dpr); cv.height = Math.round(innerHeight * dpr);
   pix = canvasOf(L.W, L.H);
   back = makeBuffer(L.W, L.H); clear(back, ROOM.wall); drawRoomBack(back, L); back.ctx.putImageData(back.img, 0, 0);
@@ -110,7 +122,7 @@ function resize() {
   shadeLo = canvasOf(L.W, L.H); drawRoomShade(shadeLo.ctx, L); // 12/12 軽く：まわりの影は 低い解像度の絵に先にかける（全画面の drawImage を1つへらす）。なめらかな光（glow・fx）には同じ影を destination-out で先に
   // ボタン（1行の文字と光の線）と知らせの大きさ・場所。ドット絵の1ピクセルは画面の点の整数倍（にじまない）
   const st = document.documentElement.style, ui = L.ui;
-  for (const [k2, val] of [['--ip', ui.ip], ['--px', ui.px], ['--rowh', ui.rowh], ['--gap', ui.gap], ['--dock-r', ui.dockR], ['--dock-b', ui.dockB], ['--corner-t', ui.cornerT], ['--toast-t', ui.toastT]]) st.setProperty(k2, `${val}px`);
+  for (const [k2, val] of [['--ip', ui.ip], ['--px', ui.px], ['--rowh', ui.rowh], ['--gap', ui.gap], ['--dock-r', ui.dockR], ['--dock-b', ui.dockB], ['--holo-b', ui.holoB], ['--proj-b', ui.projB], ['--corner-t', ui.cornerT], ['--toast-t', ui.toastT]]) st.setProperty(k2, `${val}px`);
   st.setProperty('--win-t', `${(L.oy + L.win.y0 * L.scale) / dpr}px`); // 窓の上のはし（年表の板）
   st.setProperty('--win-b', `${(L.oy + (L.win.y0 + L.win.h) * L.scale) / dpr}px`); // 窓の下のはし（生き物のホログラムが少しかかる）
   const winB = (L.oy + (L.win.y0 + L.win.h + 3) * L.scale) / dpr; // 窓わくの下のはしまで
@@ -365,18 +377,32 @@ cv.addEventListener('pointerdown', (e) => {
 const SHARE_TEXT = '星屑テラリウム'; // ひとこと（お店のリンクはアプリが後ろに足す）
 const appShare = () => typeof window.APP_SHARE_IMAGE === 'function';
 let shareFile = null, shareURL = '';
+// 12/15 codex-irai #4 の 6：作っている間は もう1枚 作らない・開いた直後の 0.6秒は 同じ指の2回目で閉じない（ダブルタップで すぐ閉じていた）
+// 12/15 codex-irai #4 の 2：送るは 1回送ったら 1.5秒（アプリや共有の返りが約束なら 終わるまで）は受けない＝連打で同じ写真が何回も行かない
+let shotBusy = false, shotAt = -1e9, sendLock = 0;
+function lockSend(p) {
+  const t0 = performance.now(), free = () => { sendLock = t0 + 1500; };
+  sendLock = Infinity;
+  if (p && typeof p.then === 'function') p.then(free, free); else free();
+}
 async function shareNow() {
+  if (shotBusy || $('shot').classList.contains('on')) return;
+  shotBusy = true;
+  try { await makeShot(); } finally { shotBusy = false; }
+}
+async function makeShot() {
   const v = view(s);
   if (!v.planet) return;
   const fl = $('flash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go'); // 写した手ごたえ（白い光）
   try { await document.fonts.load('40px "Stick Hoshi"', '星'); } catch { /* 文字はほかのフォントで */ }
   const rect = { x: L.ox + L.win.x0 * L.scale, y: L.oy + L.win.y0 * L.scale, w: L.win.w * L.scale, h: L.win.h * L.scale, px: L.scale, things: lastInSpace ? [] : windowThings() }; // things：窓の切り方（窓の px）
-  const card = makeShareCard(cv, rect, v, s.seed, s); // s：この星の主役をえらぶ（読むだけ）
+  let card;
+  try { card = makeShareCard(cv, rect, v, s.seed, s); shareURL = card.toDataURL('image/png'); } catch { return; }
+  if (!shareURL.startsWith('data:image/png')) return; // 作れなかった時の「data:,」 // s：この星の主役をえらぶ（読むだけ）。12/15 #4 の 4：絵を作れない時は 開かずに窓へもどる
   const box = $('shot'), send = $('send');
-  shareURL = card.toDataURL('image/png');
   box.querySelector('img').src = shareURL;
-  box.classList.add('on');
-  shareFile = null; send.hidden = true;
+  box.classList.add('on'); shotAt = performance.now();
+  shareFile = null; send.hidden = true; sendLock = 0;
   if (appShare()) { send.hidden = false; return; }
   card.toBlob((b) => {
     if (!b) return;
@@ -384,14 +410,17 @@ async function shareNow() {
     try { send.hidden = !(navigator.canShare && navigator.canShare({ files: [shareFile] })); } catch { send.hidden = true; }
   }, 'image/png');
 }
-$('shot').addEventListener('click', () => $('shot').classList.remove('on'));
+$('shot').addEventListener('click', () => { if (performance.now() - shotAt > 600) $('shot').classList.remove('on'); });
 $('send').addEventListener('click', (e) => {
   e.stopPropagation();
+  if (performance.now() < sendLock) return;
   if (appShare()) {
-    try { if (shareURL) window.APP_SHARE_IMAGE(shareURL, SHARE_TEXT); } catch { /* できない */ }
+    if (!shareURL) return;
+    try { lockSend(window.APP_SHARE_IMAGE(shareURL, SHARE_TEXT)); } catch { lockSend(); /* できない */ }
     return;
   }
-  try { if (shareFile) navigator.share({ files: [shareFile] }).catch(() => { /* やめた・できない */ }); } catch { /* できない */ }
+  if (!shareFile) return;
+  try { lockSend(navigator.share({ files: [shareFile] }).catch(() => { /* やめた・できない */ })); } catch { lockSend(); /* できない */ }
 });
 drawIcon($('send').querySelector('canvas'), 'send');
 
