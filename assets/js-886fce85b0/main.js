@@ -74,7 +74,11 @@ const sT=parseFloat(safe.paddingTop)||0,sB=parseFloat(safe.paddingBottom)||0,key
 if(key===sizeKey)return;
 const keep={L,pix,back,front,leafBox,leafBg,leafSpr,landNoise,lamp,litFront,scene,fx,glow,shade,shadeLo,w:cv.width,h:cv.height};
 try{build(dpr,sT,sB);sizeKey=key;}catch(err){
-if(!keep.L)throw err;
+if(!keep.L){
+for(const d of[2,1])if(d<dpr){try{build(d,sT,sB);sizeKey=key;return;}catch{}}
+document.body.insertAdjacentHTML('beforeend','<p style="position:fixed;inset:40% 0 auto;margin:0;text-align:center;color:#eef0ff;font:16px/1.8 system-ui">がめんを つくれなかったよ<br>ほかの アプリを とじて もういちど ひらいてね</p>');
+throw err;
+}
 ({L,pix,back,front,leafBox,leafBg,leafSpr,landNoise,lamp,litFront,scene,fx,glow,shade,shadeLo}=keep);
 cv.width=keep.w;cv.height=keep.h;tintKey=glowKey=null;sizeKey='';
 }
@@ -285,7 +289,10 @@ if(!welcomeFrom)return;
 const w=welcomeFrom,vv=view(s);welcomeFrom=null;
 if(w.away>=5*60e3&&((mode==='window'&&s.planet)||(vv.cycle||0)>(w.snap.cycle||0)))ai.welcome(w.snap,vv,w.away);
 }
-$('proj').addEventListener('click',()=>{guide.tapProj();if(holo.mode==='log'){holo.hide();sound.se('holo_off');}else{focus.lid=focus.wid=null;ai.timeline(view(s));sound.se('log');}});
+$('proj').addEventListener('click',(e)=>{
+const hit=[...document.querySelectorAll('#dock .pb.in')].find((b)=>{const r=b.getBoundingClientRect();return e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom;});
+if(hit){hit.click();return;}
+guide.tapProj();if(holo.mode==='log'){holo.hide();sound.se('holo_off');}else{focus.lid=focus.wid=null;ai.timeline(view(s));sound.se('log');}});
 let winShift=[0,0];
 function tapWindow(bx,by){
 const vv=view(s),ids=new Set(vv.lineages.map((o)=>o.id));
@@ -304,7 +311,7 @@ if(e.clientY<innerHeight*0.1&&!isPublicPlace(location,window)){
 wallTaps=wallTaps.filter((t)=>e.timeStamp - t<2500);wallTaps.push(e.timeStamp);
 if(wallTaps.length>=5){wallTaps=[];openDebug();}
 }
-const dpr=devicePixelRatio||1,[CX,CY]=center();
+const dpr=L.dpr,[CX,CY]=center();
 const px=(e.clientX*dpr - cam.tx)/ cam.z,py=(e.clientY*dpr - cam.ty)/ cam.z;
 const bx=(px - L.ox)/ L.scale - L.win.x0,by=(py - L.oy)/ L.scale - L.win.y0;
 if(holo.mode==='log'){holo.hide();sound.se('holo_off');return;}
@@ -318,10 +325,10 @@ gatherStep();
 const SHARE_TEXT='星屑テラリウム';
 const appShare=()=>typeof window.APP_SHARE_IMAGE==='function';
 let shareFile=null,shareURL='';
-let shotBusy=false,shotAt=-1e9,sendLock=0;
+let shotBusy=false,shotAt=-1e9,shotTapAt=-1e9,shotNo=0,sendLock=0,sendNo=0;
 function lockSend(p){
-const t0=performance.now(),free=()=>{sendLock=t0 + 1500;};
-sendLock=Infinity;
+const t0=performance.now(),n=++sendNo,free=()=>{if(n===sendNo)sendLock=t0 + 1500;};
+sendLock=t0 + 30000;
 if(p&&typeof p.then==='function')p.then(free,free);else free();
 }
 async function shareNow(){
@@ -335,21 +342,25 @@ if(!v.planet)return;
 const fl=$('flash');fl.classList.remove('go');void fl.offsetWidth;fl.classList.add('go');
 try{await document.fonts.load('40px "Stick Hoshi"','星');}catch{}
 const rect={x:L.ox + L.win.x0*L.scale,y:L.oy + L.win.y0*L.scale,w:L.win.w*L.scale,h:L.win.h*L.scale,px:L.scale,things:lastInSpace?[]:windowThings()};
-let card;
-try{card=makeShareCard(cv,rect,v,s.seed,s);shareURL=card.toDataURL('image/png');}catch{return;}
-if(!shareURL.startsWith('data:image/png'))return;
-const box=$('shot'),send=$('send');
-box.querySelector('img').src=shareURL;
+let card,url;
+try{card=makeShareCard(cv,rect,v,s.seed,s);url=card.toDataURL('image/png');}catch{return;}
+if(!url.startsWith('data:image/png'))return;
+const box=$('shot'),send=$('send'),no=++shotNo;
+shareURL=url;shareFile=null;send.hidden=true;
+box.querySelector('img').src=url;
 box.classList.add('on');shotAt=performance.now();
-shareFile=null;send.hidden=true;sendLock=0;
 if(appShare()){send.hidden=false;return;}
 card.toBlob((b)=>{
-if(!b)return;
+if(!b||no!==shotNo||!box.classList.contains('on'))return;
 shareFile=new File([b],'hoshikuzu.png',{type:'image/png'});
 try{send.hidden=!(navigator.canShare&&navigator.canShare({files:[shareFile]}));}catch{send.hidden=true;}
 },'image/png');
 }
-$('shot').addEventListener('click',()=>{if(performance.now()- shotAt>600)$('shot').classList.remove('on');});
+$('shot').addEventListener('click',()=>{
+const now=performance.now(),gap=now - shotTapAt;
+shotTapAt=now;
+if(now - shotAt>600&&gap>300){$('shot').classList.remove('on');shotNo++;}
+});
 $('send').addEventListener('click',(e)=>{
 e.stopPropagation();
 if(performance.now()<sendLock)return;
@@ -558,8 +569,8 @@ if(!job){settleAt=0;settled(performance.now());}
 }
 last=Date.now()- jobTicksLeft(job)*1000;persist();prev=performance.now();
 }
-document.addEventListener('visibilitychange',()=>{sound.hide(document.hidden);if(document.hidden){last=Date.now()- jobTicksLeft(job)*1000;persist();}else resume();});
-addEventListener('pageshow',(e)=>{sound.hide(false);if(e.persisted)resume();});
+document.addEventListener('visibilitychange',()=>{sound.hide(document.hidden);if(!document.hidden)resize();if(document.hidden){last=Date.now()- jobTicksLeft(job)*1000;persist();}else resume();});
+addEventListener('pageshow',(e)=>{sound.hide(false);resize();if(e.persisted)resume();});
 addEventListener('pagehide',()=>sound.hide(true));
 const debugApi={
 get s(){return s;},
