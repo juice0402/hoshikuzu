@@ -20,7 +20,8 @@ return{kind,power:r.range(0.45,1)};
 }
 export function weatherAt(model,nowMs,fx={},seasonAt=null){
 const T=nowMs / 1000,k=Math.floor(T / SLOT),f=T / SLOT - k,se=(kk)=>(seasonAt?seasonAt((kk + 0.5)*SLOT*1000):null);
-const a=slotWeather(model,k,se(k)),b=slotWeather(model,k + 1,se(k + 1));
+const calm={kind:'clear',power:0};
+const a=fx?.calm?calm:slotWeather(model,k,se(k)),b=fx?.calm?calm:slotWeather(model,k + 1,se(k + 1));
 const mixw=f>0.88?(f - 0.88)/ 0.12:0;
 const amt=(kind)=>(a.kind===kind?a.power:0)*(1 - mixw)+(b.kind===kind?b.power:0)*mixw;
 const age=(t0)=>(t0?(nowMs - t0)/ 1000:-1);
