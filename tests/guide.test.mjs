@@ -77,7 +77,7 @@ test('はじめての砂あらしは 部屋が見えてから・その前は 暗
   const main = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
   assert.match(main, /landAt\(now \+ REVEAL_MS \* LAND\.first, 0\.8\)/);
   assert.match(main, /guide: guideStep/);
-  assert.match(main, /ai\.tick\(v, veiled \|\| guide\.holding/);
+  assert.match(main, /ai\.tick\(v, shotMode \|\| veiled \|\| guide\.holding/);
   assert.match(main, /guide\.pressed\(k\)/);
   const html = await readFile(new URL('../src/index.html', import.meta.url), 'utf8');
   assert.match(html, /\.pb\.point \.rule::before/); assert.match(html, /#proj\.on\.point::before/);
